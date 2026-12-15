@@ -44,7 +44,8 @@ export default defineConfig({
     command: 'npm run web:build -- --mode e2e && npm run mcp:build && node bin/onebis-studio.mjs --port ' + port + ' --no-open',
     url: `${origin}/api/llm`,
     reuseExistingServer: false,
-    timeout: 30_000,
+    // 冷启动的托管 Intel 运行器上，全新 Vite 构建可能超过 30 秒；这里包含构建时间。
+    timeout: 120_000,
     stdout: 'pipe',
     stderr: 'pipe',
     env: {
