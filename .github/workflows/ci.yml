@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify probe
+    name: Verify and package
+    # 单元测试和打包不依赖视觉基线的字体栅格；Intel 队列避开 arm64 托管容量限制。
     runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
@@ -52,8 +53,8 @@ jobs:
           /tmp/betterleaks dir . --config .betterleaks.toml --redact=100 --no-banner
 
   e2e:
-    name: Browser e2e probe
-    # 临时探测 Intel 字体是否匹配现有基线；不作为发布质量门。
+    name: Browser e2e
+    # 视觉基线在 macOS 26 生成；x64 与 arm64 共用同一套逐像素比较。
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:

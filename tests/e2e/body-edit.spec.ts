@@ -422,8 +422,13 @@ test('保存后摘句走 toast，顶栏只说保存中或已保存', async ({ pa
     await expect(toast).toBeVisible()
     await expect(page.locator('.ship-save-chip')).toHaveText(/^(保存中|已保存)$/)
     await expect(page.locator('.ship-save-chip')).not.toContainText('拒审')
-    const stageBox = await page.locator('.ship-head').getByRole('combobox', { name: /^阶段 / }).boundingBox()
-    const copyBox = await page.locator('.ship-head').getByRole('button', { name: '复制图文' }).boundingBox()
+    const stageControl = page.locator('.ship-head').getByRole('combobox', { name: /^阶段 / })
+    const copyControl = page.locator('.ship-head').getByRole('button', { name: '复制图文' })
+    await expect.poll(async () =>
+      (await stageControl.boundingBox()) !== null && (await copyControl.boundingBox()) !== null,
+    ).toBe(true)
+    const stageBox = await stageControl.boundingBox()
+    const copyBox = await copyControl.boundingBox()
     expect(stageBox, '阶段名应可见').toBeTruthy()
     expect(copyBox, '复制图文应可见').toBeTruthy()
     expect(stageBox!.height).toBeGreaterThanOrEqual(28)

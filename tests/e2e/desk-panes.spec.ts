@@ -77,8 +77,9 @@ test('放得下稿纸和预览时列表收成抽屉，两栏并排', async ({ pa
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-list')).toBeHidden()
   await expect(page.locator('.pane-preview')).toBeVisible()
-  const preview = await page.locator('.pane-preview').evaluate((el) => getComputedStyle(el).position)
-  expect(preview).toBe('relative')
+  await expect.poll(() =>
+    page.locator('.pane-preview').evaluate((el) => getComputedStyle(el).position),
+  ).toBe('relative')
   const before = (await page.locator('.pane-doc').boundingBox())?.width ?? 0
   await page.getByRole('button', { name: '稿件列表' }).click()
   await expect(page.getByRole('navigation', { name: '公众号平台导航' })).toBeVisible()
