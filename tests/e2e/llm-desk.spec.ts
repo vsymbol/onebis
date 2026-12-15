@@ -507,6 +507,8 @@ test('差异编辑按句子展示十处改动，单滚动并可预览部分采�
     await expect(hunks.first().locator('del')).toHaveText(LONG_DIFF_ROWS[1][0])
     await expect(hunks.first().locator('ins')).toHaveText(LONG_DIFF_ROWS[1][1])
     await expect(review.locator('mark')).toHaveCount(0)
+    // Base UI 的缩放过渡会改变整个对话框的包围盒；等落位后再验证滚动时头尾不动。
+    await expect(review).not.toHaveAttribute('data-starting-style', /.*/)
 
     const body = review.locator('.llm-write-body')
     const scrollers = await review.evaluate((root) => {

@@ -54,7 +54,7 @@ async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
       ;(window as unknown as { __tasks: number[] }).__tasks = tasks
     })
     for (let i = 0; i < 120; i += 1) await page.keyboard.type('连续输入压测。', { delay: 25 })
-    await page.waitForTimeout(500)
+    // 区间在最后一次键入后立即结束；随后的自动保存和网络往返不属于连续输入。
     const tasks = await page.evaluate(() => (window as unknown as { __tasks: number[] }).__tasks)
     console.log('LONGTASKS', position, JSON.stringify(tasks))
     expect(tasks.filter((ms) => ms > 50), '不应出现超过 50ms 的长任务').toEqual([])

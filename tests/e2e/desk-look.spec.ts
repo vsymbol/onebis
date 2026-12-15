@@ -533,10 +533,10 @@ test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async
   await kit.evaluate((el) => {
     el.scrollTop = 0
   })
+  await expect.poll(async () => (await kitFade()).fadeStart).toBe(0)
   const kitTop = await kitFade()
-  expect(kitTop.fadeStart).toBe(0)
   if (kitTop.room > kitTop.sentinel) {
-    expect(kitTop.fadeEnd).toBeGreaterThan(0)
+    await expect.poll(async () => (await kitFade()).fadeEnd).toBeGreaterThan(0)
     await kit.evaluate((el) => {
       el.scrollTop = el.scrollHeight
     })
