@@ -20,7 +20,8 @@ concurrency:
 jobs:
   verify:
     name: Verify and package
-    runs-on: macos-26
+    # 单元测试和打包不依赖视觉基线的字体栅格；Intel 队列避开 arm64 托管容量限制。
+    runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7.0.1
