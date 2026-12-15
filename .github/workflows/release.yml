@@ -29,7 +29,7 @@ jobs:
 
   desktop:
     name: Build desktop ${{ matrix.os }}
-    if: github.event_name == 'workflow_dispatch'
+    if: always()
     needs: [ci]
     strategy:
       fail-fast: false
