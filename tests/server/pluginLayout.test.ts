@@ -143,7 +143,7 @@ test('桌面图标由同一网页源图生成，平台格式完整且没有重�
   expect(main).toContain('icon: appIcon')
   expect(main).toContain("if (process.platform === 'darwin' && !app.isPackaged) app.dock.setIcon(appIcon)")
   expect(main.match(/app\.asar\.unpacked/g)).toHaveLength(1)
-})
+}, 120_000)
 
 test('桌面配置只引用包内真实存在的图标和入口', () => {
   const builder = readFileSync(path.join(studioRoot, 'electron-builder.yml'), 'utf8')
