@@ -37,7 +37,12 @@ export function createStagedArticle(id: string, options: { coverExists?: boolean
   if (options.coverExists !== false) writeFileSync(path.join(root, 'assets', 'cover.png'), Buffer.from('cover'))
   writeFileSync(sourcePath, CONTENT(articleId))
   writeMeta(root, articleId, sourcePath)
-  return { id: articleId, sourcePath, cleanup: () => rmSync(root, { recursive: true, force: true }) }
+  return {
+    id: articleId,
+    sourcePath,
+    // 用例结束时自动保存可能仍在释放锁；给临时目录删除留出重试，避免与锁文件瞬时重建竞争。
+    cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }),
+  }
 }
 
 export function fillArticleNotes(articleId: string, sourcePath: string): void {
