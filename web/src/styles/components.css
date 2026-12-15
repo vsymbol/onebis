@@ -12619,6 +12619,7 @@ pre {
   font-size: var(--text-xs);
   line-height: var(--leading-ui);
   color: var(--color-muted);
+  transition: color var(--duration-fast) ease-out;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -12733,6 +12734,7 @@ pre {
   font-size: var(--text-xs);
   line-height: var(--leading-ui);
   color: var(--color-muted);
+  transition: color var(--duration-fast) ease-out;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
