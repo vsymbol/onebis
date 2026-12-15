@@ -424,9 +424,16 @@ test('保存后摘句走 toast，顶栏只说保存中或已保存', async ({ pa
     await expect(page.locator('.ship-save-chip')).not.toContainText('拒审')
     const stageControl = page.locator('.ship-head').getByRole('combobox', { name: /^阶段 / })
     const copyControl = page.locator('.ship-head').getByRole('button', { name: '复制图文' })
-    await expect.poll(async () =>
-      (await stageControl.boundingBox()) !== null && (await copyControl.boundingBox()) !== null,
-    ).toBe(true)
+    await expect.poll(() => page.evaluate(() => {
+      const stage = document.querySelector('.ship-head-stage [role="combobox"]')
+      const copy = [...document.querySelectorAll('.ship-head-primary button')].find((button) => button.textContent?.includes('复制图文'))
+      if (!(stage instanceof HTMLElement) || !(copy instanceof HTMLElement)) return false
+      const visible = (element: HTMLElement) => {
+        const rect = element.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== 'hidden'
+      }
+      return visible(stage) && visible(copy)
+    })).toBe(true)
     const stageBox = await stageControl.boundingBox()
     const copyBox = await copyControl.boundingBox()
     expect(stageBox, '阶段名应可见').toBeTruthy()
