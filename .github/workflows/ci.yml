@@ -69,9 +69,9 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
-            playwright-${{ runner.os }}-
+            playwright-${{ runner.os }}-${{ runner.arch }}-
       - run: npx playwright install chromium
       - name: Run browser e2e except isolated typing performance
         run: npm run test:e2e -- --grep-invert '3000 字长文连续输入无长任务|长文中段连续输入无长任务'
