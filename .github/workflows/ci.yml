@@ -53,8 +53,8 @@ jobs:
 
   e2e:
     name: Browser e2e
-    # 视觉基线和滚动时序按 macOS 27 的 Chromium 字形与合成行为生成。
-    runs-on: xcode-27
+    # 视觉基线在固定的 GitHub macOS 26 镜像生成，避免跨系统字体栅格差异。
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
