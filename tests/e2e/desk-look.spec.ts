@@ -633,6 +633,10 @@ test('未保存离开用页内对话框', async ({ page }) => {
 })
 
 test('小红书未保存离开用页内对话框', async ({ page }) => {
+  await page.route('**/api/xiaohongshu/**', (route) => {
+    if (route.request().method() === 'PATCH') return route.abort()
+    return route.continue()
+  })
   await page.goto('/xiaohongshu', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-doc')).toBeVisible()
   const editor = page.getByLabel('正文')
@@ -647,6 +651,10 @@ test('小红书未保存离开用页内对话框', async ({ page }) => {
 })
 
 test('未保存点侧栏入口也用页内对话框', async ({ page }) => {
+  await page.route('**/api/articles/**', (route) => {
+    if (route.request().method() === 'PATCH') return route.abort()
+    return route.continue()
+  })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.status-picker')).toBeVisible()
   const title = page.locator('.ship-title')
