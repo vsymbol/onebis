@@ -1,0 +1,70 @@
+import { writeFileSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
+import { createStagedArticle } from '../stagedArticle.ts'
+
+const LONG = '长文压测段落。'.repeat(460) // ≈3220 字，分 4 段
+
+async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
+  const fixture = createStagedArticle('_studio-typing-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify({
+      id: fixture.id,
+      title: '压测稿',
+      status: 'draft',
+      cover: { art: 'cover.png' },
+      blocks: [0, 1, 2, 3].map((i) => ({ type: 'paragraph', text: `${i}${LONG}` })),
+    })}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    const field = page.locator('[data-edit="3"]').last()
+    await expect(field).toBeVisible()
+    if (position === 'middle') {
+      await page.evaluate(() => {
+        const scroller = document.querySelector('.ship-scroll')
+        const input = document.querySelector('[data-edit="3"]')
+        if (!(scroller instanceof HTMLElement) || !(input instanceof HTMLElement)) return
+        const viewport = scroller.getBoundingClientRect()
+        const box = input.getBoundingClientRect()
+        scroller.scrollTop += box.top - viewport.top - (scroller.clientHeight - 120)
+      })
+    }
+    await page.evaluate(() => {
+      const tasks: number[] = []
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) tasks.push(entry.duration)
+      }).observe({ entryTypes: ['longtask'] })
+      ;(window as unknown as { __tasks: number[] }).__tasks = tasks
+    })
+    await field.click(position === 'middle' ? { position: { x: 24, y: 24 } } : undefined)
+    if (position === 'middle') {
+      expect(await page.evaluate(() => {
+        const activeCard = document.activeElement?.closest('.body-card')
+        const scroller = document.querySelector('.ship-scroll')
+        if (!(scroller instanceof HTMLElement)) return false
+        const top = scroller.getBoundingClientRect().top
+        const topCard = [...scroller.querySelectorAll<HTMLElement>('.body-card')].find((card) => {
+          const box = card.getBoundingClientRect()
+          return box.bottom > top + 1 && box.top <= top + 1
+        })
+        return Boolean(activeCard && topCard && activeCard !== topCard)
+      }), '中段场景应让顶部卡片与正在输入的卡片不同').toBe(true)
+    }
+    for (let i = 0; i < 120; i += 1) await page.keyboard.type('连续输入压测。', { delay: 25 })
+    await page.waitForTimeout(500)
+    const tasks = await page.evaluate(() => (window as unknown as { __tasks: number[] }).__tasks)
+    console.log('LONGTASKS', position, JSON.stringify(tasks))
+    expect(tasks.filter((ms) => ms > 50), '不应出现超过 50ms 的长任务').toEqual([])
+  } finally {
+    fixture.cleanup()
+  }
+}
+
+test('3000 字长文连续输入无长任务', async ({ page }) => {
+  await checkTypingPerformance(page, 'top')
+})
+
+test('长文中段连续输入无长任务', async ({ page }) => {
+  await checkTypingPerformance(page, 'middle')
+})

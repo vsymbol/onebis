@@ -1,0 +1,157 @@
+import { useLayoutEffect, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { NavLink, useLocation } from 'react-router'
+import { Keyboard, PanelLeft, Settings } from 'lucide-react'
+import { ChannelMark } from './channelMark.tsx'
+import type { QueuePayload } from '../lib/http.ts'
+import { AiChip } from './AiChip.tsx'
+import { LocaleChip } from './LocaleChip.tsx'
+import { SchemeChip } from './SchemeChip.tsx'
+import { defaultPlatformRail, MANUSCRIPT_KINDS } from '../../../src/core/manuscript.ts'
+import { queueCountFor, railNavGroups, visibleRailItems, type RailGroup } from '../lib/queueAttention.ts'
+import { useCopy, useLocale } from '../lib/locale.tsx'
+import { settingsQuery } from '../lib/query.ts'
+import { cn } from '../ui/cn'
+
+const fallbackRail = defaultPlatformRail()
+
+function NavGroups({
+  groups,
+  queue,
+}: {
+  groups: RailGroup[]
+  queue: QueuePayload | null
+}) {
+  return groups.map((group) => {
+    const kind = (MANUSCRIPT_KINDS as readonly string[]).includes(group.id)
+    return (
+      <div key={group.id} className={cn('flex flex-col gap-0.5', kind && 'desk-nav-kind')}>
+        {group.title ? (
+          <p className="desk-nav-kind__title">{group.title}</p>
+        ) : null}
+        {group.items.map((item) => {
+          const count = queueCountFor(queue, item.to)
+          return (
+            <NavLink key={item.to} to={item.to} end={item.to === '/'} className="desk-sidebar-link">
+              <span className="desk-rail-slot">
+                <ChannelMark channel={item.channel} size="rail" />
+              </span>
+              <span className="desk-sidebar-link__label" data-label={item.label}>
+                <span className="truncate">{item.label}</span>
+              </span>
+              {count > 0 ? (
+                <span className="desk-sidebar-link__count" data-count={count}>
+                  <span>{count}</span>
+                </span>
+              ) : null}
+            </NavLink>
+          )
+        })}
+      </div>
+    )
+  })
+}
+
+export function Sidebar({
+  collapsed,
+  canToggle,
+  queue,
+  onToggle,
+  onShortcuts,
+}: {
+  collapsed: boolean
+  canToggle: boolean
+  queue: QueuePayload | null
+  onToggle: () => void
+  onShortcuts: () => void
+}) {
+  const copy = useCopy()
+  const { locale } = useLocale()
+  const settings = useQuery(settingsQuery)
+  const platformRail = settings.data?.platformRail ?? fallbackRail
+  const nav = railNavGroups(visibleRailItems(locale, platformRail), copy.manuscript)
+  const sidebarLabel = collapsed ? copy.expandSidebar : copy.collapseSidebar
+  const { pathname } = useLocation()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const pillRef = useRef<HTMLSpanElement>(null)
+
+  // 当前项的选中底是一块独立填充，只上下移动，导航行本身不动。
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    const pill = pillRef.current
+    if (!scroll || !pill) return
+    const current = scroll.querySelector<HTMLElement>('.desk-sidebar-link[aria-current="page"]')
+    if (!current) {
+      pill.dataset.visible = 'false'
+      return
+    }
+    if (pill.dataset.ready !== 'true') pill.style.transition = 'none'
+    pill.style.transform = `translateY(${current.offsetTop}px)`
+    pill.style.height = `${current.offsetHeight}px`
+    pill.dataset.visible = 'true'
+    if (pill.dataset.ready !== 'true') {
+      requestAnimationFrame(() => {
+        pill.style.transition = ''
+        pill.dataset.ready = 'true'
+      })
+    }
+  }, [pathname, collapsed, locale, platformRail])
+
+  return (
+    <nav aria-label={copy.nav} className="desk-sidebar flex min-h-0 flex-col">
+      <div className="desk-sidebar-brand">
+        <NavLink to="/" end className="desk-sidebar-link desk-sidebar-brand-link">
+          <img className="desk-sidebar-logo" src="/app-icon.png" width={24} height={24} alt="" />
+          <span className="desk-sidebar-link__label" data-label={copy.appTitle}>
+            <span className="truncate">{copy.appTitle}</span>
+          </span>
+        </NavLink>
+        {canToggle ? (
+          <button
+            type="button"
+            className="desk-sidebar-toggle"
+            aria-label={sidebarLabel}
+            aria-expanded={!collapsed}
+            title={sidebarLabel}
+            onClick={onToggle}
+          >
+            <PanelLeft className="size-4" aria-hidden />
+          </button>
+        ) : null}
+      </div>
+      <div ref={scrollRef} className="desk-sidebar-scroll scroll-edge flex min-h-0 flex-1 flex-col overflow-auto scrollbar-none">
+        <span ref={pillRef} className="desk-rail-pill" data-visible="false" aria-hidden />
+        <NavGroups groups={nav} queue={queue} />
+      </div>
+      <AiChip collapsed={collapsed} />
+      <div className="desk-side-footer">
+        <div className="desk-side-tools">
+          <LocaleChip />
+          <SchemeChip />
+          <button
+            type="button"
+            className="desk-side-chip shortcuts-chip"
+            title={copy.shortcuts}
+            aria-label={copy.shortcuts}
+            onClick={onShortcuts}
+          >
+            <span className="desk-rail-slot">
+              <Keyboard className="size-4" aria-hidden />
+            </span>
+          </button>
+          <span className="desk-side-tools__divider" aria-hidden />
+          <NavLink
+            to="/settings"
+            className="desk-side-chip settings-chip"
+            title={copy.settings.title}
+            aria-label={copy.settings.title}
+          >
+            <span className="desk-rail-slot">
+              <Settings className="size-4" aria-hidden />
+            </span>
+          </NavLink>
+        </div>
+      </div>
+    </nav>
+  )
+}

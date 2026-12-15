@@ -1,0 +1,50 @@
+# 依赖与构建产物
+node_modules/
+dist/
+release/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+
+# 本机状态与日志
+.onebis/
+.icon-work/
+.tmp/
+.tmp-*
+*.log
+llm-regression.json
+test-results/
+test-results-*/
+playwright-report/
+.DS_Store
+
+# 本地密钥与签名材料
+.env
+.env.*
+!.env.example
+.envrc
+.envrc.*
+.direnv/
+.keys.*
+.appstoreconnect/
+*.p8
+*.pem
+*.key
+
+# Agent 客户端配置可能包含 Bearer 令牌
+.cursor/
+.claude/
+.codex/
+.agents/
+.mcp.json
+
+# 本机模型与运行态密钥
+local-llm/runtime/
+local-llm/runtime-fake/
+local-llm/weights/*
+!local-llm/weights/.gitkeep
+local-llm/.venv/
+
+# 编辑器与系统文件
+.idea/
+.vscode/

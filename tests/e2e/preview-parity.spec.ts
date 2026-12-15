@@ -1,0 +1,2138 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { copyZh } from '../../web/src/lib/copy/zh.ts'
+import {
+  PLATFORM_CONTENT,
+  hasPublishField,
+  type PlatformContentProfile,
+  type PreviewScene,
+  type PublishField,
+} from '../../src/core/platformContent.ts'
+import { e2eOrigin } from './origin.ts'
+
+const FIXED_TIME = '2026-12-04T12:00:00+08:00'
+const PUBLISHED_TIME = '2026-11-20T09:30:00+08:00'
+const TITLE = '预览矩阵验收标题'
+const BODY = '预览矩阵正文：核对跨平台排版、长句换行与内容层次。'
+const CAPTION = '预览矩阵发布说明：这是一段独立的视频文案。'
+const SUMMARY = '预览矩阵摘要：用一句话说明这篇内容。'
+const DIGEST = '预览矩阵转发摘要：核对分享卡片中的摘要。'
+const LONG_BODY = '长文本验收：这一段用于核对连续中文在窄栏中的换行、截断和操作区位置。'.repeat(18)
+const ZHIHU_LONG_BODY = LONG_BODY.repeat(2)
+const DECLARATION = '厂商提供产品或服务'
+const WEBSITE_URL = 'https://example.com/parity'
+const PRICE = '免费'
+const TOPIC = '效率'
+const LOCATION = '杭州'
+const NODE = '程序员'
+const FEEDBACK_COPY = {
+  comment: copyZh.platformPreview.commentFeedback,
+  repost: copyZh.platformPreview.repostFeedback,
+  share: copyZh.platformPreview.shareFeedback,
+  preview: copyZh.platformPreview.previewOnlyFeedback,
+}
+const VIDEO_PATH = path.resolve(import.meta.dirname, '../fixtures/preview-video.webm')
+const LANDSCAPE_VIDEO_PATH = path.resolve(import.meta.dirname, '../fixtures/preview-video-landscape.webm')
+
+const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, {
+  rootWidth: number
+  titleWidth?: number
+  titleFontSize: number
+  titleLineHeight: number
+  bodyFontSize?: number
+  bodyLineHeight?: number
+  coverWidth?: number
+  coverHeight?: number
+}>>> = {
+  sspai: {
+    detail: { rootWidth: 728, titleWidth: 680, titleFontSize: 38, titleLineHeight: 53.2, bodyFontSize: 17, bodyLineHeight: 30.6 },
+    feed: { rootWidth: 520, titleFontSize: 20, titleLineHeight: 34, coverWidth: 166, coverHeight: 124 },
+  },
+  v2ex: {
+    detail: { rootWidth: 770, titleWidth: 750, titleFontSize: 24, titleLineHeight: 36, bodyFontSize: 14, bodyLineHeight: 22.4 },
+    'node-list': { rootWidth: 770, titleFontSize: 16, titleLineHeight: 20.8 },
+  },
+  juejin: {
+    detail: { rootWidth: 820, titleWidth: 756, titleFontSize: 32, titleLineHeight: 41.92, bodyFontSize: 16, bodyLineHeight: 28 },
+    feed: { rootWidth: 720, titleFontSize: 16, titleLineHeight: 24, coverWidth: 110, coverHeight: 74 },
+  },
+  appinn: {
+    detail: { rootWidth: 806, titleWidth: 806, titleFontSize: 35, titleLineHeight: 49, bodyFontSize: 18, bodyLineHeight: 27 },
+    feed: { rootWidth: 806, titleFontSize: 22, titleLineHeight: 30.8, coverWidth: 300, coverHeight: 200 },
+  },
+}
+const IMAGE_PATH = path.resolve(import.meta.dirname, '../../examples/xiaohongshu/items/01/assets/01-1.png')
+const EVIDENCE_ROOT = path.resolve(import.meta.dirname, '../../.tmp/parity/actual')
+const GEOMETRY_PATH = path.join(EVIDENCE_ROOT, 'geometry.json')
+const CAPTURE_SCREENSHOTS = process.env.PREVIEW_PARITY_EVIDENCE === '1'
+const IMAGE_BUFFER = readFileSync(IMAGE_PATH)
+const VIDEO_BUFFER = readFileSync(VIDEO_PATH)
+
+type Line = string
+type Field = PublishField
+
+type PatchResult = {
+  ok: boolean
+  status: number
+  revision: string
+  error: string
+}
+
+const NATIVE_COMPARED_SCENES = new Set(['zhihu/detail', 'zhihu/feed', 'xiaohongshu/detail', 'xiaohongshu/feed', 'weibo/detail', 'weibo/feed', 'x/detail', 'x/feed', 'jike/feed', 'douyin/detail', 'douyin/feed'])
+
+type SceneEvidence = {
+  scene: PreviewScene
+  label: string
+  status: 'passed' | 'failed'
+  error?: string
+  screenshot?: string
+  overflow?: {
+    scrollWidth: number
+    innerWidth: number
+    documentClientWidth: number
+  }
+  geometry?: unknown
+  webGeometry?: unknown
+  desktopScreenshot?: string
+  evidenceLevel?: '实测几何' | '关键节点已按真机换算比对' | '截图比例，待真机确认'
+  feedbackActions?: number
+}
+
+type PlatformReport = {
+  line: Line
+  scenesDeclared: readonly PreviewScene[]
+  id: string
+  route: string
+  status: 'running' | 'passed' | 'failed'
+  savedFields: string[]
+  warnings: string[]
+  assets: Record<string, string>
+  boundaryChecks: { longNarrow: number; longMobile: number; emptyNarrow: number }
+  identityName?: string
+  video: 'uploaded' | 'not-applicable'
+  errors: string[]
+  cleanup?: 'deleted' | 'failed'
+  scenes: SceneEvidence[]
+}
+
+const created: { line: Line; id: string }[] = []
+const reports = new Map<Line, PlatformReport>()
+
+function apiPath(line: Line): string {
+  return line === 'wechat' ? '/api/articles' : `/api/${line}`
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function reportFor(line: Line): PlatformReport {
+  const report = reports.get(line)
+  if (!report) throw new Error(`缺少 ${line} 的证据记录`)
+  return report
+}
+
+function evidenceByScene(report: PlatformReport, scene: PreviewScene): SceneEvidence {
+  const evidence = report.scenes.find((item) => item.scene === scene)
+  if (!evidence) throw new Error(`缺少 ${report.line}/${scene} 的场景记录`)
+  return evidence
+}
+
+function writeEvidence(): void {
+  mkdirSync(EVIDENCE_ROOT, { recursive: true })
+  const platforms = [...reports.values()]
+  writeFileSync(GEOMETRY_PATH, `${JSON.stringify({
+    fixedTime: FIXED_TIME,
+    screenshotEnabled: CAPTURE_SCREENSHOTS,
+    image: path.relative(path.resolve(import.meta.dirname, '../..'), IMAGE_PATH),
+    videoPath: path.relative(path.resolve(import.meta.dirname, '../..'), VIDEO_PATH),
+    platformCount: platforms.length,
+    sceneCount: platforms.reduce((sum, platform) => sum + platform.scenes.length, 0),
+    platforms,
+  }, null, 2)}\n`)
+}
+
+test.use({ timezoneId: 'Asia/Shanghai', permissions: ['clipboard-read', 'clipboard-write'] })
+
+test.beforeAll(() => {
+  mkdirSync(EVIDENCE_ROOT, { recursive: true })
+  rmSync(GEOMETRY_PATH, { force: true })
+  for (const directory of Object.keys(PLATFORM_CONTENT)) {
+    rmSync(path.join(EVIDENCE_ROOT, directory), { recursive: true, force: true })
+  }
+})
+
+test.afterAll(() => {
+  writeEvidence()
+  const platforms = [...reports.values()]
+  const passed = platforms.filter((platform) => platform.status === 'passed').map((platform) => platform.line)
+  const failed = platforms.filter((platform) => platform.status !== 'passed').map((platform) => platform.line)
+  console.log(`[preview-parity] platforms=${platforms.length} scenes=${platforms.reduce((sum, platform) => sum + platform.scenes.length, 0)}`)
+  console.log(`[preview-parity] passed=${passed.join(',') || '(none)'}`)
+  console.log(`[preview-parity] failed=${failed.join(',') || '(none)'}`)
+  console.log(`[preview-parity] geometry=${GEOMETRY_PATH}`)
+})
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  // 固定 Date，但保留浏览器自身的计时器，避免暂停时钟后阻塞应用加载。
+  await page.clock.setFixedTime(new Date(FIXED_TIME))
+})
+
+test.afterEach(async ({ request }) => {
+  for (const item of created.splice(0)) {
+    const response = await request.delete(`${apiPath(item.line)}/${encodeURIComponent(item.id)}`, {
+      headers: { origin: e2eOrigin() },
+    }).catch((error: unknown) => {
+      const report = reportFor(item.line)
+      report.cleanup = 'failed'
+      report.warnings.push(`删除稿件请求异常：${errorText(error)}`)
+      return null
+    })
+    const report = reportFor(item.line)
+    if (response?.ok()) {
+      report.cleanup = 'deleted'
+    } else if (response) {
+      report.cleanup = 'failed'
+      report.warnings.push(`删除稿件失败：HTTP ${response.status()} ${await response.text()}`)
+    }
+    writeEvidence()
+    expect(response?.ok(), `${item.line} 临时稿件应删除：${report.warnings.at(-1) ?? ''}`).toBe(true)
+  }
+})
+
+async function createDraft(page: Page, line: Line): Promise<{ id: string; revision: string }> {
+  const response = await page.request.post(apiPath(line), {
+    data: {},
+    headers: { origin: e2eOrigin() },
+  })
+  const raw = await response.text()
+  expect(response.ok(), `创建 ${line} 草稿：HTTP ${response.status()} ${raw}`).toBe(true)
+  const detail = JSON.parse(raw) as { id: string; revision: string }
+  created.push({ line, id: detail.id })
+  return detail
+}
+
+async function currentRevision(page: Page, line: Line, id: string): Promise<string> {
+  const response = await page.request.get(`${apiPath(line)}/${encodeURIComponent(id)}`, {
+    headers: { origin: e2eOrigin() },
+  })
+  const raw = await response.text()
+  expect(response.ok(), `读取 ${line} 稿件修订号：HTTP ${response.status()} ${raw}`).toBe(true)
+  return (JSON.parse(raw) as { revision: string }).revision
+}
+
+async function patch(
+  page: Page,
+  line: Line,
+  id: string,
+  revision: string,
+  data: Record<string, unknown>,
+): Promise<PatchResult> {
+  const response = await page.request.patch(`${apiPath(line)}/${encodeURIComponent(id)}`, {
+    data: { ...data, expectedRevision: revision },
+    headers: { origin: e2eOrigin() },
+  })
+  const raw = await response.text()
+  let payload: { revision?: string; error?: string } = {}
+  try {
+    payload = JSON.parse(raw) as { revision?: string; error?: string }
+  } catch {
+    payload = { error: raw }
+  }
+  return {
+    ok: response.ok(),
+    status: response.status(),
+    revision: payload.revision ?? '',
+    error: payload.error ?? raw,
+  }
+}
+
+async function upload(
+  page: Page,
+  line: Line,
+  id: string,
+  kind: 'image' | 'video',
+  name: string,
+  buffer: Buffer,
+): Promise<string> {
+  const response = await page.request.post(`/api/media/${line}/${encodeURIComponent(id)}/${kind}`, {
+    headers: {
+      origin: e2eOrigin(),
+      'content-type': kind === 'image' ? 'image/png' : 'video/webm',
+      'x-file-name': encodeURIComponent(name),
+    },
+    data: buffer,
+  })
+  const raw = await response.text()
+  expect(response.ok(), `上传 ${line}/${name}：HTTP ${response.status()} ${raw}`).toBe(true)
+  return (JSON.parse(raw) as { file: string }).file
+}
+
+function paragraph(text: string) {
+  return { type: 'paragraph', text }
+}
+
+async function seedDraft(page: Page, line: Line, id: string, initialRevision: string): Promise<void> {
+  const profile = PLATFORM_CONTENT[line as keyof typeof PLATFORM_CONTENT]
+  if (!profile) throw new Error(`平台声明中不存在 ${line}`)
+  const report = reportFor(line)
+  const fields = new Set<Field>(profile.fields)
+  const has = (field: Field) => fields.has(field)
+
+  if (!existsSync(IMAGE_PATH)) throw new Error(`测试图片不存在：${IMAGE_PATH}`)
+
+  const needsPair = has('images') || has('segments')
+  const firstImage = needsPair ? await upload(page, line, id, 'image', 'parity-one.png', IMAGE_BUFFER) : ''
+  const secondImage = needsPair ? await upload(page, line, id, 'image', 'parity-two.png', IMAGE_BUFFER) : ''
+  const coverImage = has('cover') || has('coverFile')
+    ? await upload(page, line, id, 'image', 'parity-cover.png', IMAGE_BUFFER)
+    : ''
+  const inlineImage = has('blocks')
+    ? await upload(page, line, id, 'image', 'parity-inline.png', IMAGE_BUFFER)
+    : ''
+  report.assets = { firstImage, secondImage, coverImage, inlineImage }
+
+  let videoFile = ''
+  if (has('video')) {
+    videoFile = await upload(page, line, id, 'video', 'parity-video.webm', VIDEO_BUFFER)
+    report.video = 'uploaded'
+    report.assets.video = videoFile
+  }
+
+  const category = line === 'juejin' ? '前端' : '效率'
+  const blocks = has('blocks')
+    ? [
+        { type: 'heading', text: '矩阵小节' },
+        paragraph(BODY),
+        { type: 'figure', file: inlineImage, title: '', script: '', caption: '矩阵配图图注' },
+        {
+          type: 'code',
+          language: 'ts',
+          text: 'const parity = true\nconst lines = Array.from({ length: 10 }, (_, index) => index)\nconsole.log(parity, lines)',
+        },
+      ]
+    : undefined
+
+  const values: Record<string, unknown> = {
+    title: TITLE,
+    // 即刻的正文只能放在 segments，不能同时提交 body。
+    body: has('body') && !has('segments') ? BODY : undefined,
+    blocks,
+    segments: has('segments')
+      ? [
+          { type: 'text', text: BODY },
+          { type: 'topic', topic: TOPIC },
+          { type: 'image', file: firstImage },
+          { type: 'image', file: secondImage },
+        ]
+      : undefined,
+    images: has('images') ? [firstImage, secondImage] : undefined,
+    topics: has('topics') ? [TOPIC] : undefined,
+    node: has('node') ? NODE : undefined,
+    category: has('category') ? category : undefined,
+    tags: has('tags') ? ['React', '效率'] : undefined,
+    summary: has('summary') ? SUMMARY : undefined,
+    digest: has('digest') ? DIGEST : undefined,
+    declaration: has('declaration') ? 'provided-product' : undefined,
+    websiteUrl: has('websiteUrl') ? WEBSITE_URL : undefined,
+    price: has('price') ? PRICE : undefined,
+    sourceUrl: has('sourceUrl') ? WEBSITE_URL : undefined,
+    caption: has('caption') ? CAPTION : undefined,
+    location: has('location') ? LOCATION : undefined,
+    video: has('video') ? videoFile : undefined,
+    coverFile: has('coverFile') ? coverImage : undefined,
+    cover: has('cover') ? (line === 'wechat' ? { art: coverImage } : coverImage) : undefined,
+  }
+
+  const data = Object.fromEntries(
+    Object.entries(values).filter(([field, value]) => has(field as Field) && value !== undefined),
+  )
+  const saved = await patch(page, line, id, initialRevision, data)
+  if (!saved.ok) {
+    throw new Error(`${line} 测试稿件保存失败：HTTP ${saved.status} ${saved.error}`)
+  }
+  report.savedFields = Object.keys(data)
+
+  for (const required of profile.required) {
+    const supplied = required === 'body' && has('segments')
+      ? Array.isArray(data.segments) && data.segments.some((segment) => segment.type === 'text' && segment.text === BODY)
+      : report.savedFields.includes(required)
+    if (!supplied) {
+      throw new Error(`${line} 声明的必需字段 ${required} 没有写入测试数据`)
+    }
+  }
+
+  const read = await page.request.get(`${apiPath(line)}/${encodeURIComponent(id)}`, {
+    headers: { origin: e2eOrigin() },
+  })
+  const raw = await read.text()
+  expect(read.ok(), `${line} 读取保存后的稿件：HTTP ${read.status()} ${raw}`).toBe(true)
+  const stored = JSON.parse(raw) as Record<string, unknown>
+  for (const field of report.savedFields) {
+    if (line === 'wechat' && field === 'cover') {
+      expect(stored.cover, `${line}.cover 应保留封面文件`).toMatchObject({ art: (data.cover as { art: string }).art })
+    } else if (['blocks', 'segments', 'images', 'topics', 'tags'].includes(field)) {
+      expect(stored[field], `${line}.${field} 应保留保存后的结构`).toEqual(data[field])
+    } else {
+      expect(stored[field], `${line}.${field} 应保留保存后的值`).toEqual(data[field])
+    }
+  }
+}
+
+function routeFor(line: Line, shape: string, id: string): string {
+  const collection = shape === 'post'
+    ? 'posts'
+    : shape === 'note'
+      ? 'notes'
+      : shape === 'video'
+        ? 'films'
+        : 'articles'
+  return `/${line}/${collection}/${encodeURIComponent(id)}`
+}
+
+function sceneLabel(scene: PreviewScene): string {
+  const labels: Record<PreviewScene, string> = {
+    detail: '详情',
+    feed: '信息流',
+    messages: '消息列表',
+    home: '公众号主页',
+    body: '正文',
+    share: '转发卡片',
+    'node-list': '节点列表',
+  }
+  return labels[scene]
+}
+
+function sceneRoot(page: Page, line: Line, scene: PreviewScene): Locator {
+  if (line === 'wechat') {
+    if (scene === 'messages') return page.locator('#desk-preview .feed-card:visible')
+    if (scene === 'home') return page.locator('#desk-preview .wechat-home-scene:visible')
+    if (scene === 'share') return page.locator('#desk-preview .share-card:visible')
+    return page.locator('#desk-preview .preview-stage:has(.phone.preview-article):visible')
+  }
+  return page.locator(`#desk-preview [data-platform="${line}"][data-preview-scene="${scene}"]:visible`)
+}
+
+function sceneContainer(page: Page, line: Line, scene: PreviewScene): Locator {
+  return page.locator('#desk-preview .preview-scene:visible').filter({
+    has: page.locator(`[data-platform="${line}"][data-preview-scene="${scene}"]`),
+  }).first()
+}
+
+async function waitForSceneMedia(root: Locator): Promise<void> {
+  // 账号头像属于平台资料，缺失时由几何记录保留；这里只等待本稿图片。
+  const contentImages = root.locator([
+    'img[data-preview]',
+    'img.film-video',
+    '.image-carousel-slide img',
+    '.post-image-grid img',
+  ].join(', '))
+  await expect.poll(() => contentImages.evaluateAll((images) => images.every((node) => {
+    const image = node as HTMLImageElement
+    return image.complete && image.naturalWidth > 0
+  })), { timeout: 15_000 }).toBe(true)
+
+  const videos = root.locator('video')
+  await expect.poll(() => videos.evaluateAll((nodes) => nodes.every((node) => {
+    return (node as HTMLVideoElement).readyState >= 1
+  })), { timeout: 15_000 }).toBe(true)
+}
+
+async function selectScene(page: Page, line: Line, scene: PreviewScene): Promise<Locator> {
+  const toggle = page.getByRole('button', { name: '预览', exact: true })
+  if (await toggle.count() && await toggle.first().isVisible() && await toggle.first().getAttribute('aria-expanded') !== 'true') {
+    await toggle.first().click()
+  }
+  const preview = page.locator('#desk-preview')
+  await expect.poll(() => preview.evaluate((node: HTMLElement) => {
+    const transform = getComputedStyle(node).transform
+    if (transform === 'none') return true
+    const matrix = new DOMMatrixReadOnly(transform)
+    return Math.abs(matrix.m41) < 0.5
+  })).toBe(true)
+  const button = page.locator('.outbox-scene-switch').getByRole('button', {
+    name: sceneLabel(scene),
+    exact: true,
+  })
+  await expect(button).toBeVisible({ timeout: 15_000 })
+  if (await button.getAttribute('aria-current') !== 'page') await button.click()
+  await expect(button).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('html.is-preview-morph')).toHaveCount(0, { timeout: 15_000 })
+  const root = sceneRoot(page, line, scene).first()
+  await expect(root).toBeVisible({ timeout: 15_000 })
+  return root
+}
+
+const DOCK_SELECTORS: Record<string, string> = {
+  wechat: '.wechat-article-actions',
+  zhihu: '.zhihu-detail-actions',
+  xiaohongshu: '.note-detail-actions',
+  weibo: '.weibo-detail-dock',
+}
+
+async function expectDockAtBottom(line: string, root: Locator): Promise<Locator | null> {
+  const selector = DOCK_SELECTORS[line]
+  if (!selector) return null
+  const dock = root.locator(selector)
+  await expect(dock).toBeVisible()
+  const boxes = await dock.evaluate((node: HTMLElement) => {
+    const scroller = node.closest('.device-screen-content') as HTMLElement
+    const rect = node.getBoundingClientRect()
+    const content = scroller.getBoundingClientRect()
+    return { dockBottom: rect.bottom, contentBottom: content.bottom, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight }
+  })
+  expect(boxes.dockBottom, `${line} 底栏应贴住滚动容器底部：${JSON.stringify(boxes)}`).toBeGreaterThanOrEqual(boxes.contentBottom - 2)
+  expect(boxes.dockBottom).toBeLessThanOrEqual(boxes.contentBottom + 2)
+  return dock
+}
+
+const MAIN_TAB_SELECTORS: Record<string, string> = {
+  x: '.x-main-tabs',
+  weibo: '.weibo-main-tabs',
+  xiaohongshu: '.xhs-main-tabs',
+  zhihu: '.zhihu-main-tabs',
+  douyin: '.film-main-tabs',
+  threads: '.threads-main-tabs',
+  jike: '.jike-main-tabs',
+}
+
+function expectNativeMetric(actualPx: number, screenWidthPx: number, expectedDp: number, label: string): void {
+  const actualDp = actualPx * 360 / screenWidthPx
+  expect(Math.abs(actualDp - expectedDp), `${label}：实际 ${actualDp}dp，真机节点 ${expectedDp}dp`).toBeLessThanOrEqual(2)
+}
+
+async function expectMainTabsAtBottom(line: string, scene: PreviewScene, root: Locator): Promise<void> {
+  const selector = MAIN_TAB_SELECTORS[line]
+  if (!selector || (scene !== 'feed' && !(line === 'threads' && scene === 'detail'))) return
+  const container = sceneContainer(root.page(), line, scene)
+  const tabs = container.locator(selector)
+  await expect(tabs).toBeVisible()
+  const boxes = await tabs.evaluate((node: HTMLElement) => {
+    const scroller = node.closest('.device-screen-content') as HTMLElement
+    const rect = node.getBoundingClientRect()
+    const content = scroller.getBoundingClientRect()
+    return { tabBottom: rect.bottom, contentBottom: content.bottom }
+  })
+  expect(Math.abs(boxes.tabBottom - boxes.contentBottom), `${line} 底部导航应贴住滚动容器底部：${JSON.stringify(boxes)}`).toBeLessThanOrEqual(2)
+}
+
+async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locator, savedFields: Set<string>): Promise<void> {
+  const visible = (selector: string) => expect(root.locator(selector).first(), `${line}/${scene} 应显示 ${selector}`).toBeVisible()
+  if (!['appinn', 'wechat', 'douyin'].includes(line)) {
+    await expect(root.locator('.preview-author-name, .film-phone-author-name').first(), `${line}/${scene} 应绑定测试账号`).toHaveText('预览测试账号')
+  }
+  if (line === 'douyin') {
+    await expect(root.locator('.film-phone-account')).toHaveText('@预览测试账号')
+  }
+  if (line === 'wechat' && scene === 'share') {
+    await expect(root.locator('.share-from')).toContainText('预览测试账号')
+  }
+  if (line === 'zhihu' && scene === 'feed') {
+    await expect(root.locator('.zhihu-feed-channels').getByRole('button', { name: '推荐', exact: true })).toHaveAttribute('data-active', 'true')
+    const channelLefts = await root.locator('.zhihu-feed-channels .preview-action-text').evaluateAll((nodes) => nodes.slice(0, 6).map((node) => node.getBoundingClientRect().left))
+    const screen = await root.evaluate((node: HTMLElement) => {
+      const rect = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+      return { left: rect.left, width: rect.width }
+    })
+    const nativeLefts = [16, 66, 116, 166, 216, 266]
+    channelLefts.forEach((left, index) => {
+      expectNativeMetric(left - screen.left, screen.width, nativeLefts[index], `知乎频道 ${index + 1} 左缘`)
+    })
+    await expect(root.locator('.zhihu-search-field')).toBeVisible()
+    await expect(root.locator('.preview-author time')).toHaveCount(0)
+    await expect(root.locator('.preview-actions-answer .preview-action-button')).toHaveCount(3)
+    const tabs = sceneContainer(root.page(), line, scene).locator('.zhihu-main-tabs')
+    await expect(tabs.getByRole('button')).toHaveCount(5)
+    await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '看山', '消息', '我的'])
+    await expectMainTabsAtBottom(line, scene, root)
+  }
+  if (line === 'wechat') {
+    if (scene === 'messages') {
+      await visible('.feed-card-title')
+      await visible('.preview-author')
+      await expect(root.locator('.preview-time')).toHaveText('11月20日')
+      const authorBox = await root.locator('.wechat-message-open > .preview-author').evaluate((node: HTMLElement) => {
+        const style = getComputedStyle(node)
+        return { display: style.display, paddingLeft: style.paddingLeft, paddingRight: style.paddingRight }
+      })
+      expect(authorBox.display).toBe('grid')
+      expect(authorBox.paddingLeft).toBe('16px')
+      expect(authorBox.paddingRight).toBe('16px')
+      const nav = root.page().locator('.wechat-native-nav')
+      const back = nav.locator('[data-preview-action="wechat-back"]')
+      await expect(back).toBeVisible()
+      await expect(back).toHaveAttribute('aria-label', copyZh.platformPreview.backToChats)
+      await expect(back).toHaveAttribute('data-preview-feedback-kind', 'preview')
+      await back.click()
+      await expect(root).toBeVisible()
+      await expect(root.page().locator('.wechat-messages-scene')).toBeVisible()
+      await expect(nav.getByRole('button', { name: '搜索', exact: true })).toBeVisible()
+      await expect(nav.getByRole('button', { name: '听书', exact: true })).toBeVisible()
+      await expect(nav.getByRole('button', { name: '个人中心', exact: true })).toBeVisible()
+      await expect(nav.getByRole('button', { name: '更多', exact: true })).toHaveCount(0)
+      const cardBox = await root.evaluate((node: HTMLElement) => {
+        const scene = node.closest('.preview-scene') as HTMLElement
+        return { cardLeft: node.getBoundingClientRect().left, sceneLeft: scene.getBoundingClientRect().left, radius: getComputedStyle(node).borderRadius }
+      })
+      expect(cardBox.cardLeft, '消息卡片应与灰色信息流背景留出边距').toBeGreaterThan(cardBox.sceneLeft + 2)
+      expect(Number.parseFloat(cardBox.radius), '消息卡片应为圆角白卡').toBeGreaterThan(0)
+      const background = await root.evaluate((node: HTMLElement) => getComputedStyle(node.closest('.device-screen-content') as HTMLElement).backgroundColor)
+      expect(background, '消息页滚动区域应有灰色背景').not.toBe('rgba(0, 0, 0, 0)')
+      const dateBox = await root.locator('.preview-time').boundingBox()
+      const messageBox = await root.evaluate((node: HTMLElement) => {
+        const scroller = node.closest('.device-screen-content') as HTMLElement
+        return { right: scroller.getBoundingClientRect().right, width: node.getBoundingClientRect().width }
+      })
+      expect(dateBox, '消息日期应有几何区域').toBeTruthy()
+      expect(dateBox!.x + dateBox!.width, `消息日期应完整保留在屏幕内：${JSON.stringify({ dateBox, messageBox })}`).toBeLessThanOrEqual(messageBox.right - 4)
+      if (savedFields.has('cover')) await visible('.feed-cover')
+    } else if (scene === 'home') {
+      await visible('.wechat-home-profile .preview-avatar')
+      await expect(root.locator('.wechat-home-profile .preview-author-name')).toHaveText('预览测试账号')
+      await expect(root.locator('.home-feed-tabs .preview-action-text')).toHaveText(['全部', '贴图', '文章'])
+      const homeActions = await root.locator('.wechat-home-actions button').evaluateAll((nodes) => nodes.map((node) => {
+        const rect = node.getBoundingClientRect()
+        return { width: rect.width, background: getComputedStyle(node).backgroundColor }
+      }))
+      expect(homeActions).toHaveLength(2)
+      expect(Math.abs(homeActions[0].width - homeActions[1].width)).toBeLessThanOrEqual(1)
+      expect(homeActions[1].background).not.toBe('rgba(0, 0, 0, 0)')
+      await visible('.home-row-title')
+      await expect(root.locator('.home-row-date')).toHaveText('11月20日')
+      if (savedFields.has('cover')) await visible('.home-hero-cover')
+      const [dateBox, coverBox, titleBox] = await Promise.all([
+        root.locator('.home-row-date').boundingBox(),
+        root.locator('.home-hero-cover').boundingBox(),
+        root.locator('.home-row-title').boundingBox(),
+      ])
+      expect(dateBox && titleBox, '公众号主页文章卡应有日期和标题').toBeTruthy()
+      expect(dateBox!.y + dateBox!.height, '主页日期应位于标题之前').toBeLessThanOrEqual(titleBox!.y + 1)
+      if (savedFields.has('cover')) {
+        expect(coverBox, '公众号主页文章卡应有封面').toBeTruthy()
+        expect(dateBox!.y + dateBox!.height, '主页日期应位于封面之前').toBeLessThanOrEqual(coverBox!.y + 1)
+        expect(coverBox!.y + coverBox!.height, '主页封面应位于标题之前').toBeLessThanOrEqual(titleBox!.y + 1)
+      }
+      const follow = root.locator('.wechat-home-follow')
+      await follow.click()
+      await expect(follow).toHaveAttribute('aria-pressed', 'true')
+      await follow.click()
+      await expect(follow).toHaveAttribute('aria-pressed', 'false')
+    } else if (scene === 'body') {
+      await visible('.phone-title')
+      await visible('.phone-meta')
+      await expect(root.locator('.wechat-article-meta strong')).toHaveText('预览测试账号')
+      await expect(root.locator('.wechat-article-actions .preview-author-name')).toHaveText('预览测试账号')
+      await expect(root.page().locator('.wechat-native-nav strong')).toHaveCount(0)
+      await expect(root.page().locator('[data-preview-action="wechat-back"]')).toHaveAttribute('aria-label', copyZh.platformPreview.backToMessages)
+      const accountBox = await root.locator('.wechat-article-meta strong').boundingBox()
+      const dateBox = await root.locator('.wechat-article-meta time').boundingBox()
+      expect(accountBox && dateBox, '公众号正文应显示账号与发布时间').toBeTruthy()
+      expect(dateBox!.y, '公众号正文的发布时间应位于账号下一行').toBeGreaterThanOrEqual(accountBox!.y + accountBox!.height)
+      await visible('.phone-body')
+      const footer = root.locator('.wechat-article-actions')
+      await expect(footer).toBeVisible()
+      const footerWidth = await footer.evaluate((node: HTMLElement) => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+      expect(footerWidth.scroll).toBeLessThanOrEqual(footerWidth.client + 1)
+      await expect(root.getByRole('button', { name: '赞', exact: true })).toBeVisible()
+      await expect(root.getByRole('button', { name: '分享', exact: true })).toBeVisible()
+      await expect(root.getByRole('button', { name: '在看', exact: true })).toBeVisible()
+    } else {
+      await visible('.share-title')
+      await visible('.share-from .channel-mark')
+      if (savedFields.has('digest')) await visible('.share-digest')
+      if (savedFields.has('cover')) await visible('.share-thumb')
+    }
+    return
+  }
+
+  if (line === 'douyin' || line === 'wechat-channels') {
+    await visible('.film-phone-title')
+    await visible('.film-phone-time')
+    await visible(line === 'douyin' ? '.film-phone-account' : '.film-phone-bar .film-phone-author')
+    // 抖音另有头像加号和音乐唱片，不计入四个互动动作；视频号底栏正好四个动作。
+    await expect(root.locator('.film-phone-actions .film-action')).toHaveCount(4)
+    await visible('.film-phone-actions')
+    if (line === 'wechat-channels') {
+      const labels = await root.locator('.film-phone-actions .film-action').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))
+      expect(labels, '视频号的拇指赞与爱心赞应有不同的无障碍名称').toEqual(['赞', '分享', '喜欢', '评论'])
+    }
+    if (savedFields.has('topics')) await visible('.film-phone-copy .preview-topics')
+    if (savedFields.has('location')) await visible('.film-phone-copy .preview-location')
+    return
+  }
+
+  if (line === 'xiaohongshu' || line === 'wechat-pic') {
+    await visible('.preview-author-name')
+    await visible('.note-preview-copy h2')
+    if (scene === 'detail') await visible('.outbox-preview-text')
+    if (line === 'xiaohongshu' && scene === 'detail') {
+      await visible('.note-detail-actions')
+      await expect(root.locator('[data-preview-action="xhs-save"] svg.lucide-star')).toBeVisible()
+    }
+    if (line === 'wechat-pic' && scene === 'detail') {
+      await visible('.wechat-pic-nav')
+      await expect(root.locator('.wechat-pic-nav .preview-author')).toHaveCount(0)
+      await expect(root.locator('.wechat-pic-account .preview-author-name')).toHaveText('预览测试账号')
+      await expect.poll(() => root.locator('.wechat-pic-account .preview-author-name').evaluate((node: HTMLElement) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+      await expect(root.locator('.wechat-pic-actions .preview-comment-entry')).toHaveCount(0)
+      await expect(root.locator('[data-preview-action="wxp-save"]')).toHaveCount(0)
+      const bodyStyle = await root.locator('.outbox-preview-text').evaluate((node: HTMLElement) => ({ fontSize: Number.parseFloat(getComputedStyle(node).fontSize), lineHeight: Number.parseFloat(getComputedStyle(node).lineHeight) }))
+      expect(bodyStyle.fontSize).toBe(16)
+      expect(bodyStyle.lineHeight / bodyStyle.fontSize).toBeCloseTo(1.75, 1)
+      const image = root.locator('.image-carousel-slide img').first()
+      await image.evaluate((node: HTMLImageElement) => node.complete ? undefined : new Promise<void>((resolve) => { node.onload = () => resolve(); node.onerror = () => resolve() }))
+      const imageBox = await image.boundingBox()
+      const screenBox = await root.evaluate((node: HTMLElement) => node.closest('.device-screen')?.getBoundingClientRect())
+      expect(imageBox && screenBox, '微信图片消息应有图片和屏幕区域').toBeTruthy()
+      expect(imageBox!.x, '微信详情图片应占满屏幕宽度').toBeLessThanOrEqual(screenBox!.x + 1)
+      expect(imageBox!.x + imageBox!.width).toBeGreaterThanOrEqual(screenBox!.right - 1)
+      expect(imageBox!.height / imageBox!.width, '微信图片详情应使用 3:4 展示槽位').toBeCloseTo(4 / 3, 1)
+      const labels = await root.locator('.wechat-pic-action-group .preview-action-button').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')))
+      expect(labels).toEqual(['赞', '分享', '喜欢', '评论'])
+      const footerGeometry = await root.locator('.wechat-pic-actions').evaluate((node: HTMLElement) => {
+        const rect = node.getBoundingClientRect()
+        const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+        const account = node.querySelector('.wechat-pic-account')!.getBoundingClientRect()
+        const actions = node.querySelector('.wechat-pic-action-group')!.getBoundingClientRect()
+        return { width: rect.width, scrollWidth: node.scrollWidth, left: rect.left, right: rect.right, screenLeft: screen.left, screenRight: screen.right, accountRight: account.right, actionsLeft: actions.left }
+      })
+      expect(footerGeometry.scrollWidth).toBeLessThanOrEqual(footerGeometry.width + 1)
+      expect(footerGeometry.left).toBeGreaterThanOrEqual(footerGeometry.screenLeft - 1)
+      expect(footerGeometry.right).toBeLessThanOrEqual(footerGeometry.screenRight + 1)
+      expect(footerGeometry.accountRight).toBeLessThanOrEqual(footerGeometry.actionsLeft + 1)
+      const follow = root.locator('.wechat-pic-follow')
+      await expect(follow).toHaveAttribute('aria-pressed', 'false')
+      await follow.click()
+      await expect(follow).toHaveAttribute('aria-pressed', 'true')
+      await follow.click()
+      await expect(follow).toHaveAttribute('aria-pressed', 'false')
+    }
+    if (line === 'xiaohongshu' && scene === 'feed') {
+      await visible('.note-feed-author .note-feed-like')
+      const tabs = sceneContainer(root.page(), line, scene).locator('.xhs-main-tabs')
+      await expect(tabs.getByRole('button')).toHaveCount(5)
+      await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '市集', '消息', '我'])
+      await expectMainTabsAtBottom(line, scene, root)
+      const container = sceneContainer(root.page(), line, scene)
+      await expect(container.locator('.note-feed-channels').getByRole('button')).toHaveCount(2)
+      await expect(container.locator('.note-category-tabs')).toHaveCount(0)
+    }
+    if (savedFields.has('images')) await visible(scene === 'detail' ? '.image-carousel-track img' : '.platform-feed-cover')
+    if (line === 'xiaohongshu' && scene === 'detail') {
+      const iconLefts = await root.locator('.note-detail-actions .preview-action-button svg').evaluateAll((nodes) => {
+        const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+        return nodes.map((node) => ({ left: node.getBoundingClientRect().left - screen.left, screenWidth: screen.width }))
+      })
+      const nativeLefts = [160.67, 229.33, 291.33]
+      iconLefts.forEach((icon, index) => {
+        expectNativeMetric(icon.left, icon.screenWidth, nativeLefts[index], `小红书详情第 ${index + 1} 个图标左缘`)
+      })
+    }
+    if (line === 'xiaohongshu' && scene === 'feed') {
+      const card = root.locator('.note-feed-card').first()
+      const cardBox = await card.boundingBox()
+      const screenBox = await root.evaluate((node: HTMLElement) => (node.closest('.device-screen') as HTMLElement).getBoundingClientRect())
+      expect(cardBox, '小红书首卡应有几何区域').toBeTruthy()
+      expectNativeMetric(cardBox!.x - screenBox.left, screenBox.width, 5, '小红书首卡左缘')
+      expectNativeMetric(cardBox!.width, screenBox.width, 172.67, '小红书首卡宽度')
+    }
+    return
+  }
+
+  if (line === 'jike') {
+    const container = sceneContainer(root.page(), line, scene)
+    const nav = root.locator('.social-native-nav')
+    if (scene === 'feed') {
+      await expect(nav.locator('strong')).toHaveText(copyZh.platformPreview.jikeTimeline)
+      await expect(nav.locator('[data-preview-action="jike-camera"]')).toBeVisible()
+      const story = container.locator('[data-preview-action="jike-story-camera"]')
+      await expect(story).toHaveAttribute('aria-label', copyZh.platformPreview.jikeStory)
+      await expect(story.locator('.preview-action-text')).toHaveText(copyZh.platformPreview.jikeStory)
+      await expect(story.locator('.preview-avatar')).toHaveText('预')
+      await expect(root.locator('.jike-feed-header + .preview-author')).toBeVisible()
+      const screenWidth = await root.evaluate((node) => (node.closest('.device-screen') as HTMLElement).getBoundingClientRect().width)
+      const [storyBox, avatarBox] = await Promise.all([story.boundingBox(), story.locator('.preview-avatar').boundingBox()])
+      expect(storyBox && avatarBox).toBeTruthy()
+      expectNativeMetric(storyBox!.width, screenWidth, 70, '即刻开拍入口宽度')
+      expectNativeMetric(storyBox!.height, screenWidth, 100, '即刻开拍入口高度')
+      expectNativeMetric(avatarBox!.width, screenWidth, 50, '即刻开拍头像宽度')
+      const tabs = container.locator('.jike-main-tabs')
+      await expect(tabs.getByRole('button')).toHaveCount(5)
+      await expect(tabs.locator('.preview-action-text')).toHaveText(['动态', '发现', '即刻镇', '通知', '我'])
+      await expect(container.locator('[data-preview-action="jike-post-compose"]')).toBeVisible()
+      await expect(root.locator('.social-actions [data-preview-action="jike-更多"]')).toBeVisible()
+      await expect(root.locator('.jike-detail-reply')).toHaveCount(0)
+      await expectMainTabsAtBottom(line, scene, root)
+    } else {
+      await expect(nav.locator('strong')).toHaveText(copyZh.platformPreview.jikeDetailTitle)
+      await expect(nav.locator('.social-back')).toHaveAttribute('aria-label', copyZh.platformPreview.backToFeed)
+      await expect(container.locator('.jike-main-tabs')).toHaveCount(0)
+      await expect(root.locator('.jike-detail-reply')).toBeVisible()
+      await expect(root.locator('.jike-detail-reply .preview-comment-entry')).toHaveText(copyZh.platformPreview.jikeReplyTo('预览测试账号'))
+      await expect(root.locator('[data-preview-action="jike-send-reply"]')).toHaveText(copyZh.platformPreview.sendReply)
+      await expect(nav.locator('.social-more')).toHaveCount(0)
+      const authorMore = root.locator('.preview-author [data-preview-action="jike-author-more"]')
+      await expect(authorMore).toBeVisible()
+      const [nameBox, moreBox, timeBox] = await Promise.all([
+        root.locator('.preview-author-name').boundingBox(),
+        authorMore.boundingBox(),
+        root.locator('.preview-author time').boundingBox(),
+      ])
+      expect(nameBox && moreBox && timeBox).toBeTruthy()
+      expect(moreBox!.y, '即刻详情更多按钮应与昵称行相交').toBeLessThan(nameBox!.y + nameBox!.height)
+      expect(moreBox!.y + moreBox!.height).toBeGreaterThan(nameBox!.y)
+      expect(moreBox!.y, '即刻详情更多按钮不应落到时间行').toBeLessThan(timeBox!.y)
+    }
+  }
+  if (line === 'threads') {
+    const container = sceneContainer(root.page(), line, scene)
+    const tabs = container.locator('.threads-main-tabs')
+    await expect(tabs.getByRole('button')).toHaveCount(5)
+    await expect(tabs.getByRole('button', { name: '首页', exact: true })).toHaveAttribute('data-active', 'true')
+    if (scene === 'detail') {
+      const follow = container.locator('.threads-detail-follow')
+      await expect(follow).toBeVisible()
+      await expect(follow).toHaveAttribute('aria-pressed', 'false')
+      await follow.click()
+      await expect(follow).toHaveAttribute('aria-pressed', 'true')
+      await follow.click()
+      await expect(follow).toHaveAttribute('aria-pressed', 'false')
+      await expect(container.locator('.threads-detail-nav strong')).toHaveText('帖子')
+      await expect(container.locator('[data-preview-action="threads-notifications"]')).toBeVisible()
+    } else {
+      await expect(container.locator('.threads-author-more')).toBeVisible()
+    }
+    await expectMainTabsAtBottom(line, scene, root)
+  }
+  if (line === 'threads' && scene === 'feed') {
+    await expect(root.locator('.threads-feed-nav .channel-mark[data-channel="threads"]')).toBeVisible()
+    await expect(root.locator('.threads-feed-nav [data-preview-action="threads-feed-menu"]')).toBeVisible()
+    await expect(root.locator('.threads-feed-nav [data-preview-action="threads-feed-search"]')).toBeVisible()
+    const compose = root.locator('.threads-compose-row')
+    await expect(compose.locator('.preview-avatar')).toBeVisible()
+    await expect(compose.getByRole('button', { name: '新鲜事？', exact: true })).toBeVisible()
+    const [navBox, composeBox, postAvatarBox] = await Promise.all([
+      root.locator('.threads-feed-nav').boundingBox(),
+      compose.boundingBox(),
+      root.locator(':scope > .preview-author > .preview-avatar').boundingBox(),
+    ])
+    expect(navBox && composeBox && postAvatarBox, 'Threads 导航、发布入口和首条帖子应有几何区域').toBeTruthy()
+    expect(composeBox!.y, 'Threads 发布入口应位于顶部导航之后').toBeGreaterThanOrEqual(navBox!.y + navBox!.height - 1)
+    expect(composeBox!.y + composeBox!.height, 'Threads 发布入口应位于首条帖子之前').toBeLessThanOrEqual(postAvatarBox!.y + 1)
+  }
+  if (line === 'bluesky' && scene === 'feed') {
+    const container = sceneContainer(root.page(), line, scene)
+    await expect(container.locator('.social-feed-tabs-bluesky .preview-action-text')).toHaveText(['发现', '关注'])
+    await expect(container.locator('.social-feed-tabs-bluesky [data-active="true"]')).toHaveText('发现')
+    await expect(container.locator('.bluesky-app-nav .channel-mark[data-channel="bluesky"]')).toBeVisible()
+    await expect(container.locator('[data-preview-action="bluesky-feed-menu"]')).toBeVisible()
+    await expect(container.locator('[data-preview-action="bluesky-feed-feeds"]')).toBeVisible()
+  }
+  if (line === 'mastodon' && scene === 'feed') {
+    const container = sceneContainer(root.page(), line, scene)
+    await expect(container.locator('.mastodon-feed-nav [data-preview-action="mastodon-feed-settings"]')).toBeVisible()
+    await expect(container.locator('.mastodon-feed-nav [data-preview-action="mastodon-feed-compose"]')).toBeVisible()
+  }
+  if (['x', 'weibo', 'threads', 'bluesky', 'mastodon', 'jike'].includes(line)) {
+    const actionCounts: Record<string, number> = { x: 6, weibo: 3, threads: 4, bluesky: 6, mastodon: 6, jike: 4 }
+    await expect(root.locator('.social-actions .social-action'), `${line} 操作数量`).toHaveCount(actionCounts[line] ?? 0)
+    await expect(root.locator('.social-actions .social-action svg, .social-actions .social-action img')).toHaveCount(actionCounts[line] ?? 0)
+    await visible('.preview-post-content')
+    await visible('.social-actions')
+    await visible('.preview-author time, .timeline-detail-meta time')
+    if (savedFields.has('images') && line !== 'jike') await visible('.post-image-grid img, .image-carousel-track img')
+    if (line === 'jike') await visible('.preview-segments')
+    return
+  }
+
+  await visible('.platform-title')
+  if (line === 'appinn') await visible(scene === 'feed' ? '.appinn-feed-meta' : '.appinn-byline')
+  else if (scene !== 'node-list') await visible('.preview-author-name')
+  if (scene === 'node-list') {
+    await visible('.v2ex-node-header .v2ex-breadcrumb')
+    await expect(root.locator('.v2ex-node-header .v2ex-node')).toHaveText(NODE)
+    await visible('.v2ex-node-tabs')
+    await expect(root.locator('.v2ex-node-header .v2ex-node')).toHaveCount(1)
+    const subscribe = root.locator('.v2ex-node-subscribe')
+    await expect(subscribe).toHaveText('订阅')
+    await expect(subscribe).toHaveAttribute('aria-pressed', 'false')
+    await subscribe.click()
+    await expect(subscribe).toHaveText('已订阅')
+    await expect(subscribe).toHaveAttribute('aria-pressed', 'true')
+    await subscribe.click()
+    await expect(subscribe).toHaveText('订阅')
+    await expect(subscribe).toHaveAttribute('aria-pressed', 'false')
+    await visible('.v2ex-node-search .v2ex-search-submit')
+    await expect(root.locator('.v2ex-node-pagination')).toHaveCount(2)
+    await expect(root.locator('.v2ex-jump-page')).toHaveCount(2)
+    await expect(root.locator('.v2ex-node-heading')).toHaveCount(0)
+    await visible('.v2ex-topic-table')
+    await visible('.v2ex-topic-main .v2ex-topic-meta')
+    await visible('.v2ex-topic-reply')
+    expect(await root.locator('.v2ex-topic-avatar-cell .preview-avatar').evaluate((node) => getComputedStyle(node).display !== 'none')).toBe(true)
+    const columns = await root.locator('.v2ex-topic-main').evaluate((cell) => {
+      const title = cell.querySelector('.platform-title')
+      if (!(title instanceof HTMLElement)) return undefined
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      const textLeft = range.getClientRects()[0]?.left ?? title.getBoundingClientRect().left
+      return { cellLeft: cell.getBoundingClientRect().left, textLeft, align: getComputedStyle(title).textAlign }
+    })
+    expect(['start', 'left']).toContain(columns?.align)
+    expect((columns?.textLeft ?? 0) - (columns?.cellLeft ?? 0)).toBeLessThanOrEqual(12)
+    return
+  }
+  if (line === 'v2ex' && scene === 'detail') {
+    const headerGeometry = await root.locator('.v2ex-topic-header').evaluate((header: HTMLElement) => {
+      const title = header.querySelector('h2') as HTMLElement
+      const avatar = header.querySelector('.preview-avatar') as HTMLElement
+      const meta = header.querySelector('.preview-author-meta') as HTMLElement
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      const titleTextRight = Math.max(...[...range.getClientRects()].map((rect) => rect.right))
+      const avatarRect = avatar.getBoundingClientRect()
+      const metaRect = meta.getBoundingClientRect()
+      return { titleTextRight, avatarLeft: avatarRect.left, avatarBottom: avatarRect.bottom, metaTop: metaRect.top }
+    })
+    expect(headerGeometry.titleTextRight, `V2EX 标题文字不应伸入头像区域：${JSON.stringify(headerGeometry)}`).toBeLessThanOrEqual(headerGeometry.avatarLeft + 1)
+    expect(headerGeometry.avatarBottom, `V2EX 头像应位于标题行，不侵入作者信息行：${JSON.stringify(headerGeometry)}`).toBeLessThanOrEqual(headerGeometry.metaTop + 1)
+  }
+  if (line === 'appinn' && scene === 'feed') {
+    await expect(root.locator('.appinn-feed-meta time')).toHaveText('2026/11/20')
+    const titleBox = await root.locator('.platform-title').boundingBox()
+    const metaBox = await root.locator('.appinn-feed-meta').boundingBox()
+    expect(titleBox && metaBox, 'AppInn 列表标题和元信息应有几何区域').toBeTruthy()
+    expect(titleBox!.y, 'AppInn 列表标题应位于分类和日期之前').toBeLessThan(metaBox!.y)
+  }
+  if (line === 'sspai' && scene === 'detail') {
+    await expect(root.locator('.sspai-publish-date')).toHaveText('2026年11月20日')
+  }
+  if (line === 'juejin' && scene === 'detail' && savedFields.has('category')) {
+    const bodyBox = await root.locator('.outbox-block-body').boundingBox()
+    const categoryBox = await root.locator('.juejin-tag-list [data-preview="field.meta.category"]').boundingBox()
+    expect(bodyBox && categoryBox, '掘金正文和分类标签应有几何区域').toBeTruthy()
+    expect(categoryBox!.y, '掘金分类应位于正文后的标签区').toBeGreaterThan(bodyBox!.y)
+    await expect(root.locator('.juejin-byline .article-category')).toHaveCount(0)
+  }
+  if (line === 'sspai' && scene === 'feed') {
+    await expect(root.locator('.preview-summary')).toHaveCount(0)
+    return
+  }
+  if (scene === 'feed' && line !== 'zhihu') {
+    if (line === 'appinn') await visible('.appinn-read-more')
+    if (line === 'juejin') await visible('.juejin-feed-footer')
+    if (savedFields.has('coverFile') || line === 'appinn') await visible('.platform-feed-cover')
+    if (line === 'juejin') await visible('.juejin-feed-layout .preview-summary')
+    return
+  }
+  if (scene === 'feed' && line === 'zhihu') {
+    await visible('.zhihu-feed-layout .preview-summary')
+    await visible('.preview-actions-answer')
+    return
+  }
+  await visible('.outbox-block-body')
+  if (line === 'zhihu' || line === 'sspai' || line === 'juejin') await visible('.preview-actions')
+  if (line === 'v2ex') await visible('.v2ex-reply-entry')
+  if (savedFields.has('tags') && line !== 'appinn') await visible('.preview-tags')
+}
+
+async function expectPhoneActionsWithinScreen(page: Page, line: Line): Promise<void> {
+  if (['sspai', 'v2ex', 'juejin', 'appinn'].includes(line)) return
+  const offenders = await page.locator('.device-phone:visible').first().evaluate((phone) => {
+    const screen = phone.querySelector('.device-screen')?.getBoundingClientRect()
+    if (!screen) return ['缺少手机屏幕']
+    const groups = phone.querySelectorAll('.social-actions, .preview-dock, .preview-main-tabs, .film-phone-actions, .film-channel-bar, .note-detail-actions, .wechat-pic-actions')
+    const bad: string[] = []
+    for (const group of groups) {
+      for (const button of group.querySelectorAll<HTMLElement>('button')) {
+        const rect = button.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) continue
+        if (rect.left < screen.left - 1 || rect.right > screen.right + 1) {
+          bad.push(`${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '未命名按钮'}:${Math.round(rect.left - screen.left)}/${Math.round(rect.right - screen.left)}`)
+        }
+      }
+    }
+    return bad
+  })
+  expect(offenders, `${line} 的主要操作按钮应完整位于手机屏幕内`).toEqual([])
+}
+
+type PhoneScaleBaseline = { title: number; icon?: number }
+
+async function readPhoneScale(page: Page, line: Line): Promise<PhoneScaleBaseline | null> {
+  if (['sspai', 'v2ex', 'juejin', 'appinn'].includes(line)) return null
+  return page.locator('.device-phone:visible').first().evaluate((phone) => {
+    const screen = phone.querySelector('.device-screen')?.getBoundingClientRect()
+    const title = phone.querySelector<HTMLElement>('.film-phone-title, .feed-card-title, .home-row-title, .phone-title, h1, h2, .platform-title')
+    const icon = phone.querySelector<SVGSVGElement>('.social-actions svg, .film-phone-actions svg, .preview-dock svg, .note-detail-actions svg')
+    if (!screen?.width || !title) return null
+    const titleRect = title.getBoundingClientRect()
+    const iconRect = icon?.getBoundingClientRect()
+    return {
+      title: titleRect.height / screen.width,
+      icon: iconRect?.width ? iconRect.width / screen.width : undefined,
+    }
+  })
+}
+
+async function expectSamePhoneScale(page: Page, line: Line, baseline: PhoneScaleBaseline): Promise<void> {
+  const actual = await readPhoneScale(page, line)
+  expect(actual, `${line} 应能测量标题和操作图标`).not.toBeNull()
+  expect(Math.abs(actual!.title - baseline.title), `${line} 标题与屏幕的比例不应随栏宽改变`).toBeLessThanOrEqual(0.01)
+  if (baseline.icon !== undefined && actual!.icon !== undefined) {
+    expect(Math.abs(actual!.icon - baseline.icon), `${line} 操作图标与屏幕的比例不应随栏宽改变`).toBeLessThanOrEqual(0.005)
+  }
+}
+
+async function expectReadableGeometry(page: Page, line: Line, scene: PreviewScene, root: Locator): Promise<void> {
+  await expectNoPageOverflow(page)
+  await expectPhoneActionsWithinScreen(page, line)
+  const duplicateNames = await root.evaluate((element) => {
+    const groups = element.querySelectorAll([
+      '.social-actions',
+      '.film-phone-actions',
+      '.note-detail-actions',
+      '.wechat-pic-actions',
+      '.wechat-article-action-group',
+      '.zhihu-detail-actions',
+    ].join(', '))
+    const duplicates: string[] = []
+    for (const group of groups) {
+      const names = [...group.querySelectorAll('button')].map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+      const repeated = names.filter((name, index) => name && names.indexOf(name) !== index)
+      if (repeated.length) duplicates.push(...new Set(repeated))
+    }
+    return [...new Set(duplicates)]
+  })
+  expect(duplicateNames, `${line}/${scene} 同一操作组内不应有重名按钮`).toEqual([])
+  if (line !== 'douyin' && line !== 'wechat-channels') return
+  const overlap = await root.evaluate((element) => {
+    const textElements = element.querySelectorAll<HTMLElement>([
+      '.film-phone-account',
+      '.film-phone-title',
+      '.film-phone-meta',
+      '.film-phone-copy .preview-topics',
+      '.film-phone-copy .preview-location',
+      '.film-phone-time',
+    ].join(', '))
+    const visibleText = { left: Number.POSITIVE_INFINITY, top: Number.POSITIVE_INFINITY, right: 0, bottom: 0 }
+    const parts: unknown[] = []
+    for (const node of textElements) {
+      const rect = node.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) continue
+      visibleText.left = Math.min(visibleText.left, rect.left)
+      visibleText.top = Math.min(visibleText.top, rect.top)
+      visibleText.right = Math.max(visibleText.right, rect.right)
+      visibleText.bottom = Math.max(visibleText.bottom, rect.bottom)
+      parts.push({ class: node.className, y: Math.round(rect.y), bottom: Math.round(rect.bottom) })
+    }
+    const textRect = visibleText.right > visibleText.left ? visibleText : undefined
+    const bar = element.querySelector('.film-phone-bar')?.getBoundingClientRect()
+    const rail = element.querySelector('.film-phone-actions')?.getBoundingClientRect()
+    const tabs = element.querySelector('.film-main-tabs')?.getBoundingClientRect()
+    type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
+    const intersects = (a: Box | undefined, b: Box | undefined) => Boolean(a && b &&
+      a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+    const rect = (value: DOMRect | undefined) => value ? {
+      x: Math.round(value.x), y: Math.round(value.y), width: Math.round(value.width), height: Math.round(value.height),
+    } : undefined
+    return {
+      overlap: { bar: intersects(textRect, bar), rail: intersects(textRect, rail), tabs: intersects(textRect, tabs) },
+      rects: { text: textRect, parts, bar: rect(bar), rail: rect(rail), tabs: rect(tabs) },
+    }
+  })
+  expect(overlap.overlap, `${line}/${scene} 文案与操作区重叠：${JSON.stringify(overlap.rects)}`).toEqual({ bar: false, rail: false, tabs: false })
+}
+
+async function expectNoPageOverflow(page: Page): Promise<SceneEvidence['overflow']> {
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+    documentClientWidth: document.documentElement.clientWidth,
+  }))
+  expect(
+    overflow.scrollWidth,
+    `页面不应横向溢出：scrollWidth=${overflow.scrollWidth}, innerWidth=${overflow.innerWidth}`,
+  ).toBeLessThanOrEqual(overflow.innerWidth + 1)
+  return overflow
+}
+
+async function collectGeometry(page: Page, line: Line, scene: PreviewScene): Promise<unknown> {
+  const groups = [
+    { key: 'device-shell', selector: '.device-phone, .device-browser' },
+    { key: 'device-screen', selector: '.device-screen' },
+    {
+      key: 'platform-root',
+      selector: `[data-platform="${line}"][data-preview-scene="${scene}"], .phone.preview-article`,
+    },
+    {
+      key: 'author',
+      selector: '.preview-author, .film-phone-account, .film-phone-author, .home-card-head, .phone-meta, .v2ex-topic-meta',
+    },
+    {
+      key: 'title',
+      selector: '.phone-title, .note-preview-copy h2, .outbox-block-preview h2, .film-phone-title, .feed-card-title, .home-row-title, .share-title',
+    },
+    {
+      key: 'body',
+      selector: '.phone-body, .outbox-block-body, .outbox-preview-text, .preview-post-content, .note-preview-copy, .preview-feed-body, .film-phone-copy, .v2ex-topic-row',
+    },
+    { key: 'image', selector: 'img' },
+    { key: 'video', selector: 'video' },
+    {
+      key: 'actions',
+      selector: '.preview-actions, .social-actions, .film-phone-actions, .v2ex-reply-entry',
+    },
+    { key: 'time', selector: 'time, .phone-meta, .film-phone-time, .v2ex-topic-meta time' },
+    { key: 'digest', selector: '.share-digest, .preview-summary, .feed-card-digest' },
+  ]
+  if (line === 'zhihu' && scene === 'feed') groups.push({ key: 'zhihu-channels', selector: '.zhihu-feed-channels .preview-action-button, .zhihu-feed-channels .preview-action-text' })
+  if (line === 'zhihu' && scene === 'detail') groups.push({ key: 'zhihu-detail-dock', selector: '.zhihu-detail-actions > *, .zhihu-detail-actions .preview-action-button' })
+  if (line === 'xiaohongshu' && scene === 'feed') groups.push({ key: 'xhs-feed-cards', selector: '.note-feed-card' }, { key: 'xhs-main-tabs', selector: '.xhs-main-tabs .preview-action-button' })
+  if (line === 'xiaohongshu' && scene === 'detail') groups.push({ key: 'xhs-detail-dock', selector: '.note-detail-actions > *' })
+  if (line === 'weibo' && scene === 'feed') groups.push({ key: 'weibo-main-tabs', selector: '.weibo-main-tabs .preview-action-button' }, { key: 'weibo-feed-actions', selector: '.social-actions-weibo .social-action' })
+
+  return page.evaluate(({ line, scene, groups }) => {
+    const preview = document.querySelector('#desk-preview') ?? document.body
+    const visible = (element: Element) => element.getClientRects().length > 0
+    const round = (value: number) => Math.round(value * 100) / 100
+
+    return {
+      line,
+      scene,
+      viewport: {
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+      },
+      groups: groups.map((group) => {
+        const elements = [...preview.querySelectorAll(group.selector)]
+          .filter(visible)
+          .slice(0, 8)
+          .map((element) => {
+            const style = getComputedStyle(element)
+            const rect = element.getBoundingClientRect()
+            const media = element as HTMLImageElement | HTMLVideoElement
+            return {
+              tag: element.tagName.toLowerCase(),
+              class: element.getAttribute('class') ?? '',
+              dataPlatform: element.getAttribute('data-platform') ?? undefined,
+              dataScene: element.getAttribute('data-preview-scene') ?? undefined,
+              x: round(rect.x),
+              y: round(rect.y),
+              w: round(rect.width),
+              h: round(rect.height),
+              fontSize: style.fontSize,
+              lineHeight: style.lineHeight,
+              fontWeight: style.fontWeight,
+              color: style.color,
+              text: (element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+              src: media.currentSrc || media.src || undefined,
+              naturalWidth: element instanceof HTMLImageElement ? element.naturalWidth : undefined,
+              readyState: element instanceof HTMLVideoElement ? element.readyState : undefined,
+            }
+          })
+        return elements.length > 0
+          ? { key: group.key, selector: group.selector, missing: false, elements }
+          : { key: group.key, selector: group.selector, missing: true, elements: [] }
+      }),
+    }
+  }, { line, scene, groups })
+}
+
+function detailExpectedText(line: Line, savedFields: Set<string>): string[] {
+  const expected: string[] = []
+  const add = (field: string, text: string) => {
+    if (savedFields.has(field)) expected.push(text)
+  }
+  add('node', NODE)
+  add('category', line === 'juejin' ? '前端' : '效率')
+  if (savedFields.has('tags')) expected.push('React', '效率')
+  add('declaration', DECLARATION)
+  add('websiteUrl', WEBSITE_URL)
+  add('price', PRICE)
+  add('topics', `#${TOPIC}`)
+  add('location', LOCATION)
+  return expected
+}
+
+const platformEntries = Object.entries(PLATFORM_CONTENT) as [string, PlatformContentProfile][]
+
+for (const [line, profile] of platformEntries) {
+  test(`${line}：${profile.previewScenes.length} 个声明场景的内容、溢出与几何证据`, async ({ page }) => {
+    test.setTimeout(180_000)
+    const report: PlatformReport = {
+      line,
+      scenesDeclared: profile.previewScenes,
+      id: '',
+      route: '',
+      status: 'running',
+      savedFields: [],
+      warnings: [],
+      assets: {},
+      boundaryChecks: { longNarrow: 0, longMobile: 0, emptyNarrow: 0 },
+      video: profile.fields.includes('video') ? 'uploaded' : 'not-applicable',
+      errors: [],
+      scenes: [],
+    }
+    reports.set(line, report)
+
+    const draft = await createDraft(page, line)
+    report.id = draft.id
+    report.route = routeFor(line, profile.shape, draft.id)
+
+    try {
+      await seedDraft(page, line, draft.id, draft.revision)
+    } catch (error) {
+      report.status = 'failed'
+      report.errors.push(`Seed：${errorText(error)}`)
+      writeEvidence()
+      throw error
+    }
+
+    const kitResponse = await page.request.get(`/api/platform-kit/${line}`, { headers: { origin: e2eOrigin() } })
+    expect(kitResponse.ok(), `读取 ${line} 平台资料：HTTP ${kitResponse.status()}`).toBe(true)
+    const kit = await kitResponse.json() as {
+      positioning?: { base?: { name?: string } | null }
+    }
+    const identityName = kit.positioning?.base?.name
+    report.identityName = identityName || undefined
+    expect(identityName, `${line} 测试账号资料应存在`).toBe('预览测试账号')
+
+    await page.addInitScript(() => {
+      localStorage.removeItem('studio-preview-width')
+    })
+    const consoleErrors: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'error' && !message.location().url.includes('favicon')) {
+        consoleErrors.push(`${message.text()} @ ${message.location().url}`)
+      }
+    })
+    page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+    let publishedAt = PUBLISHED_TIME
+    await page.route(`${apiPath(line)}/${encodeURIComponent(draft.id)}`, async (route) => {
+      const response = await route.fetch()
+      if (route.request().method() !== 'GET') {
+        await route.fulfill({ response })
+        return
+      }
+      const json = await response.json() as Record<string, unknown>
+      json.publishedAt = publishedAt
+      await route.fulfill({ response, json })
+    })
+
+    await page.goto(`${e2eOrigin()}${report.route}`, { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.outbox-scene-switch button').first()).toBeVisible({ timeout: 20_000 })
+    expect(await page.evaluate(() => new Date().toISOString())).toBe('2026-12-04T04:00:00.000Z')
+
+    const savedFields = new Set(report.savedFields)
+    const publicTitle = profile.titleRole !== 'internal'
+    const detailText = detailExpectedText(line, savedFields)
+    const scaleBaselines = new Map<PreviewScene, PhoneScaleBaseline>()
+
+    for (const scene of profile.previewScenes) {
+      const evidence: SceneEvidence = {
+        scene,
+        label: sceneLabel(scene),
+        status: 'passed',
+        evidenceLevel: ['sspai', 'v2ex', 'juejin', 'appinn'].includes(line)
+          ? '实测几何'
+          : NATIVE_COMPARED_SCENES.has(`${line}/${scene}`) ? '关键节点已按真机换算比对' : '截图比例，待真机确认',
+      }
+      report.scenes.push(evidence)
+      let failure: unknown
+
+      try {
+        const root = await selectScene(page, line, scene)
+        if (scene === 'body' || (scene === 'detail' && ['zhihu', 'xiaohongshu', 'weibo'].includes(line))) await expectDockAtBottom(line, root)
+        await expectMainTabsAtBottom(line, scene, root)
+
+        if (publicTitle) await expect(root).toContainText(TITLE)
+        else await expect(root).toContainText(BODY)
+
+        if (scene === 'detail') {
+          if (profile.shape === 'article' || profile.shape === 'answer') {
+            await expect(root).toContainText(BODY)
+          } else if (profile.shape === 'note') {
+            await expect(root).toContainText(BODY)
+          } else if (profile.shape === 'video' && savedFields.has('caption')) {
+            await expect(root).toContainText(CAPTION)
+          }
+          for (const text of detailText) await expect(root).toContainText(text)
+        }
+
+        if (scene === 'feed' && profile.shape === 'video' && savedFields.has('caption')) {
+          await expect(root).toContainText(CAPTION)
+        }
+        if (scene === 'feed' && profile.shape === 'answer') {
+          await expect(root).toContainText(BODY)
+        }
+        // 少数派当前首页普通文章卡不展示摘要；其余有摘要字段的列表才检查摘要。
+        if (scene === 'feed' && savedFields.has('summary') && line !== 'sspai') {
+          await expect(root.locator('.preview-summary')).toContainText(SUMMARY)
+        }
+        if (scene === 'share' && savedFields.has('digest')) {
+          await expect(root.locator('.share-digest')).toHaveText(DIGEST)
+        }
+        if (scene === 'body' && savedFields.has('sourceUrl')) {
+          await expect(root.locator('.phone-source-link')).toHaveAttribute('href', WEBSITE_URL)
+        }
+        if (scene === 'node-list' && savedFields.has('node')) {
+          await expect(root).toContainText(NODE)
+        }
+        if (profile.shape === 'video') {
+          const film = root.locator('video').first()
+          await expect(film).toBeVisible()
+          await expect.poll(() => film.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(1)
+          expect(await film.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBeGreaterThan(0)
+          if (savedFields.has('topics')) await expect(root).toContainText(`#${TOPIC}`)
+          if (savedFields.has('location')) await expect(root).toContainText(LOCATION)
+          const calendarDate = line === 'douyin' && scene === 'detail'
+          await expect(root.locator('.film-phone-time')).toContainText(calendarDate ? '2026-11-20' : '11月20日')
+          if (line === 'douyin') {
+            await expect(root.locator('.film-main-tabs')).toHaveCount(scene === 'feed' ? 1 : 0)
+            await expect(root.locator('.film-fullscreen-entry')).toHaveCount(0)
+            await expect(root.locator('.film-detail-search')).toHaveCount(scene === 'detail' ? 1 : 0)
+            await expect(root.locator('.film-detail-comment')).toHaveCount(scene === 'detail' ? 1 : 0)
+            const actionBoxes = await root.locator('.film-phone-actions .film-action').evaluateAll((nodes) => {
+              const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+              return nodes.map((node) => {
+                const rect = node.getBoundingClientRect()
+                return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+              })
+            })
+            const safeArea = await root.evaluate((node: HTMLElement, currentScene: PreviewScene) => {
+              const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+              const dock = node.querySelector(currentScene === 'feed' ? '.film-main-tabs' : '.film-detail-comment') as HTMLElement
+              const dockRect = dock.getBoundingClientRect()
+              const style = getComputedStyle(dock)
+              if (currentScene === 'detail') {
+                const input = dock.querySelector('.preview-comment-entry') as HTMLElement
+                const inputRect = input.getBoundingClientRect()
+                return {
+                  screenWidth: screen.width,
+                  inputBottom: screen.bottom - inputRect.bottom,
+                  inputHeight: inputRect.height,
+                  dockBottom: screen.bottom - dockRect.bottom,
+                }
+              }
+              return {
+                screenWidth: screen.width,
+                navigationHeight: dockRect.height - Number.parseFloat(style.paddingBottom),
+                safeInset: Number.parseFloat(style.paddingBottom),
+                dockBottom: screen.bottom - dockRect.bottom,
+              }
+            }, scene)
+            expect(safeArea.dockBottom, '抖音底部栏应贴住预览内容底边').toBeLessThanOrEqual(2)
+            if (scene === 'detail') {
+              expectNativeMetric(safeArea.inputBottom!, safeArea.screenWidth, 4, '抖音详情输入框距内容底边')
+              expectNativeMetric(safeArea.inputHeight!, safeArea.screenWidth, 40, '抖音详情输入框高度')
+            } else {
+              expectNativeMetric(safeArea.navigationHeight!, safeArea.screenWidth, 48, '抖音底部导航点击区高度')
+              expectNativeMetric(safeArea.safeInset!, safeArea.screenWidth, 22, '抖音系统手势区预留')
+            }
+            expect(actionBoxes).toHaveLength(4)
+            actionBoxes.forEach((box, index) => {
+              expectNativeMetric(box.center, box.screenWidth, 330, `抖音${scene === 'detail' ? '详情' : '信息流'}第 ${index + 1} 个操作中心`)
+            })
+            if (scene === 'detail') {
+              await expect(root.locator('.film-detail-search-placeholder')).toHaveText('搜你想看的')
+              await expect(root.locator('.film-detail-search-submit')).toHaveText('搜索')
+              const [dateBox, commentBox, copyGeometry] = await Promise.all([
+              root.locator('.film-phone-time').boundingBox(),
+              root.locator('.film-detail-comment').boundingBox(),
+              root.locator('.film-phone-copy').evaluate((node: HTMLElement) => {
+                const rect = node.getBoundingClientRect()
+                const style = getComputedStyle(node)
+                return { y: rect.y, bottom: rect.bottom, height: rect.height, paddingBottom: style.paddingBottom }
+              }),
+            ])
+            expect(dateBox && commentBox, '抖音详情日期和评论条应有几何区域').toBeTruthy()
+            expect(dateBox!.y + dateBox!.height, `抖音详情日期不应被评论条遮住：${JSON.stringify({ dateBox, commentBox, copyGeometry })}`).toBeLessThanOrEqual(commentBox!.y + 1)
+            const commentLeft = await root.locator('.film-detail-comment .preview-comment-entry').evaluate((node: HTMLElement) => {
+                const rect = node.getBoundingClientRect()
+                const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return { left: rect.left - screen.left, screenWidth: screen.width }
+              })
+              expectNativeMetric(commentLeft.left, commentLeft.screenWidth, 28, '抖音详情评论输入左缘')
+            } else {
+              await expect(root.locator('.film-douyin-channels .preview-action-text')).toHaveText(['精选', '热点', '团购', '关注', '推荐'])
+              const channelBoxes = await root.locator('.film-douyin-channels button').evaluateAll((nodes) => {
+                const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return nodes.map((node) => {
+                  const rect = node.getBoundingClientRect()
+                  return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+                })
+              })
+              const channelCenters = [101, 147, 193, 239, 285]
+              channelCenters.forEach((center, index) => {
+                expectNativeMetric(channelBoxes[index].center, channelBoxes[index].screenWidth, center, `抖音频道第 ${index + 1} 项中心`)
+              })
+              const tabBoxes = await root.locator('.film-main-tabs > button').evaluateAll((nodes) => {
+                const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return nodes.map((node) => {
+                  const rect = node.getBoundingClientRect()
+                  return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+                })
+              })
+              expect(tabBoxes).toHaveLength(5)
+              const tabCenters = [36, 108, 180, 252, 324]
+              tabCenters.forEach((center, index) => {
+                expectNativeMetric(tabBoxes[index].center, tabBoxes[index].screenWidth, center, `抖音底部导航第 ${index + 1} 项中心`)
+              })
+              await expectMainTabsAtBottom(line, scene, root)
+            }
+            await expect(root.locator('[data-preview-action="douyin-comments"] svg.lucide-message-circle-more')).toBeVisible()
+            await expect(root.locator('[data-preview-action="douyin-save"] svg.lucide-star')).toBeVisible()
+            const authorFollow = root.locator('.film-phone-rail-avatar')
+            await expect(authorFollow).toHaveAttribute('aria-pressed', 'false')
+            await authorFollow.click()
+            await expect(authorFollow).toHaveAttribute('aria-pressed', 'true')
+            await authorFollow.click()
+            await expect(authorFollow).toHaveAttribute('aria-pressed', 'false')
+            if (scene === 'detail') {
+              const video = root.locator('.film-video')
+              const beforePaused = await video.evaluate((node: HTMLVideoElement) => node.paused)
+              await video.click()
+              await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.paused)).toBe(!beforePaused)
+              expect(await page.evaluate(() => document.activeElement?.closest('[data-edit]')?.getAttribute('data-edit'))).not.toBe('field.cut')
+              const fieldTargets = [
+                ['.film-phone-title', 'head.title'],
+                ['.film-phone-meta', 'field.caption'],
+                ['.film-phone-copy .preview-topics', 'field.topics'],
+                ['.film-phone-copy .preview-location', 'field.meta.location'],
+              ] as const
+              for (const [selector, anchor] of fieldTargets) {
+                await root.locator(selector).click()
+                const focusedAnchor = await page.evaluate(() => document.activeElement?.closest('[data-edit]')?.getAttribute('data-edit'))
+                expect(focusedAnchor, `点击抖音预览 ${selector} 应定位到 ${anchor}`).toBe(anchor)
+              }
+            }
+          } else {
+            await expect(root.locator('.film-channel-tabs')).toHaveCount(scene === 'feed' ? 1 : 0)
+            await expect(root.locator('[data-preview-action="channels-pip"]')).toBeVisible()
+            if (scene === 'feed') {
+              await expect(root.locator('[data-preview-action="channels-feed-search"]')).toBeVisible()
+              await expect(root.locator('[data-preview-action="channels-feed-account"]')).toBeVisible()
+              await expect(root.locator('.film-channel-tabs [data-active="true"]')).toHaveText('推荐')
+              await expect(root.locator('[data-preview-action="channels-channel-朋友"] svg')).toBeVisible()
+            }
+          }
+        }
+        if (profile.shape === 'post') {
+          await expect(root.locator('.timeline-reply-entry')).toHaveCount(scene === 'detail' && line !== 'weibo' || line === 'weibo' && scene === 'feed' ? 1 : 0)
+          const expectedTime = scene === 'detail' && ['x', 'bluesky'].includes(line)
+            ? '2026/11/20 09:30'
+            : scene === 'detail' && line === 'jike'
+              ? copyZh.platformPreview.longCalendarDate(2026, 11, 20)
+              : scene === 'detail' && line !== 'mastodon'
+                ? '2026-11-20'
+                : '11月20日'
+          await expect(root.locator('time').first()).toContainText(expectedTime)
+          if (line === 'x') {
+            await expect(root.locator('.x-app-nav')).toHaveCount(scene === 'feed' ? 1 : 0)
+            const xScene = sceneContainer(page, line, scene)
+            await expect(xScene.locator('[data-preview-action="x-feed-add-tab"]')).toHaveCount(scene === 'feed' ? 1 : 0)
+            await expect(xScene.locator('[data-preview-action="x-post-compose"]')).toHaveCount(scene === 'feed' ? 1 : 0)
+            if (scene === 'feed') {
+              await expect(root.locator('.x-app-nav .channel-mark[data-channel="x"]')).toBeVisible()
+              await expect(root.locator('.x-upgrade')).toHaveText('升级')
+              await expect(root.locator('.x-feed-channels .preview-action-text')).toHaveText(['为你推荐', '正在关注'])
+              await expect(root.locator('[data-preview-action="x-feed-为你推荐"] svg.lucide-chevron-down')).toBeVisible()
+              await expect(root.locator('[data-preview-action="x-feed-grok"]')).toBeVisible()
+              const composeBackground = await xScene.locator('.x-compose-fab').evaluate((node: HTMLElement) => getComputedStyle(node).backgroundColor)
+              expect(composeBackground, 'X 发帖按钮应有蓝色实心背景').toBe('rgb(29, 155, 240)')
+              const channelBoxes = await root.locator('.x-feed-channels > button').evaluateAll((nodes) => nodes.map((node) => {
+                const rect = node.getBoundingClientRect()
+                const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+              }))
+              expect(channelBoxes).toHaveLength(2)
+              channelBoxes.forEach((box, index) => {
+                expectNativeMetric(box.center, box.screenWidth, [90.5, 240.5][index], `X 顶部第 ${index + 1} 个频道中心：${JSON.stringify(box)}`)
+              })
+            }
+          }
+          if (line === 'weibo') {
+            await expect(root.locator('.weibo-super-topic')).toHaveCount(scene === 'feed' ? 1 : 0)
+            await expect(root.locator('[data-preview-action="weibo-feed-compose"]')).toHaveCount(scene === 'feed' ? 1 : 0)
+            if (scene === 'feed') {
+              await expect(root.locator('.weibo-feed-channels .preview-action-text')).toHaveText(['推荐', '关注'])
+              await expect(root.locator('.timeline-reply-entry > .preview-author .preview-avatar')).toBeVisible()
+            }
+          }
+          if (line === 'x' && scene === 'feed') {
+            const tabs = page.locator('#desk-preview .x-main-tabs button:visible')
+            await expect(tabs).toHaveCount(5)
+            await expect(page.locator('#desk-preview .x-main-tabs [aria-label="Grok"] svg:visible')).toBeVisible()
+          }
+          if ((line === 'bluesky' || line === 'mastodon') && scene === 'detail') {
+            await expect(root.locator('.social-detail-author')).toBeVisible()
+            const authorBox = await root.locator('.social-detail-author').boundingBox()
+            const bodyBox = await root.locator('.preview-post-content').boundingBox()
+            expect(authorBox && bodyBox, '详情作者区和正文应有几何区域').toBeTruthy()
+            expect(bodyBox!.y, '详情正文应位于独立作者头部之后').toBeGreaterThan(authorBox!.y + authorBox!.height)
+            if (line === 'bluesky') {
+              const authorLayout = await root.locator('.social-detail-author .preview-author').evaluate((node: HTMLElement) => {
+                const avatar = node.querySelector('.preview-avatar') as HTMLElement
+                const name = node.querySelector('.preview-author-name') as HTMLElement
+                const avatarRect = avatar.getBoundingClientRect()
+                const nameRect = name.getBoundingClientRect()
+                return { flexDirection: getComputedStyle(node).flexDirection, avatarBottom: avatarRect.bottom, nameTop: nameRect.top, avatarRight: avatarRect.right, nameLeft: nameRect.left }
+              })
+              expect(authorLayout.flexDirection).toBe('row')
+              expect(authorLayout.nameTop, `Bluesky 昵称应位于头像右侧：${JSON.stringify(authorLayout)}`).toBeLessThan(authorLayout.avatarBottom)
+              expect(authorLayout.nameLeft).toBeGreaterThan(authorLayout.avatarRight)
+            }
+            const widths = await root.evaluate((node: HTMLElement) => {
+              const body = node.querySelector('.preview-post-content') as HTMLElement
+              const style = getComputedStyle(node)
+              return {
+                root: node.getBoundingClientRect().width,
+                scroller: (node.closest('.device-screen-content') as HTMLElement).clientWidth,
+                body: body.getBoundingClientRect().width,
+                columns: style.gridTemplateColumns,
+                areas: style.gridTemplateAreas,
+                bodyArea: getComputedStyle(body).gridArea,
+              }
+            })
+            expect(widths.body, `详情正文应占满内容区：${JSON.stringify(widths)}`).toBeGreaterThanOrEqual(widths.root - 36)
+          }
+          if (line === 'bluesky' && scene === 'detail') {
+            const follow = root.locator('.bluesky-follow')
+            await expect(follow).toBeVisible()
+            await follow.click()
+            await expect(follow).toHaveAttribute('aria-pressed', 'true')
+            await follow.click()
+            await expect(follow).toHaveAttribute('aria-pressed', 'false')
+          }
+          if (line === 'mastodon') {
+            const textStyle = await root.locator('.preview-post-content .outbox-preview-text').evaluate((node: HTMLElement) => {
+              const style = getComputedStyle(node)
+              return { fontSize: Number.parseFloat(style.fontSize), lineHeight: Number.parseFloat(style.lineHeight) }
+            })
+            expect(textStyle.fontSize, `Mastodon ${scene} 正文字号`).toBe(scene === 'detail' ? 18 : 15)
+            if (scene === 'detail') expect(Math.abs(textStyle.lineHeight - 26.28)).toBeLessThanOrEqual(0.1)
+            await expect(root.locator('.bluesky-follow')).toHaveCount(0)
+            const labels = await root.locator('.social-actions .preview-action-button').evaluateAll((buttons) => buttons.slice(-3).map((button) => button.getAttribute('aria-label')))
+            expect(labels, 'Mastodon 尾部操作应为分享、收藏、更多').toEqual(['分享', '收藏', '更多'])
+            if (scene === 'detail') {
+              await expect(root.locator('.timeline-detail-meta')).toHaveCount(0)
+              await expect(root.locator('.social-detail-author time')).toHaveText('11月20日')
+              await expect(root.locator('[data-preview-action="mastodon-author-more"]')).toBeVisible()
+              await expect(root.locator('[data-preview-action="mastodon-detail-share"]')).toBeVisible()
+              const nav = root.locator('.social-native-nav')
+              await expect(nav.locator('.social-back')).toHaveAttribute('aria-label', copyZh.platformPreview.tabHome)
+              await expect(nav.locator('.social-back .preview-action-text')).toHaveText(copyZh.platformPreview.tabHome)
+              await expect(nav.locator('strong')).toHaveText(copyZh.platformPreview.mastodonPostFrom('预览测试账号'))
+              const authorBox = await root.locator('.social-detail-author').boundingBox()
+              const bodyBox = await root.locator('.preview-post-content').boundingBox()
+              const nameBox = await root.locator('.social-detail-author .preview-author-name').boundingBox()
+              const timeBox = await root.locator('.social-detail-author time').boundingBox()
+              expect(authorBox && bodyBox && nameBox && timeBox, 'Mastodon 作者、时间和正文应有几何区域').toBeTruthy()
+              expect(timeBox!.y, 'Mastodon 时间应位于作者名下一行').toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height - 1)
+              const moreBox = await root.locator('[data-preview-action="mastodon-author-more"]').boundingBox()
+              expect(moreBox && nameBox, 'Mastodon 作者更多按钮和名称应有几何区域').toBeTruthy()
+              expect(moreBox!.y, 'Mastodon 更多按钮应与作者名称行垂直相交').toBeLessThan(nameBox!.y + nameBox!.height)
+              expect(moreBox!.y + moreBox!.height, 'Mastodon 更多按钮不应位于名称行下方').toBeGreaterThan(nameBox!.y)
+              expect(moreBox!.x, 'Mastodon 更多按钮应位于作者名称之后').toBeGreaterThan(nameBox!.x + nameBox!.width)
+              expect(bodyBox!.y, 'Mastodon 正文应位于作者和时间之后').toBeGreaterThan(authorBox!.y + authorBox!.height)
+            }
+          }
+          if (line === 'jike' && savedFields.has('segments')) {
+            const images = root.locator('.preview-segments .post-image-grid img')
+            await expect(images).toHaveCount(2)
+            const positions = await images.evaluateAll((nodes) => nodes.map((node) => {
+              const rect = node.getBoundingClientRect()
+              return { x: rect.x, y: rect.y }
+            }))
+            expect(positions[1].y, '即刻连续图片应并排显示').toBeLessThanOrEqual(positions[0].y + 2)
+            expect(positions[1].x).toBeGreaterThan(positions[0].x + 2)
+            const sizes = await images.evaluateAll((nodes) => nodes.map((node) => {
+              const rect = node.getBoundingClientRect()
+              return { width: rect.width, height: rect.height }
+            }))
+            sizes.forEach((size) => {
+              expect(size.width, '即刻图片应使用紧凑方形缩略图').toBeLessThanOrEqual(100)
+              expect(Math.abs(size.width - size.height), '即刻缩略图应为正方形').toBeLessThanOrEqual(1)
+            })
+            if (scene === 'detail') {
+              const firstImage = root.locator('.preview-segments .post-image-grid button').first()
+              await firstImage.click()
+              await expect(page.locator('.lightbox [role="dialog"], .lightbox img')).toBeVisible()
+              await page.keyboard.press('Escape')
+              await expect(page.locator('.lightbox')).toHaveCount(0)
+            }
+          }
+          if (line === 'weibo') {
+            await expect(root.locator('[data-preview-action^="weibo-"].social-action svg.lucide-thumbs-up')).toBeVisible()
+            if (scene === 'detail') {
+              const geometry = await root.evaluate((node: HTMLElement) => {
+                const body = node.querySelector('.preview-post-content') as HTMLElement
+                const avatar = node.querySelector('.preview-avatar') as HTMLElement
+                return {
+                  bodyLeft: body.getBoundingClientRect().left,
+                  avatarLeft: avatar.getBoundingClientRect().left,
+                }
+              })
+              expect(geometry.bodyLeft, '微博详情正文应从头像左缘开始，占满内容宽度').toBeLessThanOrEqual(geometry.avatarLeft + 1)
+              await expect(root.locator('.weibo-detail-dock .timeline-reply-entry')).toHaveCount(0)
+              await expect(root.locator('.weibo-detail-dock .social-action')).toHaveCount(3)
+              await expect(root.locator('.weibo-listen')).toBeVisible()
+              const follow = root.locator('.weibo-detail-follow')
+              await expect(follow).toHaveAttribute('aria-pressed', 'false')
+              await follow.click()
+              await expect(follow).toHaveAttribute('aria-pressed', 'true')
+              await follow.click()
+              await expect(follow).toHaveAttribute('aria-pressed', 'false')
+              const dockActions = await root.locator('.weibo-detail-dock .social-actions, .weibo-detail-dock .social-action').evaluateAll((nodes) => {
+                const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return nodes.map((node) => {
+                  const rect = node.getBoundingClientRect()
+                  return { left: rect.left - screen.left, center: rect.left + rect.width / 2 - screen.left, width: rect.width, screenWidth: screen.width }
+                })
+              })
+              expectNativeMetric(dockActions[0].left, dockActions[0].screenWidth, 84.67, '微博详情操作区左缘')
+              expectNativeMetric(dockActions[0].width, dockActions[0].screenWidth, 275.33, '微博详情操作区宽度')
+              const nativeCenters = [130.67, 222.33, 314]
+              nativeCenters.forEach((center, index) => {
+                expectNativeMetric(dockActions[index + 1].center, dockActions[index + 1].screenWidth, center, `微博详情第 ${index + 1} 个操作中心`)
+              })
+            }
+          }
+          if (line === 'x') {
+            await expect(root.locator('.x-detail-follow')).toHaveCount(scene === 'detail' ? 1 : 0)
+            const authorMore = root.locator('.x-author-more')
+            await expect(authorMore).toBeVisible()
+            if (scene === 'detail') {
+              const moreBox = await authorMore.boundingBox()
+              const followBox = await root.locator('.x-detail-follow').boundingBox()
+              expect(moreBox && followBox, 'X 详情的关注和更多应有几何区域').toBeTruthy()
+              expect(moreBox!.x, 'X 更多按钮应位于关注按钮之后且不重叠').toBeGreaterThanOrEqual(followBox!.x + followBox!.width - 1)
+              await expect(root.locator('.social-native-nav strong')).toHaveText('发帖')
+              await expect(root.locator('.x-grok-explain')).toBeVisible()
+              await expect(root.locator('.timeline-reply-entry .preview-comment-entry')).toBeVisible()
+              const follow = root.locator('.x-detail-follow')
+              const bodyBox = await root.locator('.preview-post-content').boundingBox()
+              expect(followBox && bodyBox, 'X 详情应有作者关注和正文区域').toBeTruthy()
+              expect(followBox!.y + followBox!.height, 'X 关注按钮不应覆盖正文').toBeLessThanOrEqual(bodyBox!.y + 1)
+              await follow.click()
+              await expect(follow).toHaveAttribute('aria-pressed', 'true')
+              await follow.click()
+              await expect(follow).toHaveAttribute('aria-pressed', 'false')
+              const geometry = await root.evaluate((node: HTMLElement) => {
+                const rect = (selector: string) => {
+                  const element = node.querySelector(selector)
+                  return element ? element.getBoundingClientRect() : null
+                }
+                return {
+                  avatar: rect(':scope > .preview-author .preview-avatar')?.left,
+                  body: rect('.preview-post-content')?.left,
+                  meta: rect('.timeline-detail-meta')?.left,
+                  actions: rect('.social-actions')?.left,
+                  sort: rect('.x-reply-sort')?.left,
+                  reply: rect(':scope > .timeline-reply-entry')?.left,
+                }
+              })
+              expect(geometry.avatar, 'X 详情应有作者头像').toBeDefined()
+              for (const [key, left] of Object.entries(geometry)) {
+                if (key === 'avatar') continue
+                expect(left, `X 详情应有 ${key} 区域：${JSON.stringify(geometry)}`).toBeDefined()
+                expect(Math.abs(left! - geometry.avatar!), `X 详情的 ${key} 应与头像左缘对齐：${JSON.stringify(geometry)}`).toBeLessThanOrEqual(2)
+              }
+            }
+            const tabs = sceneContainer(page, line, scene).locator('.x-main-tabs')
+            await expect(tabs).toBeVisible()
+            await expect(tabs.getByRole('button')).toHaveCount(5)
+            const tabBoxes = await tabs.locator('.preview-action-button').evaluateAll((nodes) => {
+              const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+              return nodes.map((node) => {
+                const rect = node.getBoundingClientRect()
+                return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+              })
+            })
+            const nativeCenters = [32.67, 106, 179.67, 253, 327]
+            expect(tabBoxes).toHaveLength(nativeCenters.length)
+            nativeCenters.forEach((center, index) => {
+              expectNativeMetric(tabBoxes[index].center, tabBoxes[index].screenWidth, center, `X 底部导航第 ${index + 1} 项中心`)
+            })
+            await expectMainTabsAtBottom(line, scene, root)
+          }
+          if (line === 'weibo') {
+            if (scene === 'feed') {
+              await expect(root.locator('.weibo-listen')).toHaveCount(0)
+              await expect(root.locator('.weibo-detail-follow')).toHaveCount(0)
+              const tabs = sceneContainer(page, line, scene).locator('.weibo-main-tabs')
+              await expect(tabs.getByRole('button')).toHaveCount(5)
+              await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '视频', '发现', '消息', '我'])
+              const tabBoxes = await tabs.getByRole('button').evaluateAll((nodes) => nodes.map((node) => {
+                const rect = node.getBoundingClientRect()
+                const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return { left: rect.left - screen.left, width: rect.width, screenWidth: screen.width }
+              }))
+              tabBoxes.forEach((box, index) => {
+                expectNativeMetric(box.left, box.screenWidth, index * 72, `微博底部导航第 ${index + 1} 项左缘`)
+                expectNativeMetric(box.width, box.screenWidth, 72, `微博底部导航第 ${index + 1} 项宽度`)
+              })
+              await expectMainTabsAtBottom(line, scene, root)
+              const replyBeforeActions = await root.evaluate((node: HTMLElement) => {
+                const reply = node.querySelector('.timeline-reply-entry')
+                const actions = node.querySelector('.social-actions')
+                return Boolean(reply && actions && (reply.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING))
+              })
+              expect(replyBeforeActions, '微博信息流的评论输入应位于操作行之前').toBe(true)
+            }
+          }
+          if (line === 'threads') {
+            const track = root.locator('.image-carousel-track')
+            if (await track.count()) await expect.poll(() => track.evaluate((element: HTMLElement) => element.scrollLeft)).toBe(0)
+          }
+        }
+        if (line === 'wechat-pic' && scene === 'feed') {
+          await expect(root.locator('.wechat-pic-actions')).toHaveCount(0)
+          const feedScene = sceneContainer(root.page(), line, scene)
+          await expect(feedScene.locator('.wechat-pic-feed-nav strong')).toHaveText('服务号')
+          const feedBack = feedScene.locator('[data-preview-action="wxp-feed-back"]')
+          await expect(feedBack).toBeVisible()
+          await feedBack.click()
+          await expect(root).toBeVisible()
+          await expect(feedScene.locator('.wechat-pic-feed-tabs')).toBeVisible()
+          const notice = feedScene.locator('[data-preview-action="wxp-feed-notifications"]')
+          await expect(notice).toBeVisible()
+          await expect(notice.locator('svg')).toBeVisible()
+          const noticeBorder = await notice.evaluate((node: HTMLElement) => getComputedStyle(node).borderBottomWidth)
+          expect(noticeBorder, '微信贴图通知行应有分隔线').toBe('1px')
+          const feedNav = feedScene.locator('.wechat-pic-feed-tabs')
+          await expect(feedNav.locator('strong')).toHaveText('贴图')
+          const activeFeedTab = feedNav.locator('[data-active="true"]')
+          await expect(activeFeedTab).toHaveText('推荐')
+          const underline = await activeFeedTab.evaluate((node: HTMLElement) => {
+            const style = getComputedStyle(node, '::after')
+            return { content: style.content, height: style.height, background: style.backgroundColor }
+          })
+          expect(underline.content).not.toBe('none')
+          expect(Number.parseFloat(underline.height)).toBeGreaterThan(0)
+          expect(underline.background).not.toBe('rgba(0, 0, 0, 0)')
+          const coverRatio = await root.locator('.platform-feed-cover').first().evaluate((node: HTMLElement) => node.getBoundingClientRect().height / node.getBoundingClientRect().width)
+          expect(coverRatio, '微信贴图双列封面应使用竖向展示比例').toBeCloseTo(4 / 3, 1)
+          const cards = page.locator('#desk-preview .note-feed-card:visible')
+          await expect(cards).toHaveCount(2)
+          const positions = await cards.evaluateAll((nodes) => nodes.map((node) => {
+            const rect = node.getBoundingClientRect()
+            return { left: rect.left, top: rect.top, width: rect.width }
+          }))
+          expect(positions).toHaveLength(2)
+          expect(Math.abs(positions[0].top - positions[1].top)).toBeLessThanOrEqual(2)
+          expect(positions[1].left).toBeGreaterThan(positions[0].left + positions[0].width / 2)
+        }
+
+        if (line === 'zhihu' && scene === 'detail') {
+          await expect(root.locator('.zhihu-detail-actions .preview-action-button')).toHaveCount(5)
+          await expect(root.locator('[data-preview-action="article-answer-赞同"] svg.lucide-triangle')).toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-反对"] svg.lucide-thumbs-down')).toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-收藏"] svg.lucide-star')).toBeVisible()
+          await expect(root.locator('.zhihu-comment-entry .preview-comment-entry')).toBeVisible()
+          const oppose = root.locator('[data-preview-action="article-answer-反对"]')
+          await oppose.click()
+          await expect(oppose).toHaveAttribute('aria-pressed', 'true')
+          await expect(oppose).toHaveAttribute('data-active', 'true')
+          await oppose.click()
+          await expect(oppose).toHaveAttribute('aria-pressed', 'false')
+          const commentSize = await root.locator('.zhihu-comment-entry .preview-comment-entry').evaluate((node: HTMLElement) => ({ width: node.offsetWidth, height: node.offsetHeight }))
+          expect(commentSize.width).toBeGreaterThanOrEqual(100)
+          expect(commentSize.height).toBeGreaterThanOrEqual(32)
+          const commentBox = await root.locator('.zhihu-comment-entry .preview-comment-entry').boundingBox()
+          const agreeBox = await root.locator('[data-preview-action="article-answer-赞同"]').boundingBox()
+          expect(commentBox!.x + commentBox!.width).toBeLessThanOrEqual(agreeBox!.x + 1)
+          const actionCenters = await root.locator('.zhihu-detail-actions .preview-actions-answer > .preview-action-button, .zhihu-detail-actions > .preview-action-button').evaluateAll((nodes) => {
+            const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
+            return nodes.map((node) => {
+              const rect = node.getBoundingClientRect()
+              return { label: node.getAttribute('aria-label'), center: rect.left + rect.width / 2 - screen.left, width: rect.width, screenWidth: screen.width }
+            })
+          })
+          const nativeCenters = [162.17, 206.67, 251.17, 295.17, 333.5]
+          actionCenters.forEach((box, index) => {
+            expectNativeMetric(box.center, box.screenWidth, nativeCenters[index], `知乎详情第 ${index + 1} 个操作中心：${JSON.stringify(actionCenters)}`)
+          })
+        }
+
+        if (scene === 'detail' && ['zhihu', 'sspai', 'v2ex', 'juejin', 'appinn'].includes(line)) {
+          const codeBlock = root.locator('.code-block').first()
+          await expect(codeBlock).toBeVisible()
+          await expect(codeBlock.locator('button[data-code-action="copy"]')).toBeVisible()
+          await codeBlock.locator('button[data-code-action="copy"]').click()
+          expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('const parity = true')
+          const expand = codeBlock.locator('button[data-code-action="expand"]')
+          if (await expand.count()) {
+            await expand.click()
+            await expect(expand).toHaveAttribute('aria-expanded', 'true')
+            await expect(codeBlock).toHaveClass(/is-expanded/)
+            await expand.click()
+            await expect(expand).toHaveAttribute('aria-expanded', 'false')
+          }
+        }
+
+        await waitForSceneMedia(root)
+        await expectSceneStructure(line, scene, root, savedFields)
+        const previewScroller = page.locator('#desk-preview .device-screen-content:visible, #desk-preview .device-browser .device-screen:visible').first()
+        await previewScroller.evaluate((node: HTMLElement) => { node.scrollTop = 0 })
+        await expect.poll(() => previewScroller.evaluate((node: HTMLElement) => node.scrollTop)).toBe(0)
+        await expectReadableGeometry(page, line, scene, root)
+        if (line === 'xiaohongshu' && scene === 'feed') {
+          await expect(page.locator('#desk-preview .note-feed-card:visible')).toHaveCount(1)
+          const clearance = await page.locator('.note-feed-tabs').evaluate((nav) => {
+            const rect = (selector: string) => nav.querySelector(selector)?.getBoundingClientRect()
+            const menu = rect('.note-feed-menu')
+            const channels = rect('.note-feed-channels')
+            const search = rect('.note-feed-search')
+            return { menuRight: menu?.right ?? 0, channelsLeft: channels?.left ?? 0, channelsRight: channels?.right ?? 0, searchLeft: search?.left ?? 0 }
+          })
+          expect(clearance.menuRight).toBeLessThanOrEqual(clearance.channelsLeft + 1)
+          expect(clearance.searchLeft).toBeGreaterThanOrEqual(clearance.channelsRight - 1)
+          const dock = await page.locator('.xhs-main-tabs').evaluate((tabs) => {
+            const box = tabs.getBoundingClientRect()
+            const screen = tabs.closest('.device-screen')?.getBoundingClientRect()
+            return { bottom: box.bottom, screenBottom: screen?.bottom ?? 0 }
+          })
+          expect(Math.abs(dock.bottom - dock.screenBottom)).toBeLessThanOrEqual(24)
+        }
+        if (['sspai', 'v2ex', 'juejin', 'appinn'].includes(line)) {
+          const toolbar = await page.locator('.device-browser-bar').evaluate((bar) => {
+            const box = bar.getBoundingClientRect()
+            const switching = bar.querySelector<HTMLElement>('.device-switch')?.getBoundingClientRect()
+            return { height: box.height, switchTop: switching?.top ?? 0, switchBottom: switching?.bottom ?? 0, barTop: box.top, barBottom: box.bottom }
+          })
+          expect(toolbar.height).toBeLessThanOrEqual(52)
+          expect(toolbar.switchTop).toBeGreaterThanOrEqual(toolbar.barTop)
+          expect(toolbar.switchBottom).toBeLessThanOrEqual(toolbar.barBottom)
+          const collision = await page.locator('.device-browser-bar').evaluate((bar) => {
+            const group = (selector: string) => {
+              const node = bar.querySelector<HTMLElement>(selector)
+              if (!node || getComputedStyle(node).display === 'none') return null
+              const rect = node.getBoundingClientRect()
+              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+            }
+            return { address: group('.device-address'), scenes: group('.device-switch'), toggle: document.querySelector('.preview-wide-toggle')?.getBoundingClientRect().toJSON() }
+          })
+          if (collision.address) expect(collision.address.right).toBeLessThanOrEqual(collision.scenes!.left + 1)
+          if (collision.toggle) expect(collision.scenes!.right).toBeLessThanOrEqual(collision.toggle.left + 1)
+        } else {
+          const deviceGeometry = await page.locator('.device-phone:visible').first().evaluate((phone) => {
+            const switching = phone.querySelector<HTMLElement>('.device-switch')
+            const content = phone.querySelector<HTMLElement>('.device-screen-content')
+            if (!switching || !content) return null
+            const bar = switching.getBoundingClientRect()
+            const body = content.getBoundingClientRect()
+            return { top: bar.top, bottom: bar.bottom, bodyTop: body.top, width: bar.width, bodyWidth: body.width, height: bar.height }
+          })
+          expect(deviceGeometry, `${line}/${scene} 应有通栏贴顶的场景筛选区`).not.toBeNull()
+          expect(Math.abs(deviceGeometry!.bottom - deviceGeometry!.bodyTop)).toBeLessThanOrEqual(1)
+          expect(Math.abs(deviceGeometry!.width - deviceGeometry!.bodyWidth)).toBeLessThanOrEqual(1)
+          expect(deviceGeometry!.height).toBeGreaterThan(28)
+          expect(Math.abs(deviceGeometry!.height / deviceGeometry!.width - 44 / 390)).toBeLessThanOrEqual(0.006)
+        }
+      } catch (error) {
+        failure = error
+      }
+
+      try {
+        await page.evaluate(() => document.fonts.ready)
+        const scale = await readPhoneScale(page, line)
+        if (scale) scaleBaselines.set(scene, scale)
+        evidence.geometry = await collectGeometry(page, line, scene)
+        if (CAPTURE_SCREENSHOTS) {
+          await expect(page.locator('.studio-toast-viewport')).toBeEmpty()
+          await expect(page.locator('.preview-toast')).toHaveCount(0, { timeout: 5000 })
+          // 联动高亮属于编辑态，不属于读者端画面；截图前只移除这项编辑覆盖层。
+          await page.evaluate(() => CSS.highlights.delete('preview-source-selection'))
+          const platformDirectory = path.join(EVIDENCE_ROOT, line)
+          mkdirSync(platformDirectory, { recursive: true })
+          const screenshot = path.join(platformDirectory, `${scene}.png`)
+          const phone = page.locator('.device-phone:visible').first()
+          const browser = page.locator('.device-browser:visible').first()
+          let target = page.locator('#desk-preview')
+          if (await phone.count()) target = phone
+          else if (await browser.count()) target = browser
+          await target.screenshot({ path: screenshot, animations: 'disabled', timeout: 15_000 })
+          evidence.screenshot = screenshot
+        }
+        if (line === 'threads' && scene === 'detail') {
+          const currentRoot = sceneRoot(page, line, scene).first()
+          if (await currentRoot.locator('.image-carousel-arrow.next').count()) {
+            await currentRoot.getByRole('button', { name: '下一张图片', exact: true }).click()
+            await expect(currentRoot.locator('.image-carousel-count')).toHaveText('2 / 2')
+            await expect.poll(() => currentRoot.locator('.image-carousel-track').evaluate((element: HTMLElement) => element.scrollLeft)).toBeGreaterThan(0)
+          }
+        }
+        const feedbackScope = page.locator('#desk-preview .device-screen:visible')
+        const feedbackButtons = feedbackScope.locator('button[data-preview-feedback]:visible')
+        const feedbackCount = await feedbackButtons.count()
+        evidence.feedbackActions = feedbackCount
+        const staticScenes = new Set([
+          'wechat/share', 'sspai/feed',
+          'juejin/feed', 'appinn/detail', 'appinn/feed',
+        ])
+        if (!staticScenes.has(`${line}/${scene}`)) {
+          expect(feedbackCount, `${line}/${scene} 应覆盖屏幕内的轻反馈操作`).toBeGreaterThan(0)
+        }
+        let previousNoticeId = 0
+        for (let index = 0; index < feedbackCount; index += 1) {
+          const button = feedbackButtons.nth(index)
+          const kind = await button.getAttribute('data-preview-feedback-kind') as keyof typeof FEEDBACK_COPY
+          const expectedMessage = FEEDBACK_COPY[kind]
+          await expect(button).toHaveAttribute('data-preview-feedback', expectedMessage)
+          const pressedBefore = await button.getAttribute('aria-pressed')
+          await button.click()
+          const toast = page.locator('.preview-toast')
+          await expect.poll(async () => Number(await toast.getAttribute('data-notice-id') ?? 0)).toBeGreaterThan(previousNoticeId)
+          await expect(toast).toContainText(expectedMessage)
+          previousNoticeId = Number(await toast.getAttribute('data-notice-id'))
+          const pressedAfter = await button.getAttribute('aria-pressed')
+          expect(pressedAfter, `${line}/${scene} 的轻反馈按钮不应切换选中态`).toBe(pressedBefore)
+          await expect(page.locator('.preview-composer-sheet, .preview-local-comments, .preview-composer-scrim')).toHaveCount(0)
+          await expect(feedbackScope.locator('textarea, input[type="text"]')).toHaveCount(0)
+        }
+        await expect(page.locator('.preview-toast')).toHaveCount(0, { timeout: 5000 })
+      } catch (error) {
+        failure ??= error
+      }
+
+      if (failure) {
+        evidence.status = 'failed'
+        evidence.error = errorText(failure)
+        report.errors.push(`${scene}：${evidence.error}`)
+      }
+      writeEvidence()
+    }
+
+    if (line === 'wechat') {
+      publishedAt = '2026-11-29T09:30:00+08:00'
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      const recentMessages = await selectScene(page, line, 'messages')
+      await expect(recentMessages.locator('.preview-time')).toHaveText('5 天前')
+      const recentBody = await selectScene(page, line, 'body')
+      await expect(recentBody.locator('.wechat-article-meta time')).toHaveText('2026-11-29')
+      publishedAt = PUBLISHED_TIME
+    }
+
+    if (line === 'jike' || line === 'mastodon') {
+      publishedAt = '2026-11-29T09:30:00+08:00'
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      for (const scene of ['detail', 'feed'] as const) {
+        const recent = await selectScene(page, line, scene)
+        await expect(recent.locator('time').first()).toHaveText(line === 'jike' && scene === 'detail' ? copyZh.platformPreview.longCalendarDate(2026, 11, 29) : '5 天前')
+      }
+      publishedAt = PUBLISHED_TIME
+    }
+
+    if (line === 'douyin') {
+      const fileInput = page.locator('input[type="file"][accept*="video/mp4"]')
+      await fileInput.setInputFiles(LANDSCAPE_VIDEO_PATH)
+      const landscapeEntry = sceneRoot(page, line, 'feed').locator('.film-fullscreen-entry')
+      await expect(landscapeEntry).toBeVisible({ timeout: 30_000 })
+      const landscapePosition = await landscapeEntry.evaluate((button: HTMLElement) => {
+        const stage = button.parentElement as HTMLElement
+        const video = stage.querySelector('video') as HTMLVideoElement
+        const stageRect = stage.getBoundingClientRect()
+        const buttonRect = button.getBoundingClientRect()
+        const contentHeight = stage.clientWidth * video.videoHeight / video.videoWidth
+        return {
+          buttonTop: buttonRect.top - stageRect.top,
+          videoBottom: (stage.clientHeight + contentHeight) / 2,
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+        }
+      })
+      expect(landscapePosition.videoWidth).toBe(320)
+      expect(landscapePosition.videoHeight).toBe(180)
+      expect(landscapePosition.buttonTop).toBeGreaterThanOrEqual(landscapePosition.videoBottom)
+      await fileInput.setInputFiles(VIDEO_PATH)
+      await expect.poll(() => sceneRoot(page, line, 'feed').locator('video').evaluate((video: HTMLVideoElement) => video.videoHeight), { timeout: 30_000 }).toBe(568)
+      await expect(fileInput).toBeEnabled({ timeout: 30_000 })
+      await expect(sceneRoot(page, line, 'feed').locator('.film-fullscreen-entry')).toHaveCount(0)
+    }
+
+    const webLines = new Set(['sspai', 'v2ex', 'juejin', 'appinn'])
+    if (webLines.has(line)) {
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.getByRole('button', { name: '宽屏预览', exact: true }).click()
+      await expect(page.locator('#desk-preview')).toHaveAttribute('data-wide', 'true')
+      await expect.poll(() => page.locator('.pane-preview-wide .device-screen').evaluate((element) => element.clientWidth)).toBeGreaterThan(1100)
+      for (const scene of profile.previewScenes) {
+        await selectScene(page, line, scene)
+        const root = sceneRoot(page, line, scene).first()
+        if (line === 'appinn' && scene === 'feed') {
+          await expect(root.locator('.platform-feed-cover')).toHaveAttribute('data-preview', '2')
+        }
+        await expectReadableGeometry(page, line, scene, root)
+        const webGeometry = await root.evaluate((element) => {
+          const title = element.querySelector<HTMLElement>('.platform-title')
+          const body = element.querySelector<HTMLElement>('.outbox-block-body')
+          const cover = element.querySelector<HTMLElement>('.platform-feed-cover')
+          const read = (node: HTMLElement | null) => {
+            if (!node) return undefined
+            const style = getComputedStyle(node)
+            const rect = node.getBoundingClientRect()
+            return { width: rect.width, height: rect.height, fontSize: Number.parseFloat(style.fontSize), lineHeight: Number.parseFloat(style.lineHeight) }
+          }
+          return { rootWidth: element.getBoundingClientRect().width, title: read(title), body: read(body), cover: read(cover) }
+        })
+        evidenceByScene(report, scene).webGeometry = webGeometry
+        const expected = WEB_GEOMETRY[line]?.[scene]
+        expect(expected, `${line}/${scene} 缺少网页几何基准`).toBeDefined()
+        if (expected) {
+          expect(webGeometry.rootWidth, `${line}/${scene} 内容栏宽度`).toBeCloseTo(expected.rootWidth, 0)
+          const assertMetric = (actual: number | undefined, target: number, label: string) => {
+            expect(actual, `${line}/${scene} ${label}`).toBeDefined()
+            expect(Math.abs((actual ?? 0) - target), `${line}/${scene} ${label}：实际 ${actual}，目标 ${target}`).toBeLessThanOrEqual(2)
+          }
+          if (expected.titleWidth !== undefined) assertMetric(webGeometry.title?.width, expected.titleWidth, '标题宽度')
+          assertMetric(webGeometry.title?.fontSize, expected.titleFontSize, '标题字号')
+          assertMetric(webGeometry.title?.lineHeight, expected.titleLineHeight, '标题行高')
+          if (expected.bodyFontSize !== undefined) assertMetric(webGeometry.body?.fontSize, expected.bodyFontSize, '正文字号')
+          if (expected.bodyLineHeight !== undefined) assertMetric(webGeometry.body?.lineHeight, expected.bodyLineHeight, '正文行高')
+          if (expected.coverWidth !== undefined) assertMetric(webGeometry.cover?.width, expected.coverWidth, '封面宽度')
+          if (expected.coverHeight !== undefined) assertMetric(webGeometry.cover?.height, expected.coverHeight, '封面高度')
+        }
+        if (CAPTURE_SCREENSHOTS) {
+          const screenshot = path.join(EVIDENCE_ROOT, line, `${scene}-desktop.png`)
+          await page.locator('.pane-preview-wide .device-browser').screenshot({ path: screenshot, animations: 'disabled', timeout: 15_000 })
+          evidenceByScene(report, scene).desktopScreenshot = screenshot
+        }
+      }
+      await page.getByRole('button', { name: '退出宽屏预览', exact: true }).click()
+      await expect(page.locator('#desk-preview')).not.toHaveAttribute('data-wide', 'true')
+      await page.getByRole('button', { name: '宽屏预览', exact: true }).click()
+      await page.keyboard.press('Escape')
+      await expect(page.locator('#desk-preview')).not.toHaveAttribute('data-wide', 'true')
+      await page.getByRole('button', { name: '预览', exact: true }).click()
+      await expect(page.getByRole('button', { name: '预览', exact: true })).toHaveAttribute('aria-expanded', 'false')
+      await page.getByRole('button', { name: '预览', exact: true }).click()
+      await expect(page.locator('#desk-preview')).not.toHaveAttribute('data-wide', 'true')
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const mobilePreviewToggle = page.getByRole('button', { name: '预览', exact: true })
+    if (await mobilePreviewToggle.getAttribute('aria-expanded') !== 'true') await mobilePreviewToggle.click()
+    await expect(page.locator('#desk-preview')).toBeVisible()
+    await page.evaluate(() => document.documentElement.style.removeProperty('--spacing-preview'))
+    const longSegments = hasPublishField(line, 'segments')
+      ? (await (await page.request.get(`${apiPath(line)}/${encodeURIComponent(draft.id)}`)).json() as { segments?: { type: string; text?: string }[] }).segments
+        ?.map((segment) => segment.type === 'text' ? { ...segment, text: LONG_BODY } : segment)
+      : undefined
+    const longData: Record<string, unknown> = {
+      body: hasPublishField(line, 'body') && !hasPublishField(line, 'segments') ? LONG_BODY : undefined,
+      caption: hasPublishField(line, 'caption') ? LONG_BODY.slice(0, 500) : undefined,
+      summary: hasPublishField(line, 'summary') ? LONG_BODY.slice(0, 240) : undefined,
+      digest: hasPublishField(line, 'digest') ? LONG_BODY.slice(0, 120) : undefined,
+      segments: longSegments,
+      blocks: hasPublishField(line, 'blocks') ? [paragraph(line === 'zhihu' ? ZHIHU_LONG_BODY : LONG_BODY)] : undefined,
+    }
+    const longPatch = Object.fromEntries(Object.entries(longData).filter(([, value]) => value !== undefined))
+    const longRevision = await currentRevision(page, line, draft.id)
+    const longResult = await patch(page, line, draft.id, longRevision, longPatch)
+    expect(longResult.ok, `${line} 长文本保存失败：${longResult.error}`).toBe(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    const reloadPreviewToggle = page.getByRole('button', { name: '预览', exact: true })
+    await expect(reloadPreviewToggle).toBeVisible()
+    if (await reloadPreviewToggle.getAttribute('aria-expanded') !== 'true') await reloadPreviewToggle.click()
+    await expect(reloadPreviewToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('#desk-preview')).toBeVisible()
+    for (const scene of profile.previewScenes) {
+      const root = await selectScene(page, line, scene)
+      await expectReadableGeometry(page, line, scene, root)
+      if ((line === 'wechat' && scene === 'body') || (line === 'zhihu' && scene === 'detail') || (line === 'xiaohongshu' && scene === 'detail') || (line === 'weibo' && scene === 'detail')) {
+        const scroll = page.locator('#desk-preview .device-screen-content:visible').first()
+        const scrollSize = await scroll.evaluate((node: HTMLElement) => {
+          const article = node.querySelector<HTMLElement>('.outbox-block-preview, .phone.preview-article, .note-screen, .weibo-detail')
+          const body = node.querySelector<HTMLElement>('.outbox-block-body, .phone-body, .note-preview-copy, .preview-post-content')
+          const read = (element: HTMLElement | null) => element ? {
+            clientHeight: element.clientHeight,
+            scrollHeight: element.scrollHeight,
+            rectHeight: element.getBoundingClientRect().height,
+            textLength: element.textContent?.length,
+            flex: getComputedStyle(element).flex,
+            minHeight: getComputedStyle(element).minHeight,
+            overflow: getComputedStyle(element).overflow,
+            lineClamp: getComputedStyle(element).webkitLineClamp,
+            fontSize: getComputedStyle(element).fontSize,
+            lineHeight: getComputedStyle(element).lineHeight,
+            width: element.getBoundingClientRect().width / (Number.parseFloat(getComputedStyle(node.closest('.device-phone') as HTMLElement).zoom) || 1),
+          } : undefined
+          return {
+            height: node.clientHeight,
+            content: node.scrollHeight,
+            zoom: getComputedStyle(node.closest('.device-phone') as HTMLElement).zoom,
+            scene: read(node.querySelector<HTMLElement>('.preview-scene')),
+            article: read(article ?? null),
+            body: read(body ?? null),
+          }
+        })
+        expect(scrollSize.content, `${line}/${scene} 长正文应产生真实滚动：${JSON.stringify(scrollSize)}`).toBeGreaterThan(scrollSize.height)
+        await expectDockAtBottom(line, root)
+        await scroll.evaluate((node: HTMLElement) => { node.scrollTop = 500 })
+        await expect.poll(() => scroll.evaluate((node: HTMLElement) => node.scrollTop)).toBeGreaterThan(0)
+        await expectDockAtBottom(line, root)
+        if (line === 'zhihu') {
+          const navBox = await root.locator('.zhihu-native-nav').boundingBox()
+          const searchBox = await root.locator('[data-preview-action="zhihu-detail-search"]').boundingBox()
+          const filterBox = await page.locator('#desk-preview .device-switch:visible').first().boundingBox()
+          expect(navBox, '知乎导航应吸顶').not.toBeNull()
+          expect(navBox!.y).toBeGreaterThanOrEqual(filterBox!.y + filterBox!.height - 1)
+          expect(searchBox!.y).toBeGreaterThanOrEqual(navBox!.y - 1)
+          expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(navBox!.y + navBox!.height + 1)
+          const commentBox = await root.locator('.zhihu-comment-entry').boundingBox()
+          const actionBox = await root.locator('.zhihu-detail-actions .preview-actions-answer .preview-action-button').first().boundingBox()
+          expect(commentBox && actionBox, '知乎评论入口和赞同按钮应有几何区域').toBeTruthy()
+          expect(commentBox!.x + commentBox!.width, '评论入口不能伸入右侧操作组').toBeLessThanOrEqual(actionBox!.x + 1)
+        }
+        await expectMainTabsAtBottom(line, scene, root)
+        await scroll.evaluate((node: HTMLElement) => { node.scrollTop = 0 })
+      } else {
+        await expectMainTabsAtBottom(line, scene, root)
+      }
+      const scaleBaseline = scaleBaselines.get(scene)
+      if (scaleBaseline) await expectSamePhoneScale(page, line, scaleBaseline)
+      report.boundaryChecks.longMobile += 1
+    }
+
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.evaluate(() => document.documentElement.style.setProperty('--spacing-preview', '280px'))
+    for (const scene of profile.previewScenes) {
+      const root = await selectScene(page, line, scene)
+      await expectReadableGeometry(page, line, scene, root)
+      const scaleBaseline = scaleBaselines.get(scene)
+      if (scaleBaseline) await expectSamePhoneScale(page, line, scaleBaseline)
+      report.boundaryChecks.longNarrow += 1
+    }
+
+    const empty = await createDraft(page, line)
+    report.id = empty.id
+    report.route = routeFor(line, profile.shape, empty.id)
+    await page.goto(`${e2eOrigin()}${report.route}`, { waitUntil: 'domcontentloaded' })
+    await page.evaluate(() => document.documentElement.style.setProperty('--spacing-preview', '280px'))
+    for (const scene of profile.previewScenes) {
+      const root = await selectScene(page, line, scene)
+      if (scene === 'body' || (scene === 'detail' && ['zhihu', 'xiaohongshu', 'weibo'].includes(line))) await expectDockAtBottom(line, root)
+      await expectMainTabsAtBottom(line, scene, root)
+      await expectReadableGeometry(page, line, scene, root)
+      report.boundaryChecks.emptyNarrow += 1
+    }
+
+    const unexpectedErrors = consoleErrors
+    expect(unexpectedErrors, `${line} 控制台错误`).toEqual([])
+    expect(report.boundaryChecks.longNarrow).toBe(profile.previewScenes.length)
+    expect(report.boundaryChecks.longMobile).toBe(profile.previewScenes.length)
+    expect(report.boundaryChecks.emptyNarrow).toBe(profile.previewScenes.length)
+
+    report.status = report.errors.length === 0 ? 'passed' : 'failed'
+    writeEvidence()
+    expect(report.errors.join('\n\n'), `${line} 的预览矩阵失败`).toBe('')
+  })
+}

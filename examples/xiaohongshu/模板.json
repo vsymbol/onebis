@@ -1,0 +1,45 @@
+[
+  {
+    "id": "two-panel",
+    "name": "上下两格",
+    "when": "适用于用两张图和一句话讲完一个场景。",
+    "beats": [
+      { "label": "上格", "text": "写出标题和场景。" },
+      { "label": "下格", "text": "写出答复和最终结论。" }
+    ],
+    "apply": "每格文字不超过两行。",
+    "avoid": ["不要在图片中塞满文字"],
+    "cases": [
+      { "name": "被当面否定", "what": "两格回怼示范。", "why": "一眼看懂怎么接。", "source": "https://example.com/case/two-panel" }
+    ]
+  },
+  {
+    "id": "carousel",
+    "name": "分页长图",
+    "when": "适用于需要拆成多个步骤讲清的场景。",
+    "beats": [
+      { "label": "首图", "text": "写出标题和场景。" },
+      { "label": "展开", "text": "每页说明一个动作。" },
+      { "label": "收尾", "text": "给出一句可以直接使用的话。" }
+    ],
+    "apply": "页数不超过六页。",
+    "avoid": ["每页文字不要超过三行"],
+    "cases": [
+      { "name": "交接清单", "what": "六页交接走查。", "why": "照着做不会漏。", "source": "https://example.com/case/carousel" }
+    ]
+  },
+  {
+    "id": "search-answer",
+    "name": "问题作答",
+    "when": "适用于读者会主动搜索的问题。",
+    "beats": [
+      { "label": "问题", "text": "写出读者搜索时使用的原句。" },
+      { "label": "回答", "text": "给出一个直接、可以照着说的答复。" }
+    ],
+    "apply": "标题直接写成问题。",
+    "avoid": ["回答不要绕弯子"],
+    "cases": [
+      { "name": "怎么回领导", "what": "搜索式标题示范。", "why": "命中真实搜索。", "source": "https://example.com/case/search-answer" }
+    ]
+  }
+]

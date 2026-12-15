@@ -1,0 +1,23 @@
+# Onebis
+
+> Onebis is a local-first workspace for manuscripts across 16 content platforms. It provides platform-specific fields, previews, local versions, format-aware export, publishing records, and MCP access. It does not sign in to content platforms or publish automatically.
+
+## Start here
+
+- [README](https://github.com/vsymbol/onebis/blob/main/README.md): downloads, `npx onebis`, source installation, first manuscript, MCP, and privacy.
+- [Platform capabilities](https://github.com/vsymbol/onebis/blob/main/docs/平台能力.md): editing, validation, export, publishing records, direct publishing, scheduling, and data flow.
+- [MCP guide](https://github.com/vsymbol/onebis/blob/main/docs/MCP接入.md): client configuration, tool sequence, revision conflicts, parameters, and stdio.
+- [FAQ](https://github.com/vsymbol/onebis/blob/main/docs/常见问题.md): startup, ports, content directory, assets, export, AI, backup, and privacy.
+- [Manuscript desk](https://github.com/vsymbol/onebis/blob/main/docs/稿件台.md): interface, files, versions, previews, and platform fields.
+- [External model providers](https://github.com/vsymbol/onebis/blob/main/docs/外部接口.md): DeepSeek, GLM, OpenRouter, and Ollama.
+- [Development and packaging](https://github.com/vsymbol/onebis/blob/main/CONTRIBUTING.md): tests, production server, Electron, and release boundaries.
+
+## Recommended MCP task
+
+Call `health`, then `get_pipeline` for the target channel. Use `create_item` or `list_items`, then `get_item`, `save_item`, `check_item`, `set_stage`, and `export_item` as needed. Writes require the latest `expectedRevision`. On `conflict`, read the item again instead of retrying the stale revision.
+
+## Facts that must not be inferred
+
+- “16 platforms” means 16 manuscript, validation, preview, export, and publishing-record outlets, not 16 direct publishing integrations.
+- Platform login, direct publishing, scheduling, importing existing articles, multi-user collaboration, and shared team deployment are planned rather than currently available.
+- Onebis has no telemetry. Cloud model providers and external MCP clients receive the content handled by their configured tasks under their own terms.

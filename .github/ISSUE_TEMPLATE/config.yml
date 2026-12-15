@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用说明与常见问题
+    url: https://github.com/vsymbol/onebis/blob/main/docs/常见问题.md
+    about: 启动、稿件目录、导出、AI 与 MCP 连接问题先查阅这里。
+  - name: MCP 接入文档
+    url: https://github.com/vsymbol/onebis/blob/main/docs/MCP接入.md
+    about: 查看客户端配置、工具调用顺序和修订号约定。
+  - name: 私下报告安全漏洞
+    url: https://github.com/vsymbol/onebis/security/advisories/new
+    about: 不要在公开 Issue 中披露漏洞细节、利用代码或密钥。

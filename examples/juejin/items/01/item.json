@@ -1,0 +1,19 @@
+{
+  "channel": "juejin",
+  "id": "01",
+  "title": "主包留在 WebView，独立分包另走一套渲染",
+  "contentKind": "text",
+  "contentType": "article",
+  "stage": "draft",
+  "revision": "19dcda0a89d01857",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "juejin": {
+      "publishedAt": null,
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.376Z"
+}

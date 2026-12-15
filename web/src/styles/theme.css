@@ -1,0 +1,427 @@
+@import "tailwindcss";
+@import "./base.css";
+@import "./components.css" layer(components);
+@import "./preview-web-platforms.css";
+
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* 登记的初值必须不依赖字号。0px 只是缺省，展开和收起仍用侧栏宽度令牌。 */
+@property --desk-inset {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* 预览栏轨道宽度：打开时取预览宽度令牌，收起时归零，由弹簧曲线插值。
+   窄屏浮层不占轨道，另用同一条空间轨从右侧推入。 */
+@property --active-preview-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --active-preview-grip {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --preview-slide {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+/* 预览宽度令牌本身是 calc() 组合。登记后计算值是像素数，
+   脚本在预览过渡期间读到的才是可以直接参与宽度判断的长度。 */
+@property --spacing-preview {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@theme {
+  --font-sans: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-serif: "Songti SC", "STSong", "Noto Serif SC", serif;
+
+  /* MCP 能力拓扑三列需要 860 像素；低于此宽度改为能力、服务、客户端纵排。 */
+  --breakpoint-flow: 53.75rem;
+
+  /* 表面层级沿用 Material 3：画布是 surface（tone 6），稿纸是 surface-container-low（tone 10），
+     普通卡片是 surface-container-high（tone 17），聚焦卡片和实底工具条是 surface-container-highest（tone 22）。
+     菜单和说明气泡仍用 container-high 的玻璃强层。
+     玻璃使用 surface-container（tone 12）。正文是 on-surface（tone 90），中性近白。
+     outline-variant 只画分隔线，outline 用于输入框等需要识别的边界。
+     会随外观变的颜色只写这一处，light-dark() 跟着 color-scheme 选。 */
+  --color-surface: light-dark(oklch(99.2% 0.005 75), oklch(22.7% 0.008 256));
+  --color-grouped: light-dark(oklch(95.6% 0.010 252), oklch(18.7% 0.008 256));
+  /* 浅色字段卡保持方案 A 的静止纸和聚焦纸。深色聚焦时升到最高容器层。 */
+  --color-card: light-dark(oklch(97.7% 0.006 252), oklch(28.6% 0.009 256));
+  --color-card-focus: light-dark(oklch(99.9% 0.001 75), oklch(33% 0.009 256));
+
+  --color-ink: light-dark(oklch(24% 0.022 256), oklch(91.4% 0.008 256));
+  /* 停用沿用 Material 3：内容是正文色的 38%，实底容器是正文色的 12%。不另取灰色，主色不进入停用态。 */
+  --color-disabled: color-mix(in oklch, var(--color-ink) 38%, transparent);
+  --color-disabled-container: color-mix(in oklch, var(--color-ink) 12%, transparent);
+  --color-ink-2: light-dark(oklch(40% 0.020 256), oklch(83% 0.008 256));
+  --color-muted: light-dark(oklch(52% 0.018 256), oklch(80% 0.010 256));
+  --color-faint: light-dark(oklch(64% 0.016 256), oklch(74% 0.010 256));
+  --color-line: light-dark(oklch(91% 0.010 256), oklch(39.8% 0.008 256));
+  --color-line-strong: light-dark(oklch(86% 0.012 256), oklch(66% 0.008 256));
+
+  --color-accent: light-dark(oklch(52% 0.14 256), oklch(82.9% 0.085 261));
+  --color-accent-ink: light-dark(oklch(45% 0.11 256), oklch(80% 0.09 256));
+  --color-on-accent: light-dark(#fff, oklch(31.2% 0.101 254));
+  --color-black: #000;
+  --color-white: #fff;
+  --color-selected: color-mix(in oklch, var(--color-accent) 12%, transparent);
+  --color-hover: color-mix(in oklch, var(--color-ink) 5%, transparent);
+  --color-fill: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  --color-fill-active: color-mix(in oklch, var(--color-ink) 10%, transparent);
+  --color-thumb: light-dark(oklch(99.2% 0.005 75), oklch(48% 0.008 256));
+  --color-mark: light-dark(color-mix(in oklch, var(--color-ink) 8%, transparent), rgb(255 255 255 / 10%));
+  /* iPhone 18 Pro 正面金属圈。预览图样用，不随深色改。 */
+  --color-bezel: oklch(24% 0.004 270);
+  /* macOS 窗口按钮，Safari 预览图样用。 */
+  --color-window-close: #ff5f57;
+  --color-window-min: #febc2e;
+  --color-window-zoom: #28c840;
+  --color-sync: color-mix(in oklch, var(--color-accent) 14%, transparent);
+
+  --color-ai: light-dark(oklch(52% 0.13 298), oklch(74% 0.12 298));
+  --color-ai-soft: color-mix(in oklch, var(--color-ai) 12%, var(--color-surface));
+  --color-draft: light-dark(oklch(52% 0.018 256), oklch(74% 0.010 256));
+  --color-review: light-dark(oklch(40% 0.020 256), oklch(83% 0.008 256));
+  --color-published: light-dark(oklch(50% 0.11 155), oklch(74% 0.12 155));
+  --color-draft-ink: light-dark(oklch(40% 0.020 256), oklch(83% 0.008 256));
+  --color-review-ink: light-dark(oklch(24% 0.022 256), oklch(91.4% 0.008 256));
+  --color-published-ink: light-dark(oklch(43% 0.10 155), oklch(85% 0.10 155));
+  --color-danger: light-dark(oklch(52% 0.18 27), oklch(73% 0.16 27));
+  --color-warning: light-dark(oklch(51% 0.105 72), oklch(80% 0.11 74));
+  --color-warning-soft: color-mix(in oklch, var(--color-warning) 12%, var(--color-surface));
+  --color-draft-soft: light-dark(
+    color-mix(in srgb, var(--color-draft) 10%, var(--color-surface)),
+    color-mix(in oklch, var(--color-draft) 18%, var(--color-surface))
+  );
+  --color-review-soft: light-dark(
+    color-mix(in srgb, var(--color-review) 16%, var(--color-surface)),
+    color-mix(in oklch, var(--color-review) 18%, var(--color-surface))
+  );
+  --color-published-soft: light-dark(
+    color-mix(in srgb, var(--color-published) 12%, var(--color-surface)),
+    color-mix(in oklch, var(--color-published) 18%, var(--color-surface))
+  );
+  --color-danger-soft: light-dark(
+    color-mix(in srgb, var(--color-danger) 16%, var(--color-surface)),
+    color-mix(in oklch, var(--color-danger) 18%, var(--color-surface))
+  );
+
+  /* 引用底、小红书空封面和话题色。深色只改明度，色相不动。 */
+  --color-xhs-paper: light-dark(#f4f0e8, oklch(28% 0.014 85));
+  --color-xhs-topic: light-dark(#3a5f8a, oklch(78% 0.07 250));
+  --color-xhs-brand: #ff2442;
+  --color-douyin-brand: #fe2c55;
+  --color-wechat-follow: #07c160;
+  /* 平台模拟稿沿用各平台自己的配色，不随编辑台的深色外观改变。 */
+  --color-preview-jike: #6364ff;
+  --color-preview-jike-publish: #ffe411;
+  --color-preview-weibo: #ff8200;
+  --color-preview-zhihu: #1772f6;
+  --color-preview-zhihu-muted: #8590a6;
+  --color-preview-zhihu-line: #ebeef2;
+  --color-preview-zhihu-author: #444;
+  --color-preview-v2ex: #333;
+  --color-preview-v2ex-muted: #999;
+  --color-preview-v2ex-line: #e3e3e3;
+  --color-preview-v2ex-node: #555;
+  --color-preview-juejin: #1e80ff;
+  --color-preview-juejin-summary: #646a73;
+  --color-preview-sspai: #d71920;
+  --color-preview-appinn: #ff6a00;
+  --color-preview-x-text: #e7e9ea;
+  --color-preview-x-muted: #71767b;
+  --color-preview-x-line: #2f3336;
+  --color-preview-x-link: #1d9bf0;
+  --color-preview-x-fill: #16181c;
+  --color-quote-tint: light-dark(oklch(95.2% 0.038 86), oklch(41% 0.042 85));
+  --color-quote-line: light-dark(oklch(86% 0.068 84), oklch(47% 0.065 84));
+  /* 工具条实底。浅色就是方案 A；深色与聚焦卡片同为最高容器层。 */
+  --color-pop: light-dark(oklch(99.7% 0.002 75), var(--color-card-focus));
+
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.35;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-base: 14px;
+  --text-base--line-height: 1.45;
+  --text-md: 16px;
+  --text-md--line-height: 1.85;
+  --text-title: 28px;
+  --text-title--line-height: 1.32;
+  --text-title--letter-spacing: -0.012em;
+  --text-section: 21px;
+  --text-section--line-height: 1.4;
+  --text-section--letter-spacing: -0.006em;
+  --text-sub: 17px;
+  --text-sub--line-height: 1.5;
+  --text-lg: 20px;
+  --text-lg--line-height: 1.3;
+  --text-lg--letter-spacing: -0.01em;
+  --text-xl: 26px;
+  --text-xl--line-height: 1.45;
+  --text-2xl: 32px;
+  --text-2xl--line-height: 1.25;
+  --text-2xl--letter-spacing: -0.015em;
+  /* 摘要和侧栏产品名不进字阶。平台预览锁住改字阶之前的尺寸。 */
+  --mark-line: 1.5px;
+  --mark-offset: 5px;
+  --text-digest: 15px;
+  --text-digest--line-height: 1.75;
+  --text-brand: 15px;
+  --text-brand--line-height: 1.4;
+  --text-platform-title: 24px;
+  --text-platform-title--line-height: 1.25;
+  --text-platform-body: 15px;
+  --text-platform-body--line-height: 1.5;
+  --text-mastodon-detail: 18px;
+  --leading-mastodon-detail: 1.46;
+  --text-preview-title: 22px;
+  --size-preview-action: 17px;
+  --size-preview-action-small: 14px;
+
+  /* 座舱、技能页和字段卡沿用同一组局部行高，避免在组件里散写数字。 */
+  --leading-ui: 1.45;
+  --leading-metric: 1.1;
+  --leading-compact: 1.2;
+  --leading-snug: 1.35;
+  --leading-copy: 1.65;
+  --leading-code: 1.55;
+  --leading-social: 1.55;
+  --leading-preview-tight: 1.4;
+  --leading-article: 1.75;
+  --leading-article-wide: 1.8;
+  --leading-form: 1.5;
+  --leading-none: 1;
+
+  --radius-tag: 0.1875rem;
+  --radius-preview-thumb: 2px;
+  --radius-sm: 0.375rem;
+  --radius-track: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-logo: 0.4375rem;
+  --radius-mark: 0.3125rem;
+  --radius-full: calc(infinity * 1px);
+  --hairline: 0.5px;
+
+  --color-glass: light-dark(
+    color-mix(in oklch, var(--color-surface) 72%, transparent),
+    color-mix(in oklch, oklch(24.5% 0.008 256) 72%, transparent)
+  );
+  --color-glass-strong: light-dark(
+    color-mix(in oklch, var(--color-surface) 82%, transparent),
+    color-mix(in oklch, var(--color-card) 85%, transparent)
+  );
+  --backdrop-side: blur(28px) saturate(1.7);
+  --backdrop-bar: blur(20px) saturate(1.6);
+  --backdrop-panel: blur(18px) saturate(1.5);
+  --shadow-glass:
+    inset 0 1px 0 rgb(255 255 255 / 90%),
+    0 0 0 0.5px rgb(25 32 42 / 12%),
+    0 10px 30px -8px rgb(25 32 42 / 18%);
+  --canvas-wash-color: light-dark(oklch(80.8% 0.042 251), oklch(36% 0.05 251));
+  --canvas-wash-rail: light-dark(
+    color-mix(in oklch, var(--canvas-wash-color) 82%, transparent),
+    color-mix(in oklch, var(--canvas-wash-color) 58%, transparent)
+  );
+  --canvas-wash-list: light-dark(
+    color-mix(in oklch, var(--canvas-wash-color) 52%, transparent),
+    color-mix(in oklch, var(--canvas-wash-color) 40%, transparent)
+  );
+  --canvas-wash-bottom: light-dark(
+    color-mix(in oklch, var(--canvas-wash-color) 60%, transparent),
+    color-mix(in oklch, var(--canvas-wash-color) 58%, transparent)
+  );
+  --canvas-wash:
+    radial-gradient(18rem 26rem at 2.5rem 16%, var(--canvas-wash-rail), transparent 72%),
+    radial-gradient(22rem 28rem at calc(var(--desk-inset) + 9rem) 10%, var(--canvas-wash-list), transparent 72%),
+    radial-gradient(20rem 26rem at calc(var(--desk-inset) + 0.75rem) 62%, var(--canvas-wash-bottom), transparent 72%);
+
+  --shadow-row: 0 1px 3px rgb(25 32 42 / 6%), 0 0 0 0.5px rgb(25 32 42 / 5%);
+  --shadow-card-focus: 0 3px 12px -3px rgb(25 32 42 / 9%), 0 1px 2px rgb(25 32 42 / 5%);
+  --shadow-dock: 0 2px 8px -2px rgb(25 32 42 / 12%), 0 1px 2px rgb(25 32 42 / 6%);
+  --shadow-card: 0 0 0 0.5px rgb(25 32 42 / 10%), 0 12px 32px -12px rgb(25 32 42 / 22%);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 80%), 0 1px 3px rgb(25 32 42 / 8%), 0 14px 36px -8px rgb(25 32 42 / 16%);
+  --shadow-dialog: 0 1px 3px rgb(25 32 42 / 8%), 0 24px 64px -16px rgb(25 32 42 / 22%);
+  --shadow-toast: inset 0 1px 0 rgb(255 255 255 / 80%), 0 8px 24px -4px rgb(25 32 42 / 14%);
+
+  --color-edge-shadow: light-dark(rgb(25 32 42 / 16%), rgb(0 0 0 / 50%));
+  --color-scrollbar: light-dark(rgb(25 32 42 / 32%), rgb(255 255 255 / 30%));
+  /* 遮罩不跟正文色走。深色里正文接近白，遮罩若再用正文色，会铺成一层亮雾。 */
+  --color-scrim: light-dark(rgb(25 32 42), rgb(0 0 0));
+
+  /* 空间开合：阻尼比约 0.82 的微阻尼弹簧，超调约 3%。透明度、颜色和遮罩用零超调曲线。 */
+  --ease-spring: linear(0, 0.054, 0.186, 0.358, 0.535, 0.695, 0.826, 0.924, 0.99, 1.027, 1.041, 1.041, 1.033, 1.022, 1.012, 1.005, 1.001, 0.999, 0.998, 0.999, 1, 1);
+  --ease-effect: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press: cubic-bezier(0.3, 0, 0.7, 1);
+  --duration-press: 90ms;
+  --duration-spring: 250ms;
+  --duration-sync: 180ms;
+  --duration-progress: 1.15s;
+  --ease-progress: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-panel: 240ms;
+  --shift-menu: -5px;
+  --default-transition-duration: var(--duration-fast);
+
+  --spacing-sidebar: 13.5rem;
+  --spacing-sidebar-collapsed: 4.5rem;
+  --spacing-control: calc(var(--spacing) * 10);
+  --spacing-phone: 24.375rem;
+  --spacing-list: 17rem;
+  --spacing-preview: calc(var(--spacing-phone) + var(--spacing) * 8);
+  --spacing-pack-label: 5.5em;
+  --container-dialog: 44rem;
+  --container-sheet: 45.125rem;
+  --container-ship-fold: 600px;
+  --container-panes: 75rem;
+  --container-pair: 56.75rem;
+  --container-film-follow: 21rem;
+  --container-ship-card: 30rem;
+}
+
+/* 侧栏闲置图标用已经生成的黑白标。深色只反相，不再压彩色原件。
+   颜色走 light-dark()。投影、画布洗色和反相不是颜色，记在 --color-scheme 上，深色时只改 body。 */
+:root {
+  --desk-inset: var(--spacing-sidebar);
+  --filter-channel-mono: none;
+  --color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name='color-scheme'][content='light'])) {
+    --color-scheme: dark;
+  }
+}
+
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
+  --color-scheme: dark;
+}
+
+:root:has(> head > meta[name='color-scheme'][content='light']) {
+  --color-scheme: light;
+}
+
+.scheme-chip .if-dark {
+  display: none;
+}
+
+.scheme-chip .if-light {
+  display: contents;
+}
+
+@container style(--color-scheme: dark) {
+  body {
+    --filter-channel-mono: invert(1);
+    --shadow-glass:
+      inset 0 1px 0 rgb(255 255 255 / 10%),
+      0 0 0 0.5px rgb(255 255 255 / 10%),
+      0 12px 32px -8px rgb(0 0 0 / 60%);
+    --shadow-row: 0 0 0 0.5px rgb(255 255 255 / 8%);
+    --shadow-card-focus: 0 4px 14px -4px rgb(0 0 0 / 44%);
+    --shadow-dock: 0 3px 10px -2px rgb(0 0 0 / 46%);
+    --shadow-card: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 16px 40px -12px rgb(0 0 0 / 60%);
+    --shadow-pop:
+      inset 0 1px 0 rgb(255 255 255 / 10%),
+      0 0 0 0.5px rgb(255 255 255 / 10%),
+      0 14px 36px -8px rgb(0 0 0 / 50%);
+    --shadow-dialog: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 24px 64px -16px rgb(0 0 0 / 50%);
+    --shadow-toast:
+      inset 0 1px 0 rgb(255 255 255 / 10%),
+      0 0 0 0.5px rgb(255 255 255 / 10%),
+      0 8px 24px -4px rgb(0 0 0 / 50%);
+  }
+
+  .scheme-chip .if-light {
+    display: none;
+  }
+
+  .scheme-chip .if-dark {
+    display: contents;
+  }
+}
+
+/* 写在深色样式查询之后。要求减少透明时，玻璃退回实色。body 上的深色投影和洗色一并退回。 */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  body {
+    --color-glass: var(--color-surface);
+    --color-glass-strong: var(--color-surface);
+    --backdrop-side: none;
+    --backdrop-bar: none;
+    --backdrop-panel: none;
+    --canvas-wash: none;
+    --shadow-glass: 0 0 0 var(--hairline) var(--color-line-strong), var(--shadow-row);
+  }
+}
+
+/* 平台预览模拟发出去的样子。令牌和文字色在这层重设，不继承深色。
+   只改令牌不够：color 继承的是已经算出的颜色，标题会留在深色的浅字上。 */
+.phone,
+.feed-card,
+.share-card,
+.home-card,
+.device-phone,
+.device-browser {
+  color: var(--color-ink);
+  color-scheme: light;
+  --color-thumb: var(--color-surface);
+  --color-mark: color-mix(in oklch, var(--color-ink) 8%, transparent);
+  --shadow-row: 0 1px 3px rgb(25 32 42 / 6%), 0 0 0 0.5px rgb(25 32 42 / 5%);
+  --color-surface: oklch(99.7% 0.001 85);
+  --color-grouped: oklch(96.4% 0.004 85);
+  --color-ink: oklch(20% 0.008 60);
+  --color-ink-2: oklch(34% 0.008 60);
+  --color-muted: oklch(52% 0.01 70);
+  --color-faint: oklch(66% 0.008 75);
+  --color-line: oklch(91% 0.005 85);
+  --color-line-strong: oklch(85% 0.006 85);
+  --color-accent: oklch(52% 0.14 256);
+  --color-accent-ink: oklch(45% 0.11 256);
+  --color-on-accent: #fff;
+  --color-selected: color-mix(in oklch, var(--color-accent) 12%, transparent);
+  --color-hover: color-mix(in oklch, var(--color-ink) 5%, transparent);
+  --color-fill: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  --color-fill-active: color-mix(in oklch, var(--color-ink) 10%, transparent);
+  --color-sync: color-mix(in oklch, var(--color-accent) 14%, transparent);
+  --color-draft: oklch(43% 0.011 75);
+  --color-review: #2f6b45;
+  --color-published: #2c5282;
+  --color-draft-ink: #3f3d33;
+  --color-review-ink: #265738;
+  --color-published-ink: #24466b;
+  --color-danger: #b42318;
+  --shadow-card: 0 0 0 0.5px rgb(32 28 24 / 10%), 0 12px 32px -12px rgb(32 28 24 / 22%);
+}
+
+.film-phone {
+  color: #fff;
+  color-scheme: dark;
+  --color-ink: #fff;
+  --color-ink-2: rgb(255 255 255 / 82%);
+  --color-muted: rgb(255 255 255 / 72%);
+}
+

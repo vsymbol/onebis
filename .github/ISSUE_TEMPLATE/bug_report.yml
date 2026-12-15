@@ -1,0 +1,66 @@
+name: 问题反馈
+description: 报告 Onebis 工作台、导出、保存或 MCP 的可复现问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有问题，并阅读[常见问题](https://github.com/vsymbol/onebis/blob/main/docs/常见问题.md)。不要粘贴 API 密钥、真实稿件或其他隐私内容。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述
+      description: 实际发生了什么？你预期发生什么？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 从打开 Onebis 开始，按顺序列出操作。
+      placeholder: |
+        1. 打开……
+        2. 新建……
+        3. 点击……
+        4. 看到……
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Onebis 版本或提交
+      placeholder: 0.1.0 或 git commit
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: 操作系统
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js 版本
+      placeholder: node --version 的输出
+  - type: textarea
+    id: logs
+    attributes:
+      label: 终端或浏览器报错
+      description: 请先删除密钥、稿件正文、发布链接和个人路径。
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索已有问题，没有找到相同报告。
+          required: true
+        - label: 我已删除日志和截图中的密钥、真实稿件及其他隐私内容。
+          required: true

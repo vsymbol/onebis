@@ -1,0 +1,13 @@
+{
+  "id": "01",
+  "title": "被催进度时，把「怎么样了」换成对齐节点",
+  "recipe": "education",
+  "status": "draft",
+  "script": "一句话改写。把开放式追问改成有时间点的答复，对方好回答，事情也推得动。",
+  "shots": [
+    { "id": "1", "action": "大字抛出原话「怎么样了？」，副字「这样回更好」。", "voiceover": "被同事追问进度，别急着辩解。", "characterId": "", "still": "" },
+    { "id": "2", "action": "给出改写后的答复：周三前给大纲，周五对齐节点。", "voiceover": "把开放式追问换成时间点。", "characterId": "", "still": "" },
+    { "id": "3", "action": "定格一句可以复用的话。", "voiceover": "先给节点，再给风险。", "characterId": "", "still": "" }
+  ],
+  "cut": null
+}

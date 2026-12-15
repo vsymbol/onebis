@@ -1,0 +1,82 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onebis-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify and package
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install Pillow for figure seam checks
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pillow-venv"
+          "$RUNNER_TEMP/pillow-venv/bin/pip" install --disable-pip-version-check pillow==11.3.0
+          echo "$RUNNER_TEMP/pillow-venv/bin" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run verify:onboarding
+      - name: Verify clean build and installed package
+        run: npm run check:package
+      - name: Scan source for secrets
+        run: |
+          arch="$(uname -m)"
+          case "$arch" in arm64|aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) echo "Unsupported arch: $arch"; exit 1 ;; esac
+          asset="betterleaks_1.9.0_darwin_${arch}.tar.gz"
+          curl -fsSL --retry 3 -o /tmp/betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/$asset"
+          curl -fsSL --retry 3 -o /tmp/betterleaks-checksums.txt https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/checksums.txt
+          (cd /tmp && grep "  $asset$" betterleaks-checksums.txt | shasum -a 256 -c -)
+          tar -xzf /tmp/betterleaks.tar.gz -C /tmp betterleaks
+          /tmp/betterleaks dir . --config .betterleaks.toml --redact=100 --no-banner
+
+  e2e:
+    name: Browser e2e
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - run: npx playwright install chromium
+      - run: npm run test:e2e
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-test-results
+          path: |
+            test-results
+            .tmp/parity
+          if-no-files-found: ignore
+          retention-days: 7

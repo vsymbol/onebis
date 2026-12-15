@@ -1,0 +1,13 @@
+{
+  "id": "01",
+  "title": "把一篇长文收成一条短帖",
+  "status": "draft",
+  "segments": [
+    { "type": "text", "text": "这是随包示例。把已经发出的长文收成两三句，再附上那篇的链接。" },
+    { "type": "topic", "topic": "独立开发" },
+    { "type": "text", "text": "同一条再发到朋友圈和技术群，不单独改成广告。" }
+  ],
+  "ship": {
+    "jike": { "url": "", "stats": "" }
+  }
+}

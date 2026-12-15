@@ -1,0 +1,8 @@
+# 独立仓库直接保存这些二进制资源，不依赖 Git LFS。
+*.png -filter -diff -merge -text
+*.jpg -filter -diff -merge -text
+*.jpeg -filter -diff -merge -text
+*.webp -filter -diff -merge -text
+*.ttf -filter -diff -merge -text
+
+package-lock.json linguist-generated

@@ -1,0 +1,1500 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
+import { ArrowDown, ArrowUp, AtSign, Hash, X } from 'lucide-react'
+import type { Block } from '../../../src/core/blocks.ts'
+import { blocksText, esc, renderMarkdownBlocks, renderZhihuBlocks, renderZhihuStudioBlocks } from '../../../src/core/blocks.ts'
+import { editGroup } from '../../../src/core/editHistory.ts'
+import { labeledText } from '../../../src/core/revisions.ts'
+import { HEAD_TITLE } from '../../../src/core/preview.ts'
+import { blockCopiesMarkdown, isBlockLine, type BlockLine } from '../../../src/core/ship.ts'
+import { OUTBOX_LINES, type OutboxLine, type PlainLine } from '../../../src/core/outboxRoutes.ts'
+import { imageLimits, isImageLine } from '../../../src/core/kindBase.ts'
+import { ZHIHU_BODY_MAX } from '../../../src/core/outboxLimits.ts'
+import { formatXhsTopics } from '../../../src/core/xhsTopics.ts'
+import { type Stage } from '../../../src/core/status.ts'
+import { Standards } from './Standards'
+import { ArticleBodyFields, BodyCard, Field } from './ArticleBodyFields'
+import { focusEdit } from '../editor/previewSync.ts'
+import { DocTrail } from '../editor/DocTrail.tsx'
+import type { RemoteShot } from '../editor/RemoteDiff.tsx'
+import { MarkedField } from '../editor/MarkedField.tsx'
+import { useDocEditor } from '../editor/useDocEditor.ts'
+import { useEditStack } from '../editor/useEditStack.ts'
+import { useRevisionBook } from '../editor/useRevisionBook.ts'
+import { previewHitFromTarget } from '../editor/previewSync.ts'
+import { handlePreviewCodeClick } from '../editor/previewCode.ts'
+import { usePreviewFollow } from '../editor/usePreviewFollow.ts'
+import { CopyButton } from '../components/CopyButton.tsx'
+import { PreviewPane } from '../components/PreviewToggle.tsx'
+import { isOverlayBlur, useDeskDirty } from '../components/LeaveDirty.tsx'
+import { Markdown } from '../components/MdRead.tsx'
+import { PageError, PageLoading } from '../components/PageState.tsx'
+import { copyOf, type StudioCopy } from '../lib/copy/index.ts'
+import { outboxFile } from '../lib/labels.ts'
+import { useCopy } from '../lib/locale.tsx'
+import { listStageHref, matchesListStage, parseListStage, firstWorkRow } from '../lib/queueAttention.ts'
+import { usePatchWithCheckMutation } from '../lib/mutations.ts'
+import { useManuscriptSave, type SaveRequest } from '../editor/useManuscriptSave.ts'
+import { advanceFieldBaseline, mergeFields } from '../editor/manuscriptMerge.ts'
+import { ManuscriptStatus, imageStatus, postStatus, textStatus } from '../components/ManuscriptStatus.tsx'
+import { copyHtml, copyText, plainFromHtml } from '../lib/shipPng.ts'
+import { Button } from '../ui/Button'
+import { ImageLightbox } from '../components/ImageLightbox.tsx'
+import { studioScrollKey, useStudioScrollRestoration } from '../lib/scrollRestoration.ts'
+import { noteCopied } from '../lib/events.tsx'
+import { deskClientId, getJson, mediaAssetUrl, postJson, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
+import { lineStandardsQuery, outboxCheckQuery, outboxDocQuery, outboxListQuery, queryClient } from '../lib/query.ts'
+import { registerDeskRoute } from '../lib/deskRouteTarget.ts'
+import { ShipPanel } from '../components/ShipPanel.tsx'
+import { DeskList } from '../desk/DeskList.tsx'
+import { DeskMiddlePane, DeskPageFrame } from '../desk/DeskPage.tsx'
+import { DeskEmptyCreate } from '../desk/DeskEmptyCreate.tsx'
+import { DeskPanes } from '../desk/DeskPanes.tsx'
+import { deskPaneProps, useChannelDesk, type ChannelFrame } from '../desk/useChannelDesk.tsx'
+import { DocHeader } from '../desk/DocHeader.tsx'
+import { DocOutline } from '../desk/DocOutline.tsx'
+import { FIELD_ANCHOR } from '../desk/outline.ts'
+import { outboxOutline, outboxView, type OutboxView } from '../desk/outboxView.ts'
+import { useDeskCommands } from '../desk/useDeskCommands.ts'
+import { useDeskPreview } from '../desk/useDeskPreview.ts'
+import { useDeskListNav, useOpenFirstRow } from '../desk/useDeskListNav.ts'
+import { useCreateManuscript } from '../desk/useCreateManuscript.ts'
+import { scrollToAnchor, useDocOutlineSpy } from '../desk/useDocOutline.ts'
+import { changedMeta, composeWebPublishText, metaOf, sameList, sameMeta, type PublishMetaShot } from '../lib/publishMeta.ts'
+import { titleLabel } from '../lib/platformFields.ts'
+import { PublishMetaFields, publishMetaRevisionRows, metaLabel } from '../components/PublishMetaFields.tsx'
+import { ImageThumb, ImageUploadButton, RemoveImageButton } from '../components/ImageListField.tsx'
+import { hasPublishField, platformContent } from '../../../src/core/platformContent.ts'
+import { postSegmentBody, postSegmentImages, postSegmentTopics, type PostSegment } from '../../../src/core/postSegments.ts'
+import { OutboxPreview } from '../editor/OutboxPreview.tsx'
+import { BlockPlatformPreview } from '../editor/BlockPlatformPreview.tsx'
+import { createImageSelection } from '../editor/PostPreview.tsx'
+
+type Row = {
+  id: string
+  title: string
+  stage: Stage
+  revision: string
+  publishedBehind?: boolean
+  publishedAt: string | null
+  ship: ShipMeta['ship']
+  generated: string[]
+  updatedAt: string
+}
+
+type PlainDetail = Row & PublishMetaShot & { body: string; segments?: PostSegment[]; images?: string[]; topics?: string[]; readiness: Readiness; artifacts?: ArtifactInfo[] }
+type ZhihuDetail = Row & PublishMetaShot & { blocks: Block[]; readiness: Readiness; artifacts?: ArtifactInfo[] }
+
+type PlainShot = { title: string; body: string; segments: PostSegment[]; topics: string[]; meta: PublishMetaShot; images: string[] }
+type PlainPatch = ShipMetaPatch & Partial<Omit<PlainShot, 'meta'>> & Partial<PublishMetaShot>
+
+function sameSegments(a: readonly PostSegment[], b: readonly PostSegment[]) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+function samePlain(a: PlainShot, b: PlainShot) {
+  return a.title === b.title && a.body === b.body && sameSegments(a.segments, b.segments) && sameList(a.topics, b.topics) && sameMeta(a.meta, b.meta) && sameList(a.images, b.images)
+}
+function plainShot(value: PlainDetail): PlainShot {
+  return { title: value.title, body: value.body, segments: value.segments ?? [], topics: value.topics ?? [], meta: metaOf(value), images: value.images ?? [] }
+}
+
+type Detail = PlainDetail | ZhihuDetail
+
+/** 话题标签化输入：回车/逗号成签、退格删签、粘贴逗号拆签（Reddit/掘金等社区通用模式）。 */
+function TopicChips({
+  topics,
+  max,
+  topicMax,
+  onChange,
+}: {
+  topics: string[]
+  max?: number
+  topicMax?: number
+  onChange: (next: string[]) => void
+}) {
+  const copy = useCopy()
+  const [draft, setDraft] = useState('')
+  const full = max != null && topics.length >= max
+  function commit(text: string) {
+    const parts = text
+      .split(/[，,]/)
+      .map((part) => part.trim().replace(/^#/, ''))
+      .filter(Boolean)
+    if (parts.length === 0) return
+    const next = [...topics]
+    for (const part of parts) {
+      if (max != null && next.length >= max) break
+      if (next.includes(part)) continue
+      next.push(part)
+    }
+    onChange(next)
+    setDraft('')
+  }
+  return (
+    <div className="topic-chips">
+      {topics.map((topic, index) => {
+        const over = topicMax != null && [...topic].length > topicMax
+        return (
+          <span key={`${topic}-${index}`} className={`topic-chip${over ? ' is-over' : ''}`} title={over && topicMax != null ? copy.outbox.topicTooLong(topicMax) : undefined}>
+            #{topic}
+            <button
+              type="button"
+              className="topic-chip-x"
+              aria-label={copy.outbox.removeTopic(topic)}
+              onClick={() => onChange(topics.filter((_, j) => j !== index))}
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          </span>
+        )
+      })}
+      <input
+        className="topic-chip-input"
+        aria-label={copy.outbox.topics}
+        placeholder={full && max != null ? copy.outbox.topicFull(max) : copy.outbox.topicPlaceholder}
+        value={draft}
+        disabled={full}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault()
+            commit(draft)
+          } else if (e.key === 'Backspace' && draft === '' && topics.length > 0) {
+            onChange(topics.slice(0, -1))
+          }
+        }}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData('text')
+          if (text && /[，,]/.test(text)) {
+            e.preventDefault()
+            commit(text)
+          }
+        }}
+        onBlur={(e) => {
+          if (isOverlayBlur(e)) return
+          if (draft.trim()) commit(draft)
+        }}
+      />
+      {max != null ? (
+        <span className={`muted${topics.length > max ? ' ship-count-over' : ''}`}>
+          {topics.length} / {max}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+// 从其它栏目点进来时，先把列表和第一篇正文取好，过渡直接落到编辑态而不是加载骨架。
+for (const line of OUTBOX_LINES) {
+  const view = outboxView(line, copyZh())
+  registerDeskRoute(`/${line}`, async (href) => {
+    const url = new URL(href, window.location.origin)
+    if (url.pathname !== `/${line}`) return null
+    const list = await queryClient.ensureQueryData(outboxListQuery<Row>(view.api))
+    const first = firstWorkRow(list.items, parseListStage(url.search))
+    if (!first) return null
+    await queryClient.ensureQueryData(outboxDocQuery<Detail>(view.api, first.id))
+    return `${view.listTo}/${first.id}${url.search}${url.hash}`
+  })
+}
+
+/** 预取只关心接口和路径，不需要随语种变化；用中文文案算一次即可。 */
+function copyZh(): StudioCopy {
+  return copyOf('zh')
+}
+
+function ItemDoc({
+  spec,
+  line,
+  id,
+  detail,
+  check,
+  previewOpen,
+  onTogglePreview,
+  onSynced,
+  renderList,
+  frame,
+}: {
+  spec: OutboxView
+  line: PlainLine
+  id: string
+  detail: PlainDetail
+  check: Readiness | null
+  previewOpen: boolean
+  onTogglePreview: () => void
+  onSynced: (next: Detail, nextCheck: Readiness) => void
+  renderList: (outline?: ReactNode) => ReactNode
+  frame: ChannelFrame
+}) {
+  const copy = useCopy()
+  const patchDoc = usePatchWithCheckMutation<PlainDetail, Readiness>(
+    `${spec.api}/${encodeURIComponent(id)}`,
+    `${spec.api}/${encodeURIComponent(id)}/readiness`,
+    onSynced,
+  )
+  const [title, setTitle] = useState(detail.title)
+  const [body, setBody] = useState(detail.body)
+  const [segments, setSegments] = useState<PostSegment[]>(detail.segments ?? [])
+  const [topics, setTopics] = useState<string[]>(detail.topics ?? [])
+  const [meta, setMeta] = useState<PublishMetaShot>(() => metaOf(detail))
+  const [imageFiles, setImageFiles] = useState<string[]>(detail.images ?? [])
+  const titleRef = useRef(title)
+  titleRef.current = title
+  const bodyRef = useRef(body)
+  bodyRef.current = body
+  const segmentsRef = useRef(segments)
+  segmentsRef.current = segments
+  const topicsRef = useRef(topics)
+  topicsRef.current = topics
+  const metaRef = useRef(meta)
+  metaRef.current = meta
+  const imageFilesRef = useRef(imageFiles)
+  imageFilesRef.current = imageFiles
+  const [adoptedShot, setAdoptedShot] = useState<PlainShot>(plainShot(detail))
+  const adopted = useRef(adoptedShot)
+  const serverBase = useRef<PlainShot>(plainShot(detail))
+  function adoptPlainShot(next: PlainShot) {
+    adopted.current = next
+    setAdoptedShot(next)
+  }
+  const [remotePlain, setRemotePlain] = useState<(PlainShot & { revision: string }) | null>(null)
+  const saveQueue = useManuscriptSave<PlainPatch, PlainDetail>({
+    revision: detail.revision,
+    updatedAt: detail.updatedAt,
+    send: async (patch, expectedRevision) => {
+      const { detail: next } = await patchDoc.mutateAsync({ ...patch, expectedRevision, clientId: deskClientId })
+      return next
+    },
+    buildCurrent: () => buildPlainRequest(),
+    reload: () => getJson<PlainDetail>(`${spec.api}/${encodeURIComponent(id)}`),
+    onRemote: mergeRemote,
+  })
+  const { saving, savedAt, note, retry } = saveQueue
+  const shotRef = useRef<PlainShot>(plainShot(detail))
+  shotRef.current = { title, body, segments, topics, meta, images: imageFiles }
+  const restorePlainRef = useRef<(value: PlainShot) => void>(() => {})
+  const history = useEditStack<PlainShot>({
+    current: () => shotRef.current,
+    same: samePlain,
+    apply: (value) => restorePlainRef.current(value),
+    disabled: saving,
+  })
+  const revisionsBook = useRevisionBook({
+    docKey: `${line}:${id}`,
+    server: adopted.current,
+    current: { title, body, segments, topics, meta, images: imageFiles },
+    disabled: saving,
+    toText: (value) =>
+      labeledText([
+        { label: copy.field.title, text: value.title },
+        { label: copy.field.body, text: line === 'jike' ? value.segments.map((segment) => segment.type === 'text' ? segment.text : segment.type === 'topic' ? `#${segment.topic}` : `[${segment.file}]`).join('\n') : value.body },
+        { label: copy.field.topics, text: line === 'jike' ? '' : value.topics.join(' ') },
+        ...publishMetaRevisionRows(value.meta, copy),
+      ]),
+    onRestore: (value) => {
+      restorePlain(value)
+    },
+  })
+  const [zoomSrc, setZoomSrc] = useState('')
+  const [currentSection, setCurrentSection] = useState('')
+  const bodyInputRef = useRef<HTMLTextAreaElement>(null)
+  const file = outboxFile(line, id)
+  const scrollRef = useStudioScrollRestoration(studioScrollKey(`outbox-${line}`, id))
+  const editRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
+  const topicsChanged = !sameList(topics, adopted.current.topics)
+  const segmentsChanged = !sameSegments(segments, adopted.current.segments)
+  const metaChanged = !sameMeta(meta, adopted.current.meta)
+  const imagesChanged = !sameList(imageFiles, adopted.current.images)
+  const dirty = title !== adopted.current.title || body !== adopted.current.body || (line === 'jike' ? segmentsChanged : topicsChanged || imagesChanged) || metaChanged
+  const images = line === 'jike' ? postSegmentImages(segments) : imageFiles
+  const image = isImageLine(line) ? imageLimits(line) : null
+  const isPost = platformContent(line)?.shape === 'post'
+  const isSegmentedPost = line === 'jike'
+  const isPlainPost = isPost && !isSegmentedPost
+  const imageField = hasPublishField(line, 'images')
+  const titleCount = [...title].length
+  const noteImage = (name: string) => mediaAssetUrl(line, id, name)
+  const [imageSelection] = useState(createImageSelection)
+  const imageFocusRef = useRef(FIELD_ANCHOR.images)
+  usePreviewFollow(editRef, previewRef, imageFocusRef)
+  useEffect(() => {
+    const next = Math.min(imageSelection.getSnapshot(), Math.max(0, images.length - 1))
+    if (next === imageSelection.getSnapshot()) return
+    imageSelection.setIndex(next)
+    const track = previewRef.current?.querySelector<HTMLElement>('.image-carousel-track')
+    track?.scrollTo({ left: next * track.clientWidth })
+  }, [images.length, imageSelection])
+  const previewImages = images.map((file) => ({ file, url: noteImage(file) }))
+  function selectPreviewImage(index: number) {
+    imageSelection.setIndex(index)
+    const track = previewRef.current?.querySelector<HTMLElement>('.image-carousel-track')
+    track?.scrollTo({ left: index * (track?.clientWidth ?? 0), behavior: 'smooth' })
+  }
+  function revealImageEditor(index: number) {
+    const root = editRef.current
+    const target = root?.querySelector<HTMLElement>(`[data-image-edit-index="${index}"]`)
+    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    target?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  }
+  const readiness = check ?? detail.readiness
+  const exportReady = !dirty && !saving && readiness.exportReady
+  const outline = spec.outline ?? []
+  useDeskDirty(dirty)
+  useDocOutlineSpy({ sections: outline, scrollRef, onChange: setCurrentSection })
+
+  async function mergeRemote(next: PlainDetail, allowAutoMerge: boolean) {
+    const remote = plainShot(next)
+    const local = shotRef.current
+    const fields = line === 'jike'
+      ? ['title', 'segments', 'meta'] as const
+      : ['title', 'body', 'topics', 'meta', 'images'] as const
+    const merged = mergeFields(serverBase.current, local, remote, [...fields])
+    if (merged.conflicts.length > 0 || !allowAutoMerge) {
+      setRemotePlain({ ...remote, revision: next.revision })
+      return 'conflict' as const
+    }
+
+    const accepted = advanceFieldBaseline(adopted.current, serverBase.current, local, remote, [...fields])
+    serverBase.current = remote
+    adoptPlainShot(accepted)
+    setRemotePlain(null)
+    if (samePlain(merged.value, local)) return 'merged' as const
+    applyMergedPlain(local, merged.value)
+    return 'merged' as const
+  }
+
+  function applyPlainState(next: PlainShot) {
+    titleRef.current = next.title
+    bodyRef.current = next.body
+    segmentsRef.current = next.segments
+    topicsRef.current = next.topics
+    metaRef.current = next.meta
+    imageFilesRef.current = next.images
+    shotRef.current = next
+    setTitle(next.title)
+    setBody(next.body)
+    setSegments(next.segments)
+    setTopics(next.topics)
+    setMeta(next.meta)
+    setImageFiles(next.images)
+  }
+
+  function applyMergedPlain(previous: PlainShot, next: PlainShot) {
+    history.record(previous, next, 'external-merge')
+    applyPlainState(next)
+  }
+
+  const receiveRemote = saveQueue.receiveRemote
+
+  useEffect(() => {
+    // 本地输入只改组件状态，不会更换 detail；相同修订号由保存队列直接忽略。
+    void receiveRemote(detail)
+  }, [detail, receiveRemote])
+
+  function markPlainSaved(next: PlainDetail, patch: PlainPatch, sent: Partial<PlainShot>) {
+    serverBase.current = plainShot(next)
+    const saved: PlainShot = { ...adopted.current, meta: { ...adopted.current.meta, tags: [...adopted.current.meta.tags] } }
+    if (patch.title != null && titleRef.current.trim() === sent.title) saved.title = next.title
+    if (patch.body != null && bodyRef.current === sent.body) saved.body = next.body
+    if (patch.segments != null && sameSegments(segmentsRef.current, patch.segments)) {
+      saved.segments = next.segments ?? []
+      saved.body = next.body
+      saved.images = next.images ?? []
+      saved.topics = next.topics ?? []
+    }
+    if (patch.topics != null && sent.topics && sameList(topicsRef.current, sent.topics)) {
+      saved.topics = next.topics ?? []
+    }
+    if (sent.meta && sameMeta(metaRef.current, sent.meta)) saved.meta = metaOf(next)
+    if (patch.images != null && sameList(imageFilesRef.current, patch.images)) saved.images = next.images ?? []
+    adoptPlainShot(saved)
+    setRemotePlain(null)
+    revisionsBook.markSaved(saved)
+    history.close()
+  }
+
+  function buildPlainRequest(): SaveRequest<PlainPatch, PlainDetail> | null {
+    const patch: PlainPatch = {}
+    const currentTitle = titleRef.current.trim()
+    const currentBody = bodyRef.current
+    const currentSegments = segmentsRef.current
+    const currentTopics = topicsRef.current
+    const currentMeta = metaRef.current
+    const currentImages = imageFilesRef.current
+    const fullWrite = saveQueue.fullWriteAfterConflictRef.current
+    if (currentTitle && (fullWrite || currentTitle !== adopted.current.title)) patch.title = currentTitle
+    if (line === 'jike') {
+      if (fullWrite || !sameSegments(currentSegments, adopted.current.segments)) patch.segments = currentSegments
+    } else {
+      if (fullWrite || currentBody !== adopted.current.body) patch.body = currentBody
+      if (fullWrite || !sameList(currentTopics, adopted.current.topics)) patch.topics = currentTopics
+      if (fullWrite || !sameList(currentImages, adopted.current.images)) patch.images = currentImages
+    }
+    const metaPatch = changedMeta(adopted.current.meta, currentMeta)
+    const metaChanged = Object.keys(metaPatch).length > 0
+    if (metaChanged) Object.assign(patch, metaPatch)
+    if (patch.title == null && patch.body == null && patch.segments == null && patch.topics == null && patch.images == null && !metaChanged) return null
+    const field = patch.title != null ? copy.field.title : patch.body != null || patch.segments != null ? copy.field.body : copy.field.topics
+    const sent = { title: currentTitle, body: currentBody, segments: currentSegments, topics: [...currentTopics], images: [...currentImages], meta: { ...currentMeta, tags: [...currentMeta.tags] } }
+    return { patch, label: field, onSaved: (next) => markPlainSaved(next, patch, sent) }
+  }
+
+  function save() {
+    if (isOverlayBlur()) return
+    void saveQueue.saveNow()
+  }
+
+  function saveMeta(patch: ShipMetaPatch, field: string) {
+    void saveQueue.saveAfterDraft({
+      patch,
+      label: field,
+    })
+  }
+
+  function editPlain(patch: Partial<PlainShot>, group: string) {
+    const before = shotRef.current
+    const after = { ...before, ...patch }
+    history.record(before, after, group)
+    shotRef.current = after
+    titleRef.current = after.title
+    bodyRef.current = after.body
+    segmentsRef.current = after.segments
+    topicsRef.current = after.topics
+    metaRef.current = after.meta
+    imageFilesRef.current = after.images
+    if (patch.title != null) setTitle(patch.title)
+    if (patch.body != null) setBody(patch.body)
+    if (patch.segments) setSegments(patch.segments)
+    if (patch.topics) setTopics(patch.topics)
+    if (patch.images) setImageFiles(patch.images)
+    if (patch.meta) setMeta(patch.meta)
+  }
+
+  function restorePlain(value: PlainShot) {
+    applyPlainState(value)
+    saveQueue.scheduleAutosave()
+  }
+
+  restorePlainRef.current = restorePlain
+
+  function scheduleAutosave() {
+    saveQueue.scheduleAutosave()
+  }
+
+  function pickSection(anchor: string) {
+    setCurrentSection(anchor)
+    scrollToAnchor(scrollRef.current, anchor)
+  }
+
+  async function applyStage(stage: Stage) {
+    await saveQueue.saveAndStage(async (expectedRevision) => {
+      const next = await postJson<PlainDetail>(`${spec.api}/${encodeURIComponent(id)}/stage`, {
+        stage,
+        expectedRevision,
+        clientId: deskClientId,
+      })
+      const nextCheck = await getJson<Readiness>(`${spec.api}/${encodeURIComponent(id)}/readiness`)
+      onSynced(next, nextCheck)
+      return next
+    })
+  }
+
+  useDeskCommands({
+    copy: async () => {
+      if (!exportReady) throw new Error(copy.check.blocked)
+      await copyText(copyInput())
+      noteCopied(line, detail.id)
+    },
+    approve: () => void applyStage('review'),
+    preview: onTogglePreview,
+    versions: revisionsBook.ui.toggle,
+  })
+
+  // 标题与正文和其他产线共用同一张稿纸卡片。平台只换字段内容与限额，不再各写一套字段外壳。
+  const titleField = (
+    <BodyCard name={isPost ? copy.outbox.manageName : metaLabel(copy, titleLabel(line))} tone={isPost ? 'gray' : 'head'}>
+      <Field>
+        <MarkedField
+          generated={detail.generated}
+          className={`ship-input${isPost ? ' post-manage-name' : ' ship-title'} body-grow`}
+          aria-label={metaLabel(copy, titleLabel(line))}
+          value={title}
+          rows={1}
+          maxLength={image ? image.titleMax : undefined}
+          data-edit={HEAD_TITLE}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.key === 'Process') return
+            if (e.key === 'Enter') e.preventDefault()
+          }}
+          onChange={(e) => {
+            editPlain({ title: e.target.value.replaceAll('\n', '') }, editGroup(HEAD_TITLE))
+            scheduleAutosave()
+          }}
+          onBlur={(e) => {
+            if (isOverlayBlur(e)) return
+            if (title.trim() && title !== adopted.current.title) save()
+          }}
+        />
+        {image ? (
+          <span className={`body-stats muted${titleCount > image.titleMax ? ' ship-count-over' : ''}`}>
+            {titleCount} / {image.titleMax}
+          </span>
+        ) : null}
+      </Field>
+    </BodyCard>
+  )
+
+  function updateSegments(next: PostSegment[], group = editGroup(FIELD_ANCHOR.body), autoSave = true) {
+    const nextBody = postSegmentBody(next)
+    const nextTopics = postSegmentTopics(next)
+    const nextImages = postSegmentImages(next)
+    editPlain({ segments: next, body: nextBody, topics: nextTopics, images: nextImages }, group)
+    if (autoSave && next.every((segment) => segment.type !== 'topic' || segment.topic.trim())) scheduleAutosave()
+  }
+
+  function finishTopicEdit(index: number) {
+    if (!segments[index] || segments[index]?.type !== 'topic') return
+    if (!segments[index].topic.trim()) updateSegments(segments.filter((_, i) => i !== index), 'segment-topic')
+    save()
+  }
+
+  function moveSegment(index: number, offset: -1 | 1) {
+    const target = index + offset
+    if (target < 0 || target >= segments.length) return
+    const next = [...segments]
+    ;[next[index], next[target]] = [next[target]!, next[index]!]
+    updateSegments(next, 'segment-order')
+  }
+
+  function insertSegmentMention(index: number) {
+    const segment = segments[index]
+    if (!segment || segment.type !== 'text') return
+    const row = scrollRef.current?.querySelector(`[data-segment-index="${index}"]`)
+    const input = row?.querySelector('textarea')
+    const start = input?.selectionStart ?? segment.text.length
+    const end = input?.selectionEnd ?? start
+    const nextText = `${segment.text.slice(0, start)}@${segment.text.slice(end)}`
+    updateSegments(segments.map((item, i) => i === index && item.type === 'text' ? { ...item, text: nextText } : item))
+    requestAnimationFrame(() => {
+      input?.focus()
+      const cursor = start + 1
+      input?.setSelectionRange(cursor, cursor)
+    })
+  }
+
+  function uploadSegmentImages(files: string[]) {
+    updateSegments([...segments, ...files.map((file): PostSegment => ({ type: 'image', file }))], editGroup(FIELD_ANCHOR.images))
+    void saveQueue.saveNow()
+  }
+
+  function copyInput() {
+    return composeWebPublishText({ line, title, body: line === 'jike' ? '' : body, segments: line === 'jike' ? segments : undefined, topics, meta, formatTopics: formatXhsTopics, declaration: copy.platformField.declaration.find((option) => option.value === meta.declaration)?.label })
+  }
+
+  const bodyMax = image?.bodyMax ?? null
+  const bodyCount = [...(line === 'jike' ? postSegmentBody(segments) : body)].length
+
+  function editBody(next: string) {
+    editPlain({ body: next }, editGroup(FIELD_ANCHOR.body))
+    scheduleAutosave()
+  }
+
+  function insertPostText(kind: 'topic' | 'mention') {
+    const input = bodyInputRef.current
+    const start = input?.selectionStart ?? body.length
+    const end = input?.selectionEnd ?? start
+    const selected = body.slice(start, end).replace(/^[@#]+|#+$/g, '')
+    const marker = kind === 'topic' ? '#' : '@'
+    const closing = kind === 'topic' && line === 'weibo' ? '#' : ''
+    const token = `${marker}${selected}${closing}`
+    const next = body.slice(0, start) + token + body.slice(end)
+    const cursor = !selected && kind === 'topic' ? start + 1 : start + token.length
+    editBody(next)
+    requestAnimationFrame(() => {
+      if (!input) return
+      input.focus()
+      input.setSelectionRange(cursor, cursor)
+    })
+  }
+
+  const plainBodyField = (
+    <BodyCard name={isPlainPost ? '' : copy.field.body} tone="paragraph">
+      <Field>
+        <div className={isPlainPost ? 'post-composer' : undefined} data-edit={isPlainPost ? FIELD_ANCHOR.body : undefined}>
+          <MarkedField
+            ref={bodyInputRef}
+            generated={detail.generated}
+            className="ship-input body-grow"
+            aria-label={copy.field.body}
+            placeholder={isPlainPost ? copy.outbox.postPlaceholder : undefined}
+            rows={isPlainPost ? 5 : 1}
+            value={body}
+            data-edit={isPlainPost ? undefined : FIELD_ANCHOR.body}
+            onChange={(e) => editBody(e.target.value)}
+            onBlur={(e) => {
+              if (isOverlayBlur(e)) return
+              if (body !== adopted.current.body) save()
+            }}
+          />
+          {isPlainPost ? (
+            <>
+              {images.length > 0 ? (
+                <div className="xhs-thumbs post-thumbs" data-edit={FIELD_ANCHOR.images}>
+                  {images.map((name, index) => (
+                    <ImageThumb
+                      key={name}
+                      index={index}
+                      src={noteImage(name)}
+                      selection={imageSelection}
+                      label={copy.outbox.viewImageN(index + 1)}
+                      coverLabel={copy.outbox.imageN(index + 1)}
+                      imageLabel={copy.outbox.postImageN(index + 1)}
+                      showLabel={false}
+                      onSelect={() => selectPreviewImage(index)}
+                    >
+                      <RemoveImageButton
+                        label={copy.outbox.removeImage}
+                        onClick={() => changeImages(images.filter((_, imageIndex) => imageIndex !== index))}
+                      />
+                    </ImageThumb>
+                  ))}
+                </div>
+              ) : null}
+              <div className="post-composer-tools" role="toolbar" aria-label={copy.outbox.postTools}>
+                <ImageUploadButton line={line} id={id} onUploaded={uploadImages} variant="ghost" />
+                <Button size="sm" variant="ghost" aria-label={copy.outbox.insertTopic} onMouseDown={(event) => event.preventDefault()} onClick={() => insertPostText('topic')}>
+                  <Hash className="size-3.5" aria-hidden />
+                  {copy.outbox.insertTopic}
+                </Button>
+                <Button size="sm" variant="ghost" aria-label={copy.outbox.insertMention} onMouseDown={(event) => event.preventDefault()} onClick={() => insertPostText('mention')}>
+                  <AtSign className="size-3.5" aria-hidden />
+                  {copy.outbox.insertMention}
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </div>
+        {bodyMax && !isPost ? (
+          <span className={`body-stats muted${bodyCount > bodyMax ? ' ship-count-over' : ''}`}>
+            {bodyCount} / {bodyMax}
+          </span>
+        ) : null}
+      </Field>
+    </BodyCard>
+  )
+
+  const bodyField = line === 'jike' ? (
+    <BodyCard name={copy.outbox.segments} tone="paragraph">
+      <Field>
+        <div className="segment-editor" data-edit={FIELD_ANCHOR.body}>
+          {segments.map((segment, index) => {
+            const controls = (
+              <div className="segment-controls">
+                <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentUp} disabled={index === 0} onClick={() => moveSegment(index, -1)}><ArrowUp className="size-3.5" /></button>
+                <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentDown} disabled={index === segments.length - 1} onClick={() => moveSegment(index, 1)}><ArrowDown className="size-3.5" /></button>
+                <button type="button" className="icon-btn" aria-label={copy.outbox.removeSegment} onClick={() => updateSegments(segments.filter((_, i) => i !== index))}><X className="size-3.5" /></button>
+              </div>
+            )
+            if (segment.type === 'text') return (
+              <div className="segment-row" key={`text-${index}`} data-segment-index={index}>
+                {controls}
+                <button
+                  type="button"
+                  className="icon-btn segment-mention"
+                  aria-label={`${copy.outbox.insertMention} ${index + 1}`}
+                  title={copy.outbox.insertMention}
+                  onClick={() => insertSegmentMention(index)}
+                >
+                  <AtSign className="size-3.5" />
+                </button>
+                <MarkedField
+                  generated={detail.generated}
+                  className="ship-input body-grow"
+                  aria-label={`${copy.outbox.textSegment} ${index + 1}`}
+                  rows={2}
+                  value={segment.text}
+                  onChange={(event) => updateSegments(segments.map((item, i) => i === index && item.type === 'text' ? { ...item, text: event.target.value } : item))}
+                  onBlur={save}
+                />
+              </div>
+            )
+            if (segment.type === 'topic') return (
+              <div className="segment-row" key={`topic-${index}`} data-segment-index={index}>
+                {controls}
+                <div className="topic-chips">
+                  <span className="topic-chip">#{segment.topic}</span>
+                  <input
+                    className="topic-chip-input"
+                    aria-label={`${copy.outbox.topicSegment} ${index + 1}`}
+                    value={segment.topic}
+                    onChange={(event) => updateSegments(segments.map((item, i) => i === index && item.type === 'topic' ? { ...item, topic: event.target.value.replace(/^#/, '') } : item))}
+                    onBlur={() => finishTopicEdit(index)}
+                  />
+                </div>
+              </div>
+            )
+            return (
+              <div className="segment-row" key={`image-${index}`} data-segment-index={index} data-image-edit-index={postSegmentImages(segments).indexOf(segment.file)}>
+                {controls}
+                <img className="segment-image-preview" src={noteImage(segment.file)} alt={segment.file} />
+              </div>
+            )
+          })}
+          <div className="segment-add-actions">
+            <Button size="sm" onClick={() => updateSegments([...segments, { type: 'text', text: '' }])}>{copy.outbox.addText}</Button>
+            <Button size="sm" onClick={() => updateSegments([...segments, { type: 'topic', topic: '' }], 'segment-topic', false)}>{copy.outbox.addTopic}</Button>
+            <ImageUploadButton line={line} id={id} onUploaded={uploadSegmentImages} />
+          </div>
+        </div>
+      </Field>
+    </BodyCard>
+  ) : plainBodyField
+
+  function changeImages(next: string[]) {
+    editPlain({ images: next }, editGroup(FIELD_ANCHOR.images))
+    void saveQueue.saveNow()
+  }
+
+  function uploadImages(files: string[]) {
+    editPlain({ images: [...imageFilesRef.current, ...files] }, editGroup(FIELD_ANCHOR.images))
+    void saveQueue.saveNow()
+  }
+
+  function saveNote(name: string) {
+    const a = document.createElement('a')
+    a.href = noteImage(name)
+    a.download = name
+    a.click()
+  }
+
+  function downloadImages(): Promise<void> {
+    for (const name of images) {
+      if (name) saveNote(name)
+    }
+    return Promise.resolve()
+  }
+
+  const preview = (
+    <OutboxPreview
+      line={line}
+      title={title}
+      body={body}
+      segments={line === 'jike' ? segments : undefined}
+      topics={topics}
+      images={previewImages}
+      imageSelection={imageSelection}
+      onRevealImage={revealImageEditor}
+      onZoom={setZoomSrc}
+      noTitle={copy.noTitle}
+      emptyBody={copy.emptyParen}
+      noteImagesLabel={copy.outbox.images}
+      publishedAt={detail.publishedAt}
+    />
+  )
+
+  const publishMetaFields = (
+    <PublishMetaFields
+      line={line}
+      id={id}
+      meta={meta}
+      onChange={(next) => {
+        const resolved = typeof next === 'function' ? next(metaRef.current) : next
+        editPlain({ meta: resolved }, editGroup(FIELD_ANCHOR.meta))
+        scheduleAutosave()
+      }}
+      onSave={save}
+    />
+  )
+
+  return (
+    <>
+      <DeskPanes
+        {...deskPaneProps(frame, renderList(<DocOutline label={copy.toc} sections={outline} current={currentSection} onPick={pickSection} />))}
+        previewOpen={previewOpen}
+        onTogglePreview={onTogglePreview}
+        preview={<PreviewPane paneRef={previewRef} onClick={(event) => {
+          const hit = previewHitFromTarget(event.target)
+          const anchor = hit?.getAttribute('data-preview') ?? (event.target instanceof Element ? event.target.closest('[data-preview]')?.getAttribute('data-preview') : '')
+          if (!anchor) return
+          const imageMatch = /^field\.images\.(\d+)$/.exec(anchor)
+          if (imageMatch) {
+            revealImageEditor(Number(imageMatch[1]))
+            return
+          }
+          const targetAnchor = anchor.split('.').slice(0, 2).join('.')
+          const target = editRef.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(targetAnchor)}"]`) ??
+            editRef.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(anchor)}"]`)
+          const scroller = editRef.current?.querySelector<HTMLElement>('.ship-scroll')
+          if (scroller && target) {
+            const delta = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16
+            scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' })
+          }
+          target?.focus?.({ preventScroll: true })
+        }}>{preview}</PreviewPane>}
+      >
+        <div className="pane-doc pane-doc-ship" ref={editRef}>
+          <DocHeader
+            file={file}
+            saving={saving}
+            savedAt={savedAt}
+            conflict={Boolean(remotePlain)}
+            remote={remotePlain ? {
+              ...remotePlain,
+              digest: '',
+              blocks: [{ type: 'paragraph', text: [remotePlain.body, remotePlain.topics.join(' ')].filter(Boolean).join('\n') }],
+            } satisfies RemoteShot : null}
+            local={{
+              title,
+              digest: '',
+              blocks: [{ type: 'paragraph', text: [body, topics.join(' ')].filter(Boolean).join('\n') }],
+            } satisfies RemoteShot}
+            onLoadRemote={() => {
+              if (!remotePlain) return
+              const adoptedRemote: PlainShot = { ...remotePlain }
+              serverBase.current = adoptedRemote
+              adoptPlainShot(adoptedRemote)
+              applyPlainState(adoptedRemote)
+              setRemotePlain(null)
+              saveQueue.acceptRemote(remotePlain.revision)
+              history.reset()
+            }}
+            onKeepMine={() => {
+              if (!remotePlain) return
+              serverBase.current = { ...remotePlain }
+              saveQueue.resolveConflict(remotePlain.revision, true)
+              setRemotePlain(null)
+            }}
+            note={note}
+            onRetry={retry}
+            onSaveNow={() => void saveQueue.saveNow()}
+            history={{
+              canUndo: history.canUndo,
+              canRedo: history.canRedo,
+              onUndo: history.undo,
+              onRedo: history.redo,
+              disabled: saving,
+            }}
+            revisions={revisionsBook.ui}
+            readiness={readiness}
+            readinessLabel={copy.rail[line]}
+            unsaved={dirty}
+            onJump={(anchor) => {
+              if (editRef.current) focusEdit(editRef.current, anchor)
+            }}
+            stage={{
+              value: detail.stage,
+              onChange: (stage) => {
+                void applyStage(stage)
+              },
+              publishedAt: detail.publishedAt,
+              behind: detail.publishedBehind,
+            }}
+            extra={
+              <CopyButton
+                variant="primary"
+                size="md"
+                disabled={!exportReady || !body.trim()}
+                idle={copy.outbox.copyBody}
+                onCopy={async () => {
+                  await copyText(copyInput())
+                  noteCopied(line, detail.id)
+                }}
+              />
+            }
+            status={
+              <ManuscriptStatus
+                segments={
+                  image
+                    ? imageStatus(copy, {
+                        images: images.length,
+                        imagesMax: image.imagesMax,
+                        body: bodyCount,
+                        bodyMax: image.bodyMax,
+                        topics: topics.length,
+                        topicsMax: image.topicsMax,
+                      })
+                    : isPost
+                      ? postStatus(copy, bodyCount, images.length)
+                      : textStatus(copy, bodyCount)
+                }
+              />
+            }
+            piece={{ line, id: detail.id, title, api: spec.api, listPath: spec.listTo }}
+            previewOpen={previewOpen}
+            onTogglePreview={onTogglePreview}
+          >
+            <div className="ship-scroll" ref={scrollRef}>
+            {isPlainPost ? (
+              <div className="body-edit post-edit">
+                {bodyField}
+                {titleField}
+                {publishMetaFields}
+              </div>
+            ) : imageField ? (
+              <div className="body-edit">
+                <BodyCard name={copy.outbox.images} tone="figure">
+                  <Field>
+                    <div data-edit={FIELD_ANCHOR.images}>
+                      <div className="mb-2 flex items-center gap-2">
+                        <ImageUploadButton
+                          line={line}
+                          id={id}
+                          onUploaded={uploadImages}
+                        />
+                      </div>
+                      {images.length === 0 ? (
+                        <div className="body-empty">
+                          <p className="muted">{copy.outbox.noImages}</p>
+                        </div>
+                      ) : (
+                        <>
+                          <CopyButton
+                            size="sm"
+                            className="mb-2"
+                            disabled={!exportReady}
+                            idle={images.length > 1 ? copy.outbox.downloadAll : copy.outbox.download}
+                            working={copy.outbox.downloading}
+                            done={copy.outbox.downloaded}
+                            onCopy={downloadImages}
+                          />
+                          <div className="xhs-thumbs">
+                            {images.map((name, i) => (
+                              <ImageThumb
+                                key={name}
+                                index={i}
+                                src={noteImage(name)}
+                                selection={imageSelection}
+                                label={copy.outbox.viewImageN(i + 1)}
+                                coverLabel={i === 0 ? copy.outbox.cover : copy.outbox.imageN(i + 1)}
+                                imageLabel={copy.outbox.imageN(i + 1)}
+                                onSelect={() => selectPreviewImage(i)}
+                              >
+                                <RemoveImageButton
+                                  label={copy.outbox.removeImage}
+                                  onClick={() => changeImages(images.filter((_, index) => index !== i))}
+                                />
+                                <CopyButton
+                                  size="sm"
+                                  className="mt-1.5 w-full"
+                                  disabled={!exportReady}
+                                  idle={copy.outbox.download}
+                                  working={copy.outbox.downloading}
+                                  done={copy.outbox.downloaded}
+                                  onCopy={() => {
+                                    saveNote(name)
+                                    return Promise.resolve()
+                                  }}
+                                />
+                              </ImageThumb>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </Field>
+                </BodyCard>
+                {titleField}
+                {bodyField}
+                {publishMetaFields}
+                {hasPublishField(line, 'topics') ? (
+                  <BodyCard name={copy.field.topics} tone="gray">
+                    <Field>
+                      <div data-edit={FIELD_ANCHOR.topics}>
+                        <TopicChips
+                          topics={topics}
+                          max={image?.topicsMax}
+                          topicMax={image?.topicMax}
+                          onChange={(next) => {
+                            editPlain({ topics: next }, editGroup(FIELD_ANCHOR.topics))
+                            scheduleAutosave()
+                          }}
+                        />
+                      </div>
+                      <CopyButton
+                        size="sm"
+                        className="mt-2"
+                        disabled={!exportReady || topics.length === 0}
+                        idle={copy.outbox.copyTopics}
+                        onCopy={async () => {
+                          await copyText(formatXhsTopics(topics))
+                        }}
+                      />
+                    </Field>
+                  </BodyCard>
+                ) : null}
+              </div>
+            ) : (
+              <div className="body-edit">
+                {line === 'jike' ? bodyField : titleField}
+                {line === 'jike' ? titleField : bodyField}
+                {publishMetaFields}
+              </div>
+            )}
+            <div data-edit={FIELD_ANCHOR.ship}>
+              <ShipPanel line={line} meta={detail} saving={saving} onSave={saveMeta} />
+            </div>
+            <DocTrail api={spec.api} id={detail.id} channel={line} artifacts={detail.artifacts ?? []} />
+            </div>
+          </DocHeader>
+        </div>
+      </DeskPanes>
+      {zoomSrc ? <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc('')} /> : null}
+    </>
+  )
+}
+
+/** 知乎文档：正文与公众号同一套 Block[]，字段式块编辑由 useDocEditor + ArticleBodyFields 供能。 */
+function BlockItemDoc({
+  spec,
+  line,
+  id,
+  detail,
+  check,
+  previewOpen,
+  onTogglePreview,
+  onSynced,
+  onReload,
+  renderList,
+  frame,
+}: {
+  spec: OutboxView
+  line: BlockLine
+  id: string
+  detail: ZhihuDetail
+  check: Readiness | null
+  previewOpen: boolean
+  onTogglePreview: () => void
+  onSynced: (next: Detail, nextCheck: Readiness) => void
+  onReload?: () => Promise<Detail | null>
+  renderList: (outline?: ReactNode) => ReactNode
+  frame: ChannelFrame
+}) {
+  const copy = useCopy()
+  const patchDoc = usePatchWithCheckMutation<ZhihuDetail, Readiness>(
+    `${spec.api}/${encodeURIComponent(id)}`,
+    `${spec.api}/${encodeURIComponent(id)}/readiness`,
+    onSynced,
+  )
+  const doc = useDocEditor({
+    doc: {
+      id: detail.id,
+      title: detail.title,
+      digest: '',
+      meta: metaOf(detail),
+      blocks: detail.blocks,
+      revision: detail.revision,
+      readiness: detail.readiness,
+      generated: detail.generated,
+    },
+    docKey: `${line}:${detail.id}`,
+    locked: false,
+    onPatch: async (patch, expectedRevision) => {
+      const { detail: next } = await patchDoc.mutateAsync({ ...patch, expectedRevision, clientId: deskClientId })
+      return { title: next.title, digest: '', meta: metaOf(next), blocks: next.blocks, generated: next.generated, revision: next.revision }
+    },
+    onReload: onReload
+      ? async () => {
+          const next = await onReload()
+          return next && 'blocks' in next
+            ? { title: next.title, digest: '', meta: metaOf(next), blocks: next.blocks, revision: next.revision }
+            : null
+        }
+      : undefined,
+  })
+
+  const bodyCount = useMemo(() => [...blocksText(doc.draft)].length, [doc.draft])
+  const bodyExcerpt = useMemo(() => {
+    const text = blocksText(doc.draft).replace(/\s+/g, ' ').trim()
+    const chars = [...text]
+    return chars.length > 180 ? `${chars.slice(0, 180).join('')}…` : text
+  }, [doc.draft])
+  const bodyHtml = useMemo(() => renderZhihuStudioBlocks(doc.draft, id, {
+    copy: copy.codeChrome.copy,
+    copyCode: copy.codeChrome.copyCode,
+    expand: copy.codeChrome.expand,
+    code: copy.layout.code,
+  }), [doc.draft, id, copy.codeChrome, copy.layout.code])
+  const outline = useMemo(() => outboxOutline(spec, doc.draft, copy), [spec, doc.draft, copy])
+  const readiness = check ?? detail.readiness
+  const exportReady = !doc.dirty && !doc.saving && readiness.exportReady
+  const file = outboxFile(line, id)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [currentSection, setCurrentSection] = useState('')
+
+  useDocOutlineSpy({ sections: outline, scrollRef, focus: doc.focus, onChange: setCurrentSection })
+
+  const markdown = blockCopiesMarkdown(line)
+  const copyRich = async () => {
+    if (!exportReady) throw new Error(copy.check.blocked)
+    if (markdown) {
+      const text = composeWebPublishText({
+        line,
+        title: doc.title,
+        body: renderMarkdownBlocks(doc.draft),
+        meta: doc.meta,
+        declaration: copy.platformField.declaration.find((option) => option.value === doc.meta.declaration)?.label,
+      })
+      await copyText(text)
+    } else {
+      const html = `<h2>${esc(doc.title)}</h2>\n${renderZhihuBlocks(doc.draft)}`
+      await copyHtml(html, plainFromHtml(html))
+    }
+    noteCopied(line, detail.id)
+  }
+
+  async function applyStage(stage: Stage) {
+    await doc.applyStage(stage, async (nextStage, expectedRevision) => {
+      const next = await postJson<Detail>(`${spec.api}/${encodeURIComponent(id)}/stage`, {
+        stage: nextStage,
+        expectedRevision,
+        clientId: deskClientId,
+      })
+      const nextCheck = await getJson<Readiness>(`${spec.api}/${encodeURIComponent(id)}/readiness`)
+      onSynced(next, nextCheck)
+      return next
+    })
+  }
+
+  useDeskCommands({
+    copy: copyRich,
+    approve: () => void applyStage('review'),
+    preview: onTogglePreview,
+    versions: doc.revisions.toggle,
+  })
+
+  return (
+    <>
+      <DeskPanes
+        {...deskPaneProps(
+          frame,
+          renderList(
+            <DocOutline label={copy.toc} sections={outline} current={currentSection} onPick={doc.reveal} />,
+          ),
+        )}
+        previewOpen={previewOpen}
+        onTogglePreview={onTogglePreview}
+        preview={
+          <PreviewPane
+            previewOpen={previewOpen}
+            paneRef={doc.previewRef}
+            onClick={(e) => {
+              if (handlePreviewCodeClick(e.target, copy.codeChrome)) {
+                e.preventDefault()
+                e.stopPropagation()
+                return
+              }
+              const hit = previewHitFromTarget(e.target)
+              const anchor = hit?.getAttribute('data-preview') ?? ''
+              if (anchor) doc.pickFromPreview(anchor, hit)
+            }}
+          >
+            <BlockPlatformPreview line={line} id={id} title={doc.title} html={bodyHtml} excerpt={bodyExcerpt} blocks={doc.draft} meta={doc.meta} noTitle={copy.noTitle} publishedAt={detail.publishedAt} empty={<p className="muted">{copy.emptyParen}</p>} />
+          </PreviewPane>
+        }
+      >
+        <div className="pane-doc pane-doc-ship" ref={doc.editRef}>
+          <DocHeader
+            file={file}
+            saving={doc.saving}
+            savedAt={doc.savedAt}
+            conflict={Boolean(doc.remote)}
+            remote={doc.remote}
+            local={{ title: doc.title, digest: '', blocks: doc.draft }}
+            onLoadRemote={doc.acceptRemote}
+            onKeepMine={doc.keepMine}
+            note={doc.note}
+            onRetry={() => void doc.saveNow()}
+            onSaveNow={() => void doc.saveNow()}
+            history={{
+              canUndo: doc.canUndo,
+              canRedo: doc.canRedo,
+              onUndo: doc.applyUndo,
+              onRedo: doc.applyRedo,
+            }}
+            revisions={doc.revisions}
+            readiness={readiness}
+            readinessLabel={copy.rail[line]}
+            unsaved={doc.dirty}
+            blocks={doc.draft}
+            onJump={doc.reveal}
+            stage={{
+              value: detail.stage,
+              onChange: (stage) => {
+                void applyStage(stage)
+              },
+              publishedAt: detail.publishedAt,
+              behind: detail.publishedBehind,
+            }}
+            extra={
+              <CopyButton
+                variant="primary"
+                size="md"
+                disabled={!exportReady}
+                idle={markdown ? copy.outbox.copyMarkdown : copy.outbox.copyRich}
+                onCopy={copyRich}
+              />
+            }
+            status={<ManuscriptStatus segments={textStatus(copy, bodyCount)} />}
+            piece={{ line, id: detail.id, title: doc.title, api: spec.api, listPath: spec.listTo }}
+            previewOpen={previewOpen}
+            onTogglePreview={onTogglePreview}
+          >
+            <div className="ship-scroll" ref={scrollRef}>
+            <div className="body-edit">
+              <BodyCard name={metaLabel(copy, titleLabel(line))} tone="head">
+                <Field>
+                  <MarkedField
+                    generated={doc.generated}
+                    className="ship-input ship-title body-grow"
+                    aria-label={metaLabel(copy, titleLabel(line))}
+                    rows={1}
+                    value={doc.title}
+                    data-edit={HEAD_TITLE}
+                    onFocus={() => doc.seek(HEAD_TITLE)}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.key === 'Process') return
+                      if (e.key === 'Enter') e.preventDefault()
+                    }}
+                    onChange={(e) => doc.applyDoc({ title: e.target.value.replaceAll('\n', ''), focus: HEAD_TITLE })}
+                    onBlur={(e) => {
+                      if (isOverlayBlur(e)) return
+                      const next = doc.titleRef.current.trim()
+                      if (!next) {
+                        doc.updateTitle(doc.savedRef.current.title)
+                        return
+                      }
+                      if (next !== doc.titleRef.current) doc.applyDoc({ title: next, focus: HEAD_TITLE })
+                      if (next === doc.savedRef.current.title) return
+                      void doc.saveNow()
+                    }}
+                  />
+                </Field>
+              </BodyCard>
+              <ArticleBodyFields
+                articleId={id}
+                blocks={doc.draft}
+                locked={false}
+                copyEnabled={exportReady}
+                onChange={doc.applyDraft}
+                onSeek={doc.seek}
+                onZoom={() => {}}
+                onCommit={(anchor) => void doc.saveBody(anchor)}
+                savedAnchor={doc.flash.anchor}
+                generated={doc.generated}
+                onGenerated={doc.noteGenerated}
+              />
+              <PublishMetaFields line={line} id={id} meta={doc.meta} onChange={doc.applyMeta} onSave={() => void doc.saveNow()} />
+              <p className={`body-stats muted${bodyCount > ZHIHU_BODY_MAX ? ' ship-count-over' : ''}`}>
+                {copy.outbox.bodyCount(bodyCount, ZHIHU_BODY_MAX)}
+              </p>
+              <div data-edit={FIELD_ANCHOR.ship}>
+                <ShipPanel line={line} meta={detail} saving={doc.saving} onSave={(patch, field) => void doc.saveMeta(patch, field)} />
+              </div>
+              <DocTrail api={spec.api} id={detail.id} channel={line} artifacts={detail.artifacts ?? []} />
+              </div>
+            </div>
+          </DocHeader>
+        </div>
+      </DeskPanes>
+    </>
+  )
+}
+
+function Items({ line }: { line: OutboxLine }) {
+  const copy = useCopy()
+  const spec = outboxView(line, copy)
+  const { id } = useParams()
+  const stageFilter = parseListStage(useLocation().search)
+  const queryClient = useQueryClient()
+  const list = useQuery(outboxListQuery<Row>(spec.api))
+  const opened = useQuery({ ...outboxDocQuery<Detail>(spec.api, id ?? ''), enabled: Boolean(id) })
+  const openedCheck = useQuery({ ...outboxCheckQuery<Readiness>(spec.api, id ?? ''), enabled: Boolean(id) })
+  const preview = useDeskPreview(line)
+  const rows = list.data?.items ?? null
+  const readErrors = list.data?.readErrors ?? []
+  const detail = opened.data?.id === id ? opened.data : null
+  const check = detail ? (openedCheck.data ?? null) : null
+  const listError = list.isError
+  const docError = Boolean(id) && (opened.isError || opened.failureCount > 0 || openedCheck.isError || openedCheck.failureCount > 0)
+  const emptyVisible = rows !== null && rows.every((row) => !matchesListStage(row.stage, stageFilter))
+  // 整个列表都空时才写标题；只有当前阶段为空时，左栏和中栏都不再重复这句。
+  const emptyTitle = rows?.length ? undefined : spec.empty
+
+  function reload() {
+    void list.refetch()
+    if (id) {
+      void opened.refetch()
+      void openedCheck.refetch()
+    }
+  }
+
+  function onSynced(next: Detail, nextCheck: Readiness) {
+    queryClient.setQueryData(outboxDocQuery<Detail>(spec.api, next.id).queryKey, next)
+    queryClient.setQueryData(outboxCheckQuery<Readiness>(spec.api, next.id).queryKey, nextCheck)
+    queryClient.setQueryData(outboxListQuery<Row>(spec.api).queryKey, (current) => {
+      if (!current) return current
+      return {
+        ...current,
+        items: current.items.map((row) =>
+          row.id === next.id
+            ? {
+                ...row,
+                title: next.title,
+                stage: next.stage,
+                publishedAt: next.publishedAt,
+                ship: next.ship,
+                revision: next.revision,
+                updatedAt: next.updatedAt,
+              }
+            : row,
+        ),
+      }
+    })
+  }
+
+  const hrefFor = (row: Row) => listStageHref(`${spec.listTo}/${row.id}`, stageFilter)
+  const created = useCreateManuscript(spec.api, (itemId) => listStageHref(`${spec.listTo}/${itemId}`, ''), platformContent(line)?.shape === 'post' ? 'body' : 'title')
+  useOpenFirstRow({ rows, id, stageFilter, href: hrefFor })
+  useDeskListNav({ rows: rows ?? [], id, stageFilter, href: hrefFor })
+  const frame = useChannelDesk({
+    line,
+    onCreate: () => void created.create(),
+    creating: created.creating,
+    createError: created.createError,
+  })
+
+  const renderList = (outline?: ReactNode) => (
+    <DeskList
+      rows={rows}
+      id={id}
+      stageFilter={stageFilter}
+      filterPath={spec.listTo}
+      label={spec.listLabel}
+      href={hrefFor}
+      error={listError}
+      readErrors={readErrors}
+      onRetry={reload}
+      onPrefetch={(itemId) =>
+        queryClient.ensureQueryData({ ...outboxDocQuery<Detail>(spec.api, itemId), revalidateIfStale: false }).catch(() => undefined)
+      }
+      outline={outline}
+    />
+  )
+
+  async function reloadDoc(): Promise<Detail | null> {
+    const next = await opened.refetch()
+    return next.data && next.data.id === id ? next.data : null
+  }
+
+  const panes = (body: ReactNode, pendingPreview = false) => (
+    <DeskPageFrame
+      frame={frame}
+      list={renderList()}
+      previewOpen={preview.open}
+      onTogglePreview={preview.toggle}
+      pending={pendingPreview}
+    >
+      {body}
+    </DeskPageFrame>
+  )
+
+  const noDocPane = (body: ReactNode) => (
+    <DeskMiddlePane label={spec.listLabel} previewOpen={preview.open} onTogglePreview={preview.toggle}>
+      {body}
+    </DeskMiddlePane>
+  )
+
+  if (!rows) {
+    return panes(noDocPane(listError ? <PageError onRetry={reload} /> : <PageLoading />), true)
+  }
+  if (docError) return panes(noDocPane(<PageError onRetry={reload} />), true)
+  if (!detail) {
+    return panes(
+      noDocPane(
+        id ? (
+          <PageLoading />
+        ) : emptyVisible ? (
+          <DeskEmptyCreate
+            title={emptyTitle}
+            onCreate={() => void created.create()}
+            creating={created.creating}
+            createError={created.createError}
+          />
+        ) : (
+          <PageLoading />
+        ),
+      ),
+      Boolean(id) || !emptyVisible,
+    )
+  }
+
+  return isBlockLine(line) && 'blocks' in detail ? (
+    <BlockItemDoc
+      key={detail.id}
+      spec={spec}
+      line={line}
+      id={detail.id}
+      detail={detail}
+      check={check}
+      previewOpen={preview.open}
+      onTogglePreview={preview.toggle}
+      onSynced={onSynced}
+      onReload={reloadDoc}
+      renderList={renderList}
+      frame={frame}
+    />
+  ) : !isBlockLine(line) && 'body' in detail ? (
+    <ItemDoc
+      key={detail.id}
+      spec={spec}
+      line={line}
+      id={detail.id}
+      detail={detail}
+      check={check}
+      previewOpen={preview.open}
+      onTogglePreview={preview.toggle}
+      onSynced={onSynced}
+      renderList={renderList}
+      frame={frame}
+    />
+  ) : null
+}
+
+function Account({ line }: { line: OutboxLine }) {
+  const spec = outboxView(line, useCopy())
+  const standards = useQuery(lineStandardsQuery(spec.api))
+  const files = standards.data?.files ?? null
+
+  if (standards.isError) return <div className="desk-page"><PageError onRetry={() => void standards.refetch()} /></div>
+  if (!files) return <div className="desk-page"><PageLoading /></div>
+  return (
+    <div className="desk-page w-full max-w-none">
+      {files.map((file, i) => (
+        <details key={file.name} open={i === 0}>
+          <summary>{file.name}</summary>
+          <Markdown text={file.text} />
+        </details>
+      ))}
+    </div>
+  )
+}
+
+export function OutboxDesk({ line }: { line: OutboxLine }) {
+  const spec = outboxView(line, useCopy())
+  const { search } = useLocation()
+  const to = (path: string) => `${path}${search}`
+
+  return (
+    <div className="desk-col">
+      <Routes>
+        <Route path={`${spec.routePath}/:id`} element={<Items line={line} />} />
+        <Route path={spec.routePath} element={<Items line={line} />} />
+        <Route path="standards" element={<Standards line={line} />} />
+        {spec.hasAccount ? <Route path="account" element={<Account line={line} />} /> : null}
+        <Route path="*" element={<Navigate to={to(spec.listTo)} replace />} />
+      </Routes>
+    </div>
+  )
+}

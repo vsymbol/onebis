@@ -1,0 +1,19 @@
+{
+  "channel": "v2ex",
+  "id": "01",
+  "title": "把一个小工具做成能打开的客户端",
+  "contentKind": "text",
+  "contentType": "article",
+  "stage": "draft",
+  "revision": "532b87b43460ec7f",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "v2ex": {
+      "publishedAt": null,
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.375Z"
+}

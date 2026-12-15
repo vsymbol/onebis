@@ -1,0 +1,751 @@
+import { writeFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { createStagedArticle } from '../stagedArticle.ts'
+
+test.describe.configure({ mode: 'serial' })
+
+test('侧栏按稿件形态列出渠道', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: '导航' })
+  await expect(nav.getByText('长文', { exact: true })).toBeVisible()
+  await expect(nav.getByText('动态', { exact: true })).toBeVisible()
+  await expect(nav.getByText('图文', { exact: true })).toBeVisible()
+  await expect(nav.getByText('视频', { exact: true })).toBeVisible()
+  const labels = await nav.locator('.desk-sidebar-link__label').allInnerTexts()
+  expect(labels.indexOf('公众号')).toBeLessThan(labels.indexOf('知乎'))
+  expect(labels.indexOf('小众软件')).toBeLessThan(labels.indexOf('X'))
+  expect(labels.indexOf('X')).toBeLessThan(labels.indexOf('微博'))
+  expect(labels.indexOf('微博')).toBeLessThan(labels.indexOf('Threads'))
+  expect(labels.indexOf('Threads')).toBeLessThan(labels.indexOf('Bluesky'))
+  expect(labels.indexOf('Bluesky')).toBeLessThan(labels.indexOf('Mastodon'))
+  expect(labels.indexOf('Mastodon')).toBeLessThan(labels.indexOf('即刻'))
+  expect(labels.indexOf('即刻')).toBeLessThan(labels.indexOf('小红书'))
+  expect(labels.indexOf('小红书')).toBeLessThan(labels.indexOf('公众号贴图'))
+  expect(labels.indexOf('公众号贴图')).toBeLessThan(labels.indexOf('抖音'))
+  expect(labels.indexOf('抖音')).toBeLessThan(labels.indexOf('视频号'))
+
+  await page.goto('/wechat-pic/notes', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('navigation', { name: '公众号贴图' })).toBeVisible()
+  await page.getByRole('button', { name: '平台资料' }).click()
+  await expect(page.getByRole('button', { name: /^成稿标准/ })).toBeVisible()
+
+  await page.goto('/wechat-channels/films', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('navigation', { name: '视频号' })).toBeVisible()
+  await page.getByRole('button', { name: '平台资料' }).click()
+  await expect(page.getByRole('heading', { name: '定位' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '视频号定位' })).toHaveCount(0)
+})
+
+test('收起侧栏后渠道分组不另做卡片，图标仍与标志对齐', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: '导航' })
+  const kinds = nav.locator('.desk-nav-kind:not(.ai-nav-group)')
+  await expect(kinds).toHaveCount(4)
+  const paint = () =>
+    kinds.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const style = getComputedStyle(node)
+        const rule = getComputedStyle(node, '::before')
+        return {
+          background: style.backgroundColor,
+          outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+          radius: style.borderRadius,
+          padding: style.padding,
+          rule: rule.content,
+        }
+      }),
+    )
+  const open = await paint()
+  expect(open[0]?.background).toBe('rgba(0, 0, 0, 0)')
+  const toggleBox = () =>
+    nav.evaluate((root) => {
+      const logo = root.querySelector('.desk-sidebar-logo')
+      const toggle = root.querySelector('.desk-sidebar-toggle')
+      if (!(logo instanceof HTMLElement) || !(toggle instanceof HTMLElement)) return null
+      const box = (element: HTMLElement) => {
+        const rect = element.getBoundingClientRect()
+        return { width: rect.width, height: rect.height }
+      }
+      return { logo: box(logo), toggle: box(toggle) }
+    })
+  const sameCell = (metrics: { logo: { width: number; height: number }; toggle: { width: number; height: number } } | null) => {
+    expect(metrics).not.toBeNull()
+    expect(Math.abs(metrics!.toggle.width - metrics!.logo.width)).toBeLessThan(1)
+    expect(Math.abs(metrics!.toggle.height - metrics!.logo.height)).toBeLessThan(1)
+  }
+  sameCell(await toggleBox())
+  await nav.getByRole('button', { name: '收起侧栏' }).click()
+  await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  const expand = nav.getByRole('button', { name: '展开侧栏' })
+  await expect(expand).toBeVisible()
+  // 等栏宽和图标位移动画结束再做几何测量。
+  await nav.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+  sameCell(await toggleBox())
+  expect(await paint()).toEqual(open)
+  const aligned = await nav.evaluate((root) => {
+    const logo = root.querySelector('.desk-sidebar-logo')
+    const toggle = root.querySelector('.desk-sidebar-toggle')
+    const marks = [...root.querySelectorAll('.desk-nav-kind .desk-rail-slot')]
+    if (!(logo instanceof HTMLElement) || !(toggle instanceof HTMLElement) || marks.length === 0) return null
+    const mid = (element: Element) => {
+      const box = element.getBoundingClientRect()
+      return box.left + box.width / 2
+    }
+    const logoMid = mid(logo)
+    const deltas = [Math.abs(mid(toggle) - logoMid), ...marks.map((mark) => Math.abs(mid(mark) - logoMid))]
+    return Math.max(...deltas)
+  })
+  expect(aligned).not.toBeNull()
+  expect(aligned!).toBeLessThan(1)
+  await expand.click()
+  await expect(page.locator('.desk')).not.toHaveClass(/is-collapsed/)
+  await expect(nav.getByRole('button', { name: '收起侧栏' })).toBeVisible()
+})
+
+test('底栏工具展开时合成一行图标，收起后竖排，并与渠道图标同轴', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.home-filter').first()).toBeVisible()
+  const nav = page.getByRole('navigation', { name: '导航' })
+  const geometry = () =>
+    page.evaluate(() => {
+      const root = document.querySelector('nav[aria-label="导航"]')
+      const channel = root?.querySelector('.desk-sidebar-link:not(.desk-sidebar-brand-link) .desk-rail-slot')
+      const icons = [...(root?.querySelectorAll('.desk-side-chip .desk-rail-slot') ?? [])].filter(
+        (icon) => icon.getBoundingClientRect().width > 0,
+      )
+      const centerX = (element: Element) => {
+        const box = element.getBoundingClientRect()
+        return box.left + box.width / 2
+      }
+      return {
+        channelX: channel ? centerX(channel) : null,
+        icons: icons.map((icon) => {
+          const box = icon.getBoundingClientRect()
+          return { x: centerX(icon), top: box.top, width: box.width, height: box.height }
+        }),
+      }
+    })
+  const expanded = await geometry()
+  expect(expanded.channelX).not.toBeNull()
+  expect(expanded.icons).toHaveLength(4)
+  expect(new Set(expanded.icons.map((icon) => icon.top)).size).toBe(1)
+  expect(Math.abs(expanded.icons[0]!.x - expanded.channelX!)).toBeLessThan(1)
+  expect(expanded.icons[1]!.x).toBeGreaterThan(expanded.icons[0]!.x)
+  expect(expanded.icons[2]!.x).toBeGreaterThan(expanded.icons[1]!.x)
+  expect(expanded.icons[3]!.x).toBeGreaterThan(expanded.icons[2]!.x)
+  for (const icon of expanded.icons) {
+    expect(icon.width).toBe(24)
+    expect(icon.height).toBe(24)
+  }
+  await expect(nav.getByRole('combobox', { name: '语言' })).toBeVisible()
+  await expect(nav.getByRole('button', { name: '快捷键' })).toBeVisible()
+  await expect(nav.getByRole('button', { name: /切换到(?:暗色|亮色)/ })).toBeVisible()
+  await expect(nav.getByRole('link', { name: '设置' })).toBeVisible()
+
+  await nav.getByRole('button', { name: '快捷键' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await nav.getByRole('combobox', { name: '语言' }).click()
+  await expect(page.getByRole('option', { name: '跟随系统' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await nav.getByRole('button', { name: '收起侧栏' }).click()
+  await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  await nav.evaluate((root) => Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+  const collapsed = await geometry()
+  expect(collapsed.icons).toHaveLength(4)
+  expect(new Set(collapsed.icons.map((icon) => Math.round(icon.x))).size).toBe(1)
+  for (const icon of collapsed.icons) expect(Math.abs(icon.x - collapsed.channelX!)).toBeLessThan(1)
+  expect(collapsed.icons[1]?.top).toBeGreaterThan(collapsed.icons[0]?.top ?? 0)
+  expect(collapsed.icons[2]?.top).toBeGreaterThan(collapsed.icons[1]?.top ?? 0)
+  expect(collapsed.icons[3]?.top).toBeGreaterThan(collapsed.icons[2]?.top ?? 0)
+})
+
+test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一张稿纸', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-doc')).toBeVisible()
+  await expect(page.locator('.pane-list')).toBeVisible()
+  await expect(page.locator('.pane-preview')).toBeVisible()
+
+  const layers = await page.evaluate(() => {
+    const lum = (cssColor: string) => {
+      const probe = document.createElement('canvas')
+      probe.width = 1
+      probe.height = 1
+      const ctx = probe.getContext('2d', { colorSpace: 'srgb' })!
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, 1, 1)
+      ctx.fillStyle = cssColor
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      const lin = (v: number) => {
+        const s = v / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!)
+    }
+    const painted = (el: Element | null) => {
+      let node = el
+      while (node instanceof HTMLElement) {
+        const bg = getComputedStyle(node).backgroundColor
+        const parts = bg.match(/[\d.]+/g)?.map(Number) ?? []
+        const alpha = parts.length === 4 ? parts[3] : 1
+        if (alpha > 0.04) return bg
+        node = node.parentElement
+      }
+      return 'transparent'
+    }
+    const panes = document.querySelector('.panes')!
+    const doc = document.querySelector('.pane-doc')!
+    const column = document.querySelector('.ship-column')!
+    const head = document.querySelector('.ship-head')!
+    const preview = document.querySelector('.pane-preview')!
+    const grip = document.querySelector('.preview-grip')!
+    const ground = getComputedStyle(panes, '::before')
+    const docBox = doc.getBoundingClientRect()
+    const columnBox = column.getBoundingClientRect()
+    const headBox = head.getBoundingClientRect()
+    const previewBox = preview.getBoundingClientRect()
+    const gripBox = grip.getBoundingClientRect()
+    const title = document.querySelector('.ship-title')
+    const titleBox = title?.getBoundingClientRect()
+    const titleHit = titleBox ? document.elementFromPoint(titleBox.left + 12, titleBox.top + titleBox.height / 2) : null
+    return {
+      canvasL: lum(painted(document.querySelector('.desk'))),
+      docL: lum(painted(doc)),
+      ground: ground.content,
+      groundColor: ground.backgroundColor,
+      docColor: getComputedStyle(doc).backgroundColor,
+      previewBg: getComputedStyle(preview).backgroundColor,
+      gripBg: getComputedStyle(grip).backgroundColor,
+      groundWidth: parseFloat(ground.width),
+      groundHeight: parseFloat(ground.height),
+      docHeight: docBox.height,
+      span: columnBox.width + gripBox.width + previewBox.width,
+      seam: Math.abs(gripBox.left - columnBox.right) < 1 && Math.abs(previewBox.left - gripBox.right) < 1,
+      headSpan: Math.abs(headBox.left - columnBox.left) <= 1 && Math.abs(headBox.right - previewBox.right) <= 1,
+      headAbove: Math.abs(headBox.bottom - columnBox.top) <= 1 && Math.abs(headBox.bottom - previewBox.top) <= 1,
+      folded: document.querySelector('.ship-head')?.classList.contains('is-folded') ?? false,
+      titleHit: title instanceof Node && titleHit instanceof Node && (title === titleHit || title.contains(titleHit)),
+    }
+  })
+
+  expect(layers.docL).toBeGreaterThan(layers.canvasL)
+  expect(layers.ground).toBe('""')
+  expect(layers.groundColor).toBe(layers.docColor)
+  expect(layers.previewBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.gripBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.seam).toBe(true)
+  expect(layers.headSpan).toBe(true)
+  expect(layers.headAbove).toBe(true)
+  expect(layers.folded).toBe(false)
+  expect(Math.abs(layers.groundWidth - layers.span)).toBeLessThan(2)
+  expect(Math.abs(layers.groundHeight - layers.docHeight)).toBeLessThan(2)
+  expect(layers.titleHit).toBe(true)
+
+  await page.goto('/wechat-pic/notes', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '平台资料' }).click()
+  await expect(page.locator('.pane-preview.pane-stage')).toBeVisible()
+  const stage = await page.evaluate(() => {
+    const painted = (el: Element | null) => {
+      let node = el
+      while (node instanceof HTMLElement) {
+        const bg = getComputedStyle(node).backgroundColor
+        const parts = bg.match(/[\d.]+/g)?.map(Number) ?? []
+        const alpha = parts.length === 4 ? parts[3] : 1
+        if (alpha > 0.04) return bg
+        node = node.parentElement
+      }
+      return 'transparent'
+    }
+    return {
+      ground: getComputedStyle(document.querySelector('.panes')!, '::before').content,
+      demo: painted(document.querySelector('.pane-preview.pane-stage')),
+      canvas: painted(document.querySelector('.desk')),
+    }
+  })
+  expect(stage.ground).toBe('none')
+  expect(stage.demo).toBe(stage.canvas)
+})
+
+test('画布光晕在亮色和暗色下都实际绘制三团', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.desk')).toBeVisible()
+    const count = await page.locator('.desk').evaluate((element) =>
+      (getComputedStyle(element).backgroundImage.match(/radial-gradient/g) ?? []).length,
+    )
+    expect(count, colorScheme).toBe(3)
+  }
+})
+
+test('平台渠道轨保持悬浮轮廓，稿单和平台资料共用画布', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-list-scroll')).toBeVisible()
+  await expect(page.locator('.desk-sidebar')).toBeVisible()
+
+  const layers = await page.evaluate(() => {
+    const sidebar = document.querySelector<HTMLElement>('.desk-sidebar')!
+    const list = document.querySelector<HTMLElement>('.pane-list')!
+    const scroll = document.querySelector('.pane-list-scroll')!
+    const spine = document.querySelector('.channel-spine')!
+    const rect = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect()
+      return { left: box.left, right: box.right }
+    }
+    const sidebarStyle = getComputedStyle(sidebar)
+    const listStyle = getComputedStyle(list)
+    return {
+      sidebar: rect(sidebar),
+      list: rect(list),
+      sidebarBg: sidebarStyle.backgroundColor,
+      sidebarBackdrop: sidebarStyle.backdropFilter,
+      sidebarShadow: sidebarStyle.boxShadow,
+      sidebarRadius: sidebarStyle.borderRadius,
+      listBg: listStyle.backgroundColor,
+      listBorder: listStyle.borderRightWidth,
+      scrollBg: getComputedStyle(scroll).backgroundColor,
+      spineBg: getComputedStyle(spine).backgroundColor,
+    }
+  })
+
+  expect(layers.sidebarBg).not.toBe('rgba(0, 0, 0, 0)')
+  expect(layers.sidebarBackdrop).toContain('blur(')
+  expect(layers.sidebarShadow).not.toBe('none')
+  expect(layers.sidebarRadius).not.toBe('0px')
+  expect(layers.listBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.listBorder).toBe('0px')
+  expect(layers.scrollBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.spineBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.list.left).toBeGreaterThan(layers.sidebar.right)
+})
+
+test('侧栏放不下时只有平台导航滚动，AI 能力和底部工具保持固定', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: '导航' })
+  const metrics = await nav.evaluate((root) => {
+    const scroller = [...root.querySelectorAll('div')].find((element) => getComputedStyle(element).overflowY === 'auto')
+    if (!scroller) return null
+    const before = scroller.scrollTop
+    scroller.scrollTop = 48
+    const style = getComputedStyle(scroller)
+    return {
+      scrollbarWidth: style.scrollbarWidth,
+      overflows: scroller.scrollHeight > scroller.clientHeight + 1,
+      gutter: scroller.offsetWidth - scroller.clientWidth,
+      scrolled: scroller.scrollTop > before,
+    }
+  })
+  expect(metrics).not.toBeNull()
+  expect(metrics!.scrollbarWidth).toBe('none')
+  expect(metrics!.overflows).toBe(true)
+  expect(metrics!.gutter).toBe(0)
+  expect(metrics!.scrolled).toBe(true)
+  const scroller = nav.locator('.desk-sidebar-scroll')
+  const hint = () =>
+    scroller.evaluate((element) => {
+      const before = getComputedStyle(element, '::before')
+      const after = getComputedStyle(element, '::after')
+      const first = element.firstElementChild
+      return {
+        before: Number(before.opacity),
+        after: Number(after.opacity),
+        lead: first ? Math.round(first.getBoundingClientRect().top - element.getBoundingClientRect().top) : -1,
+        scrollable: CSS.supports('container-type', 'scroll-state'),
+      }
+    })
+  await scroller.evaluate((element) => {
+    element.scrollTop = 0
+  })
+  await expect.poll(hint).toMatchObject({ scrollable: true, before: 0, after: 1 })
+  expect((await hint()).lead).toBeLessThan(2)
+  const fixedRows = () =>
+    nav.evaluate((root) => {
+      const scroller = root.querySelector('.desk-sidebar-scroll')
+      const group = root.querySelector('.ai-nav-group')
+      const footer = root.querySelector('.desk-side-footer')
+      const first = footer?.querySelector('.desk-side-chip')
+      if (!(scroller instanceof HTMLElement) || !(group instanceof HTMLElement) || !(footer instanceof HTMLElement) || !(first instanceof HTMLElement)) return null
+      const groupBox = group.getBoundingClientRect()
+      const firstTop = first.getBoundingClientRect().top
+      return {
+        borderTop: getComputedStyle(footer).borderTopWidth,
+        groupBorderTop: getComputedStyle(group).borderTopWidth,
+        groupPaddingTop: getComputedStyle(group).paddingTop,
+        groupTop: groupBox.top,
+        groupInScroller: scroller.contains(group),
+        fromEdge: groupBox.top - scroller.getBoundingClientRect().bottom,
+        fromGroup: firstTop - groupBox.bottom,
+      }
+    })
+  const scrolling = await fixedRows()
+  expect(scrolling).not.toBeNull()
+  expect(scrolling!.borderTop).toBe('0px')
+  expect(scrolling!.groupBorderTop).toBe('0px')
+  expect(scrolling!.groupPaddingTop).toBe('0px')
+  expect(scrolling!.groupInScroller).toBe(false)
+  expect(scrolling!.fromEdge).toBeGreaterThan(6)
+  expect(scrolling!.fromEdge).toBeLessThan(24)
+  await scroller.evaluate((element) => {
+    element.scrollTop = 40
+  })
+  await expect.poll(hint).toMatchObject({ before: 1, after: 1 })
+  const afterScroll = await fixedRows()
+  expect(afterScroll?.groupTop).toBe(scrolling!.groupTop)
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  await expect.poll(hint).toMatchObject({ before: 1, after: 0 })
+  const settled = await fixedRows()
+  expect(settled).not.toBeNull()
+  expect(settled!.groupTop).toBe(scrolling!.groupTop)
+  expect(settled!.fromEdge).toBe(scrolling!.fromEdge)
+  expect(settled!.fromGroup).toBeGreaterThan(6)
+  expect(settled!.fromGroup).toBeLessThan(10)
+  await page.setViewportSize({ width: 1280, height: 1600 })
+  await expect.poll(async () => {
+    const state = await hint()
+    const fits = await scroller.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)
+    return { ...state, fits }
+  }).toMatchObject({ before: 0, after: 0, fits: true })
+  const gutters = await nav.evaluate((root) => {
+    const box = (element: Element) => {
+      if (!(element instanceof HTMLElement)) return 0
+      const style = getComputedStyle(element)
+      const x = element.offsetWidth - element.clientWidth - (parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth))
+      const y = element.offsetHeight - element.clientHeight - (parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth))
+      return Math.max(x, y)
+    }
+    return [root, ...root.querySelectorAll('*')].flatMap((element) => {
+      const gap = box(element)
+      return gap > 1 ? [`${element instanceof HTMLElement ? element.className : element.tagName}:${gap}`] : []
+    })
+  })
+  expect(gutters).toEqual([])
+  const mainWidth = await page.locator('.desk-main .overflow-auto').first().evaluate((element) => getComputedStyle(element).scrollbarWidth)
+  expect(mainWidth).toBe('thin')
+})
+
+test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async ({ page }) => {
+  const probe = () =>
+    page.evaluate(() => {
+      const s = document.querySelector('.pane-list-scroll') as HTMLElement
+      const sp = document.querySelector('.channel-spine') as HTMLElement
+      const style = getComputedStyle(s)
+      const spineStyle = getComputedStyle(sp)
+      return {
+        borderBottom: spineStyle.borderBottomWidth,
+        spineTop: Math.round(sp.getBoundingClientRect().top),
+        beforeImage: getComputedStyle(s, '::before').backgroundImage,
+        afterImage: getComputedStyle(s, '::after').backgroundImage,
+        fadeStart: parseFloat(style.getPropertyValue('--fade-start')) || 0,
+        fadeEnd: parseFloat(style.getPropertyValue('--fade-end')) || 0,
+        overflows: s.scrollHeight > s.clientHeight + 1,
+        gap: Math.round(
+          (s.querySelector('.seg')?.getBoundingClientRect().top ?? 0) - sp.getBoundingClientRect().bottom,
+        ),
+      }
+    })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sspai/articles', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-list-scroll .pick-list')).toBeVisible()
+  expect(await probe()).toMatchObject({
+    borderBottom: '0px',
+    beforeImage: 'none',
+    afterImage: 'none',
+    overflows: false,
+    fadeStart: 0,
+    fadeEnd: 0,
+  })
+
+  // 窗口要矮到让目录和列表真正溢出，并给中间滚动位置留出空间；320 像素高度时只剩几像素可滚。
+  await page.setViewportSize({ width: 1440, height: 200 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-list-scroll .pick-outline-list')).toBeVisible()
+  const scroller = page.locator('.pane-list-scroll')
+  const spine = page.locator('.channel-spine')
+
+  // 打开稿件会把当前项带进视野；先回到顶部，固定顶行与渐隐的断言才不受稿件数量影响。
+  await scroller.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  await expect.poll(async () => (await probe()).fadeStart).toBe(0)
+  const top = await probe()
+  expect(top.borderBottom).toBe('0px')
+  expect(top.beforeImage).toBe('none')
+  expect(top.afterImage).toBe('none')
+  expect(top.overflows).toBe(true)
+  expect(top.fadeStart).toBe(0)
+  expect(top.fadeEnd).toBeGreaterThan(24)
+  expect(top.gap).toBeGreaterThan(4)
+  expect(top.gap).toBeLessThan(16)
+
+  await scroller.evaluate((el) => {
+    el.scrollTop = 56
+  })
+  await expect.poll(async () => {
+    const state = await probe()
+    return {
+      spineTop: state.spineTop,
+      topActive: state.fadeStart > 24,
+      bottomActive: state.fadeEnd > 24,
+    }
+  }).toEqual({
+    spineTop: top.spineTop,
+    topActive: true,
+    bottomActive: true,
+  })
+
+  await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect.poll(async () => (await probe()).fadeEnd).toBe(0)
+  expect((await probe()).fadeStart).toBeGreaterThan(24)
+  expect(Math.round((await spine.boundingBox())!.y)).toBe(top.spineTop)
+
+  await page.getByRole('button', { name: '平台资料' }).click()
+  const kit = page.locator('.channel-kit-scroll')
+  await expect(kit).toBeVisible()
+  const kitFade = () =>
+    kit.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        room: el.scrollHeight - el.clientHeight,
+        sentinel: parseFloat(getComputedStyle(el, '::before').blockSize) || 0,
+        fadeStart: parseFloat(style.getPropertyValue('--fade-start')) || 0,
+        fadeEnd: parseFloat(style.getPropertyValue('--fade-end')) || 0,
+      }
+    })
+  await kit.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  const kitTop = await kitFade()
+  expect(kitTop.fadeStart).toBe(0)
+  if (kitTop.room > kitTop.sentinel) {
+    expect(kitTop.fadeEnd).toBeGreaterThan(0)
+    await kit.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await expect.poll(async () => (await kitFade()).fadeEnd).toBe(0)
+    expect((await kitFade()).fadeStart).toBeGreaterThan(0)
+  } else {
+    expect(kitTop.fadeEnd).toBe(0)
+  }
+  await page.keyboard.press('Escape')
+  await expect(scroller).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 1400 })
+  await scroller.evaluate((el) => { el.scrollTop = 0 })
+  await expect.poll(async () => {
+    const state = await probe()
+    return { overflows: state.overflows, fadeStart: state.fadeStart, fadeEnd: state.fadeEnd }
+  }).toEqual({ overflows: false, fadeStart: 0, fadeEnd: 0 })
+})
+
+test('窄到两栏放不下时列表是抽屉，预览改为浮层', async ({ page }) => {
+  await page.setViewportSize({ width: 980, height: 800 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.status-picker')).toBeVisible()
+  await expect(page.locator('.pane-doc')).toBeVisible()
+  await expect(page.locator('.pane-list')).toBeHidden()
+  const toggle = page.getByRole('button', { name: '稿件列表' })
+  await toggle.click()
+  await expect(page.locator('.pane-list')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pane-list')).toBeHidden()
+  const overlay = await page.locator('.pane-preview').evaluate((el) => {
+    const preview = getComputedStyle(el)
+    const doc = getComputedStyle(document.querySelector('.pane-doc')!)
+    const ground = getComputedStyle(document.querySelector('.panes')!, '::before')
+    return { position: preview.position, background: preview.backgroundColor, doc: doc.backgroundColor, ground: ground.content }
+  })
+  expect(overlay.position).toBe('absolute')
+  expect(overlay.background).toBe(overlay.doc)
+  expect(overlay.ground).toBe('none')
+  const headerProbe = () =>
+    page.evaluate(() => {
+      const head = document.querySelector('.ship-head')
+      const more = head?.querySelector('button[aria-label="更多"]')
+      const preview = document.querySelector('.pane-preview')
+      const box = (el: Element | null | undefined) => {
+        if (!(el instanceof HTMLElement)) return null
+        const rect = el.getBoundingClientRect()
+        return { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height) }
+      }
+      const moreBox = box(more ?? null)
+      const hit = moreBox ? document.elementFromPoint(moreBox.x + moreBox.w / 2, moreBox.y + moreBox.h / 2) : null
+      const button = hit instanceof Element ? hit.closest('button') : null
+      return {
+        head: box(head),
+        folded: head?.classList.contains('is-folded') ?? false,
+        more: moreBox,
+        preview: box(preview),
+        hit: button?.getAttribute('aria-label') ?? null,
+      }
+    })
+  const wide = await headerProbe()
+  expect(wide.preview!.y, JSON.stringify(wide)).toBeGreaterThanOrEqual(wide.more!.y + wide.more!.h - 1)
+  expect(wide.hit, JSON.stringify(wide)).toBe('更多')
+  await page.setViewportSize({ width: 640, height: 800 })
+  await expect.poll(headerProbe).toMatchObject({ folded: true, hit: '更多' })
+  await page.locator('.ship-head').getByRole('button', { name: '更多' }).click()
+  await expect(page.getByRole('menuitem', { name: '撤销' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '删除稿件' })).toBeVisible()
+  await expect(page.locator('.ship-head-center .ship-save-status')).toBeVisible()
+  await expect(page.locator('.ship-head-center .ship-history')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '模板' })).toHaveCount(0)
+})
+
+test('未保存离开用页内对话框', async ({ page }) => {
+  const other = createStagedArticle('_studio-leave-target-e2e')
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.status-picker')).toBeVisible()
+    const title = page.locator('.ship-title')
+    const original = await title.inputValue()
+    await title.click()
+    await title.fill('e2e-leave-hold')
+    await page.locator(`.pick-list a[href*="/${other.id}"]`).click()
+    await expect(page.getByRole('dialog', { name: '未保存的改动' })).toBeVisible()
+    await page.getByRole('button', { name: '留下' }).click()
+    await expect(page.getByRole('dialog', { name: '未保存的改动' })).toHaveCount(0)
+    await expect(title).toHaveValue('e2e-leave-hold')
+    await title.fill(original)
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+  } finally {
+    other.cleanup()
+  }
+})
+
+test('小红书未保存离开用页内对话框', async ({ page }) => {
+  await page.goto('/xiaohongshu', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-doc')).toBeVisible()
+  const editor = page.getByLabel('正文')
+  const original = await editor.inputValue()
+  await editor.click()
+  await editor.fill('e2e-leave-hold')
+  await page.getByRole('navigation', { name: '导航' }).getByRole('link', { name: /^知乎/ }).click()
+  await expect(page.getByRole('dialog', { name: '未保存的改动' })).toBeVisible()
+  await page.getByRole('button', { name: '留下' }).click()
+  await expect(page.getByRole('dialog', { name: '未保存的改动' })).toHaveCount(0)
+  await editor.fill(original)
+})
+
+test('未保存点侧栏入口也用页内对话框', async ({ page }) => {
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.status-picker')).toBeVisible()
+  const title = page.locator('.ship-title')
+  const original = await title.inputValue()
+  await title.click()
+  await title.fill('e2e-leave-hold')
+  await page.getByRole('navigation', { name: '导航' }).getByRole('link', { name: '小红书' }).click()
+  await expect(page.getByRole('dialog', { name: '未保存的改动' })).toBeVisible()
+  await page.getByRole('button', { name: '留下' }).click()
+  await expect(page.getByRole('dialog', { name: '未保存的改动' })).toHaveCount(0)
+  await expect(page.locator('.status-picker')).toBeVisible()
+  await title.fill(original)
+})
+
+test('未保存用命令面板跳转也用页内对话框', async ({ page }) => {
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.status-picker')).toBeVisible()
+  await page.route('**/api/articles/**', (route) => {
+    if (route.request().method() === 'PATCH') return route.abort()
+    return route.continue()
+  })
+  const title = page.locator('.ship-title')
+  const original = await title.inputValue()
+  await title.click()
+  await title.fill('e2e-leave-hold')
+  await page.keyboard.press('Meta+k')
+  await expect(page.getByRole('dialog', { name: '前往页面或稿件' })).toBeVisible()
+  await page.getByLabel('搜索页面、稿件或动作').fill('小红书')
+  await page.getByRole('option', { name: /^小红书/ }).first().click()
+  await expect(page.getByRole('dialog', { name: '未保存的改动' })).toBeVisible()
+  await page.getByRole('button', { name: '留下' }).click()
+  await expect(page.getByRole('dialog', { name: '未保存的改动' })).toHaveCount(0)
+  await expect(page.locator('.status-picker')).toBeVisible()
+  await page.unroute('**/api/articles/**')
+  await title.fill(original)
+  await title.blur()
+  await expect(title).toHaveValue(original)
+})
+
+test('代码块保留换行、缩进并支持复制与展开', async ({ page }) => {
+  const expected = 'const note = await readNote(id)\nlet lines = []\nif (note) {\n  try {\n    const parsed = JSON.parse(note)\n    if (Array.isArray(parsed)) lines = parsed\n  } catch {\n    /* 解析失败，当作没有数据 */\n  }\n}'
+  const fixture = createStagedArticle('_studio-code-block-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '代码块测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          { type: 'paragraph', text: '先写一句说明。' },
+          { type: 'code', language: 'javascript', text: expected },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`, { waitUntil: 'domcontentloaded' })
+    const block = page.locator('.code-block').filter({ hasText: 'readNote' })
+    const source = block.locator('[data-code-source]')
+    await block.scrollIntoViewIfNeeded()
+    expect(await source.textContent()).toBe(expected)
+    await expect(block.locator('.code-block-language')).toHaveText('JavaScript')
+    await expect(source.locator('span').first()).toBeVisible()
+    await expect(block.locator('pre')).toHaveCSS('white-space', 'pre')
+    const collapsed = await block.locator('.code-block-scroll').evaluate((element) => ({
+      overflow: getComputedStyle(element).overflow,
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    }))
+    expect(collapsed.overflow).toBe('hidden')
+    expect(collapsed.scrollHeight).toBeGreaterThan(collapsed.clientHeight)
+    await page.screenshot({ path: 'test-results/code-block-after-collapsed.png', fullPage: true })
+
+    const expand = block.locator('[data-code-action="expand"]')
+    await expand.click()
+    await expect(expand).toHaveAttribute('aria-expanded', 'true')
+    await expect(expand).toHaveText('收起')
+    expect(await source.textContent()).toBe(expected)
+    const scrollAreas = await block.evaluate((root) => {
+      const elements = [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]
+      return elements.filter((element) => {
+        const style = getComputedStyle(element)
+        return /auto|scroll/.test(style.overflowX) || /auto|scroll/.test(style.overflowY)
+      }).map((element) => element.className)
+    })
+    expect(scrollAreas).toEqual(['code-block-scroll'])
+    const copy = block.locator('[data-code-action="copy"]')
+    await copy.click()
+    await expect(page.locator('.studio-toast-viewport').getByText('已复制', { exact: true })).toBeVisible()
+    await expect(copy).toHaveText('复制')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected)
+    await block.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: 'test-results/code-block-after.png', fullPage: true })
+    await expand.click()
+    await expect(expand).toHaveAttribute('aria-expanded', 'false')
+    await expect(expand).toHaveText('展开全文')
+    await expect(page.locator('.phone-body blockquote').filter({ hasText: 'readNote' })).toHaveCount(0)
+  } finally {
+    fixture.cleanup()
+  }
+})

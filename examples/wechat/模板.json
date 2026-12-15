@@ -1,0 +1,45 @@
+[
+  {
+    "id": "scene-fix",
+    "name": "场景改写",
+    "when": "读者遇到一个具体冲突，需要一句可以照着说的答复。",
+    "beats": [
+      { "label": "冲突", "text": "还原对方的原话和你的第一反应。" },
+      { "label": "改写", "text": "给出一句改写后的答复示范。" },
+      { "label": "收束", "text": "说明这句话如何把问题转回具体事实，并推动对方回应。" }
+    ],
+    "apply": "冲突场景要具体，改写后的说法要能直接使用。",
+    "avoid": ["只罗列理论，不做具体改写", "指责任何一方"],
+    "cases": [
+      { "name": "客服甩出规定", "what": "把「规定就是规定」改写成问条款与责任人。", "why": "把情绪问题换成事实问题。", "source": "https://example.com/case/scene-fix" }
+    ]
+  },
+  {
+    "id": "checklist-walk",
+    "name": "清单走查",
+    "when": "事情有固定步骤，读者需要带着清单去执行。",
+    "beats": [
+      { "label": "清单", "text": "列出三到五步，每步一句话。" },
+      { "label": "走查", "text": "每步配一个常见错法。" }
+    ],
+    "apply": "每一步都应能独立执行。",
+    "avoid": ["步骤嵌套"],
+    "cases": [
+      { "name": "离职交接", "what": "五步交接清单。", "why": "照着走不会漏。", "source": "https://example.com/case/checklist-walk" }
+    ]
+  },
+  {
+    "id": "before-after",
+    "name": "前后对照",
+    "when": "同一句话有两种说法，表达效果的差异清楚可见。",
+    "beats": [
+      { "label": "原句", "text": "写出常见的坏说法。" },
+      { "label": "改后", "text": "写出更好的说法，并解释差异。" }
+    ],
+    "apply": "前后对照最多三组。",
+    "avoid": ["只在理论层面对比"],
+    "cases": [
+      { "name": "催进度", "what": "把「怎么样了」改成对齐节点。", "why": "对方好回答。", "source": "https://example.com/case/before-after" }
+    ]
+  }
+]

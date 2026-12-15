@@ -1,0 +1,44 @@
+[
+  {
+    "id": "audience-question",
+    "name": "读者问题",
+    "when": "适用于读者已经问过的问题，用短帖直接回答。",
+    "beats": [
+      { "label": "问题", "text": "引用读者提出的原问题。" },
+      { "label": "回答", "text": "给出一句可以直接使用的答复。" }
+    ],
+    "apply": "正文不超过三行。",
+    "avoid": ["不要堆砌链接"],
+    "cases": [
+      { "name": "怎么催同事", "what": "把催促换成对齐。", "why": "一句话可复制。", "source": "https://example.com/case/audience-question" }
+    ]
+  },
+  {
+    "id": "one-line-lesson",
+    "name": "一句话教训",
+    "when": "适用于把一篇长文的结论压缩成一句短帖。",
+    "beats": [
+      { "label": "结论", "text": "用一句话说清结论。" },
+      { "label": "出处", "text": "注明完整文章的出处。" }
+    ],
+    "apply": "正文只保留一句话。",
+    "avoid": ["不要展开成长文论述"],
+    "cases": [
+      { "name": "先给节点", "what": "长文结论压缩。", "why": "短帖自带传播。", "source": "https://example.com/case/one-line-lesson" }
+    ]
+  },
+  {
+    "id": "scene-quote",
+    "name": "场景引句",
+    "when": "适用于摘取一个具体场景中的关键对白。",
+    "beats": [
+      { "label": "场景", "text": "用一句话交代场合。" },
+      { "label": "对白", "text": "引用一句可以复用的话。" }
+    ],
+    "apply": "场景和对白各占一行。",
+    "avoid": ["交代过多背景"],
+    "cases": [
+      { "name": "会议插话", "what": "把话接回来的短句。", "why": "场景具体可迁移。", "source": "https://example.com/case/scene-quote" }
+    ]
+  }
+]

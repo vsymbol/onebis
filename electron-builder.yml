@@ -1,0 +1,94 @@
+appId: io.github.vsymbol.onebis
+productName: Onebis
+electronVersion: 45.7.0
+copyright: Copyright © 2026 赤峰松山区帷幄信息技术工作室
+directories:
+  output: release
+files:
+  - electron/**/*
+  - bin/**/*
+  - dist/**/*
+  - examples/**/*
+  - "!examples/.onebis/**/*"
+  - local-llm/model.json
+  - local-llm/paths.mjs
+  - web/public/app-icon.png
+  - package.json
+  - "!node_modules/react/**/*"
+  - "!node_modules/react-dom/**/*"
+  - "!node_modules/react-router/**/*"
+  - "!node_modules/@react-router/**/*"
+  - "!node_modules/@base-ui/**/*"
+  - "!node_modules/@dnd-kit/**/*"
+  - "!node_modules/@tanstack/**/*"
+  - "!node_modules/lucide-react/**/*"
+  - "!node_modules/react-markdown/**/*"
+  - "!node_modules/remark-gfm/**/*"
+  - "!node_modules/rehype-slug/**/*"
+  - "!node_modules/@tailwindcss/**/*"
+  - "!node_modules/tailwindcss/**/*"
+  - "!node_modules/vite/**/*"
+  - "!node_modules/@vitejs/**/*"
+  - "!node_modules/lightningcss*/**/*"
+  - README.md
+  - LICENSE
+  - NOTICE
+  - examples/LICENSE
+  - SECURITY.md
+  - THIRD_PARTY_NOTICES.md
+publish:
+  provider: github
+  owner: vsymbol
+  repo: onebis
+  releaseType: draft
+asar: true
+asarUnpack:
+  - electron/app-icon.icns
+  - electron/app-icon.ico
+  - electron/app-icon-linux.png
+  - examples/**/*
+  - "!examples/.onebis/**/*"
+  - node_modules/@napi-rs/**/*
+  - node_modules/**/*.node
+npmRebuild: true
+nodeGypRebuild: false
+mac:
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  category: public.app-category.productivity
+  icon: build/icons/macos/Icon.icon
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  notarize: false
+dmg:
+  icon: electron/app-icon.icns
+  title: Onebis ${version}
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+win:
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+  icon: electron/app-icon.ico
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Onebis
+linux:
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+  icon: electron/app-icon-linux.png
+  category: Office
+  target:
+    - AppImage
+  maintainer: Onebis
+  synopsis: Local-first manuscript workspace for content platforms

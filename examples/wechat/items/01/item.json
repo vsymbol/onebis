@@ -1,0 +1,19 @@
+{
+  "channel": "wechat",
+  "id": "01",
+  "title": "被甩「规定就是规定」，这样问回去",
+  "contentKind": "text",
+  "contentType": "article",
+  "stage": "draft",
+  "revision": "aa1f373f78edd167",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "wechat": {
+      "publishedAt": null,
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.369Z"
+}

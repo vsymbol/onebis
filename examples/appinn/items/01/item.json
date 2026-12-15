@@ -1,0 +1,19 @@
+{
+  "channel": "appinn",
+  "id": "01",
+  "title": "效率工具：把一句难回的话收成能开口的短句",
+  "contentKind": "text",
+  "contentType": "article",
+  "stage": "draft",
+  "revision": "32ac7ed39aadc74e",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "appinn": {
+      "publishedAt": null,
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.377Z"
+}

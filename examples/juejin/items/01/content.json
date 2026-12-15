@@ -1,0 +1,21 @@
+{
+  "id": "01",
+  "title": "主包留在 WebView，独立分包另走一套渲染",
+  "status": "draft",
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "这是随包示例，用来演示掘金产线怎么写一篇技术长文。"
+    },
+    {
+      "type": "paragraph",
+      "text": "主包继续用 WebView。独立分包因为平台要求，改走另一套渲染。模拟器看不了那一套，只能在真机上对。"
+    }
+  ],
+  "ship": {
+    "juejin": {
+      "url": "",
+      "stats": ""
+    }
+  }
+}

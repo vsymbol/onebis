@@ -1,0 +1,1033 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { writeFileSync } from 'node:fs'
+import { createStagedArticle } from '../stagedArticle.ts'
+import { studioScrollKey } from '../../web/src/lib/scrollRestoration.ts'
+
+test.describe.configure({ mode: 'serial' })
+
+function cardOf(block: Locator) {
+  return block.locator('xpath=ancestor::div[contains(@class,"body-card")][1]')
+}
+
+/** 按钮在格子里，或在该卡第一行。并进卡名后，不在 .body-block 内部。 */
+async function blockTool(block: Locator, selector: string) {
+  const local = block.locator(selector)
+  if ((await local.count()) > 0) return local
+  return cardOf(block).locator('.body-card-actions').locator(selector)
+}
+
+function rowCenter(box: { y: number; height: number }) {
+  return box.y + box.height / 2
+}
+
+/** 正文窗口化后先按估算高度落位，滚到中部再等测量落定，避免点到移动中的工具条。 */
+async function settleRow(page: Page, row: Locator) {
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await page.waitForTimeout(150)
+}
+
+/** 悬浮后才出现卡片工具条，等过渡落定再点，别让点击落在过渡中的节点上。 */
+async function hoverRow(page: Page, row: Locator) {
+  await settleRow(page, row)
+  await row.locator('.body-field').hover()
+  await page.waitForTimeout(200)
+}
+
+/** 菜单右缘到最长一行文字右缘的空隙。固定最小宽度会把这里拉到一百像素以上。 */
+async function menuTrailingSlack(menu: Locator) {
+  return menu.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const nodes = [...node.querySelectorAll<HTMLElement>('[role="menuitem"], [role="presentation"]')]
+    let right = box.left
+    for (const el of nodes) {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      right = Math.max(right, range.getBoundingClientRect().right)
+      range.detach()
+    }
+    return box.right - right
+  })
+}
+
+test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-body-undo-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '撤销测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [{ type: 'paragraph', text: '只用于撤销测试。' }],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('撤销测试稿')
+    const rows = page.locator('.body-card-list .body-block')
+    await expect(rows).toHaveCount(1)
+
+    const row = rows.first()
+    await row.locator('.body-field').hover()
+    const insert = await blockTool(row, '.body-insert')
+    const more = await blockTool(row, '.body-more')
+    const insertBox = await insert.boundingBox()
+    const moreBox = await more.boundingBox()
+    expect(insertBox, '插入按钮应可见').toBeTruthy()
+    expect(moreBox, '更多应可见').toBeTruthy()
+    await expect(insert).toContainText('插入')
+    await expect(more).toContainText('更多')
+    await expect(insert.locator('svg')).toBeVisible()
+    expect(await insert.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    expect(await more.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    expect(insertBox!.x).toBeLessThan(moreBox!.x)
+    expect(insertBox!.height).toBe(moreBox!.height)
+    const write = await blockTool(row, '.llm-write-trigger')
+    const writeBox = await write.boundingBox()
+    const fieldBox = await row.locator('.body-field textarea').boundingBox()
+    const upBox = await cardOf(row).locator('.body-card-actions').getByRole('button', { name: '上移', exact: true }).boundingBox()
+    expect(writeBox, '写稿应可见').toBeTruthy()
+    expect(fieldBox, '正文格应可见').toBeTruthy()
+    expect(upBox, '上移应可见').toBeTruthy()
+    expect(Math.abs(insertBox!.height - writeBox!.height)).toBeLessThan(1)
+    expect(Math.abs(rowCenter(insertBox!) - rowCenter(moreBox!))).toBeLessThan(2)
+    expect(Math.abs(rowCenter(insertBox!) - rowCenter(writeBox!))).toBeLessThan(2)
+    expect(Math.abs(rowCenter(upBox!) - rowCenter(insertBox!))).toBeLessThan(2)
+    expect(insertBox!.x).toBeLessThan(upBox!.x)
+    expect(upBox!.x).toBeLessThan(moreBox!.x)
+    expect(writeBox!.y + writeBox!.height).toBeLessThanOrEqual(fieldBox!.y)
+    await expect(row.locator('.body-convert')).toHaveCount(0)
+    await expect(row.locator('.body-theme')).toHaveCount(0)
+    await row.locator('.body-field').hover()
+    await insert.click()
+    const menu = page.getByRole('menu', { name: '插入' })
+    await expect(menu.getByRole('menuitem', { name: '章节' }).locator('svg')).toBeVisible()
+    const iconXs = await menu.locator('[role="menuitem"] svg').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x))
+    const labelXs = await menu.locator('[role="menuitem"] span').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x))
+    expect(Math.max(...iconXs) - Math.min(...iconXs)).toBeLessThan(1)
+    expect(Math.max(...labelXs) - Math.min(...labelXs)).toBeLessThan(1)
+    await expect(menu.getByRole('menuitem', { name: '小标题' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: '名词' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: '对照' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: '场景' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '收束' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '分割线' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '黑砖' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '黄砖' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '灰砖' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '删前与删后' })).toHaveCount(0)
+    const lastItem = menu.getByRole('menuitem', { name: '配图' })
+    await expect(lastItem).toBeVisible()
+    const menuBox = await menu.boundingBox()
+    const view = page.viewportSize()
+    expect(menuBox, '插入菜单应完整落在视口内').toBeTruthy()
+    expect(view).toBeTruthy()
+    expect(menuBox!.y).toBeGreaterThanOrEqual(0)
+    expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(view!.height)
+    const lastBox = await lastItem.boundingBox()
+    expect(lastBox, '最后一项应完整可见').toBeTruthy()
+    expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(view!.height)
+    const insertAfterOpen = await insert.boundingBox()
+    expect(insertAfterOpen).toBeTruthy()
+    expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(insertAfterOpen!.x + insertAfterOpen!.width + 8)
+    expect(await menuTrailingSlack(menu), '插入菜单应贴着最长的一项').toBeLessThan(32)
+    await page.screenshot({ path: 'test-results/body-module-menu.png' })
+    await expect(menu.getByRole('menuitem', { name: '配图' })).toBeVisible()
+    await menu.getByRole('menuitem', { name: '小标题' }).click()
+    await expect(rows).toHaveCount(2)
+    await expect(page.locator('.body-card-name').filter({ hasText: '小标题' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '撤销' })).toBeEnabled()
+
+    await hoverRow(page, rows.first())
+    const moreButton = await blockTool(rows.first(), '.body-more')
+    await moreButton.click()
+    const moreMenu = page.locator('.body-more-menu')
+    const moreMenuBox = await moreMenu.boundingBox()
+    const moreButtonBox = await moreButton.boundingBox()
+    expect(moreMenuBox, '更多菜单应可见').toBeTruthy()
+    expect(moreButtonBox, '更多按钮应可见').toBeTruthy()
+    expect(moreMenuBox!.x + moreMenuBox!.width).toBeLessThanOrEqual(moreButtonBox!.x + moreButtonBox!.width + 8)
+    await expect(moreMenu.getByRole('menuitem', { name: '更换类型' })).toBeVisible()
+    await expect(moreMenu.getByRole('menuitem', { name: '版式' })).toBeVisible()
+    await expect(moreMenu.getByRole('menuitem', { name: '章节' })).toHaveCount(0)
+    await expect(moreMenu.getByRole('menuitem', { name: '小标题' })).toHaveCount(0)
+    expect(await menuTrailingSlack(moreMenu), '更多菜单应贴着最长的一项').toBeLessThan(32)
+    const remove = moreMenu.getByRole('menuitem', { name: '删除' })
+    const removeBox = await remove.boundingBox()
+    const removeIcon = await remove.locator('svg').boundingBox()
+    expect(removeBox, '删除应可见').toBeTruthy()
+    expect(removeIcon, '删除图标应可见').toBeTruthy()
+    expect(Math.abs(rowCenter(removeIcon!) - rowCenter(removeBox!))).toBeLessThan(8)
+    expect(removeIcon!.x).toBeGreaterThanOrEqual(removeBox!.x)
+    expect(removeIcon!.x + removeIcon!.width).toBeLessThan(removeBox!.x + removeBox!.width)
+    await remove.click()
+    await expect(rows).toHaveCount(1)
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first().locator('textarea.body-grow')).toHaveValue('只用于撤销测试。')
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(rows).toHaveCount(1)
+    await page.getByRole('button', { name: '重做' }).click()
+    await expect(rows).toHaveCount(2)
+
+    await hoverRow(page, rows.first())
+    await (await blockTool(rows.first(), '.body-insert')).click()
+    await page.getByRole('menu', { name: '插入' }).getByRole('menuitem', { name: '引用' }).click()
+    await expect(page.locator('.body-card-name').filter({ hasText: '引用' })).toBeVisible()
+    await expect(rows).toHaveCount(3)
+    await page.keyboard.press('Meta+z')
+    await expect(rows).toHaveCount(2)
+    await page.keyboard.press('Shift+Meta+z')
+    await expect(rows).toHaveCount(3)
+    await hoverRow(page, rows.nth(1))
+    await (await blockTool(rows.nth(1), '.body-more')).click()
+    await page.locator('.body-more-menu').getByRole('menuitem', { name: '删除' }).click()
+    await expect(rows).toHaveCount(2)
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(rows).toHaveCount(3)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('正文按组上移下移，预览和章节跟着换，撤销能回到原位', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-body-move-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '移动测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          { type: 'section', no: '01', title: '先写代价' },
+          { type: 'paragraph', text: '甲段。' },
+          { type: 'paragraph', text: '乙段。' },
+          { type: 'steps', items: ['先听完', '再开口'] },
+          { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '一张图' },
+          { type: 'section', no: '02', title: '再写机制' },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('移动测试稿')
+    const listToggle = page.getByRole('button', { name: '稿件列表' })
+    const closeList = page.getByRole('button', { name: '收起稿件列表' })
+    if (await listToggle.isVisible()) await listToggle.click()
+    const outline = page.getByRole('list', { name: '目录' })
+    const chapters = outline.getByRole('button').filter({ hasText: /先写代价|再写机制/ })
+    await expect(chapters).toHaveText(['01先写代价', '02再写机制'])
+    if (await closeList.isVisible()) await closeList.click()
+    await expect(page.getByRole('button', { name: '上移', exact: true })).toHaveCount(6)
+    for (const name of ['标题', '摘要', '封面']) {
+      const card = page.locator('.body-card-name', { hasText: name }).locator('xpath=ancestor::div[contains(@class,"body-card")][1]')
+      await expect(card.getByRole('button', { name: '上移', exact: true })).toHaveCount(0)
+    }
+    const paragraphCard = page.locator('.body-card').filter({ has: page.locator('[data-edit="1"]') })
+    const nextParagraph = page.locator('.body-card').filter({ has: page.locator('[data-edit="2"]') })
+    await expect(paragraphCard.locator('.body-card-actions').getByRole('button', { name: '上移', exact: true })).toHaveCount(1)
+    await expect(paragraphCard.locator('[data-edit="2"]')).toHaveCount(0)
+    await expect(nextParagraph.locator('.body-card-actions').getByRole('button', { name: '上移', exact: true })).toHaveCount(1)
+    await expect(page.locator('.body-block').filter({ has: page.locator('[data-edit="3.i1"]') }).getByRole('button', { name: '上移', exact: true })).toHaveCount(0)
+    const firstCard = page.locator('.body-card').filter({ has: page.locator('[data-edit="0"]') })
+    const lastCard = page.locator('.body-card').filter({ has: page.locator('[data-edit="5"]') })
+    await expect(firstCard.locator('.body-card-actions').getByRole('button', { name: '上移', exact: true })).toBeDisabled()
+    await expect(lastCard.locator('.body-card-actions').getByRole('button', { name: '下移', exact: true })).toBeDisabled()
+    await firstCard.hover()
+    const upBox = await firstCard.locator('.body-card-actions').getByRole('button', { name: '上移', exact: true }).boundingBox()
+    const downBox = await firstCard.locator('.body-card-actions').getByRole('button', { name: '下移', exact: true }).boundingBox()
+    const insertBox = await blockTool(
+      page.locator('[data-edit="0"]').locator('xpath=ancestor::div[contains(@class,"body-block")][1]'),
+      '.body-insert',
+    ).then((locator) => locator.boundingBox())
+    expect(upBox && downBox && insertBox).toBeTruthy()
+    expect(insertBox!.x).toBeLessThan(upBox!.x)
+    expect(upBox!.x).toBeLessThan(downBox!.x)
+    expect(Math.abs(upBox!.y - downBox!.y)).toBeLessThan(2)
+    expect(Math.abs(rowCenter(upBox!) - rowCenter(insertBox!))).toBeLessThan(2)
+
+    await paragraphCard.hover()
+    await paragraphCard.locator('.body-card-actions').getByRole('button', { name: '下移', exact: true }).click()
+    await expect(page.locator('[data-edit="1"]')).toHaveValue('乙段。')
+    await expect(page.locator('[data-edit="2"]')).toHaveValue('甲段。')
+    await expect(page.locator('[data-edit="3.i0"]')).toHaveValue('先听完')
+    await expect(page.locator('[data-preview="1"]')).toContainText('乙段。')
+    await expect(page.locator('[data-preview="2"]')).toContainText('甲段。')
+    await expect(page.locator('[data-edit="2"]')).toBeFocused()
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('[data-edit="1"]')).toHaveValue('甲段。')
+    await expect(page.locator('[data-edit="2"]')).toHaveValue('乙段。')
+    await expect(page.locator('[data-edit="3.i0"]')).toHaveValue('先听完')
+    await page.getByRole('button', { name: '重做' }).click()
+    await expect(page.locator('[data-edit="2"]')).toHaveValue('甲段。')
+    await page.getByRole('button', { name: '撤销' }).click()
+
+    for (let step = 0; step < 5; step++) {
+      const row = page.locator('.body-block').filter({ has: page.locator('textarea.body-grow', { hasText: '再写机制' }) })
+      await row.hover()
+      const onRow = row.getByRole('button', { name: '上移', exact: true })
+      if (await onRow.count()) await onRow.click()
+      else {
+        await page
+          .locator('.body-card')
+          .filter({ has: row })
+          .locator('.body-card-actions')
+          .getByRole('button', { name: '上移', exact: true })
+          .click()
+      }
+    }
+    if (await listToggle.isVisible()) await listToggle.click()
+    await expect(chapters).toHaveText(['02再写机制', '01先写代价'])
+    await expect(page.locator('[data-preview="0"]')).toContainText('再写机制')
+    if (await closeList.isVisible()) await closeList.click()
+    await page.getByRole('button', { name: '撤销' }).click()
+    if (await listToggle.isVisible()) await listToggle.click()
+    await expect(chapters).toHaveText(['01先写代价', '02再写机制'])
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('标题和摘要进入同一条撤销序列', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-head-undo-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '原标题',
+        digest: '原摘要',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [{ type: 'paragraph', text: '正文。' }],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('原标题')
+    await page.locator('[data-edit="head.title"]').fill('改过的标题')
+    await expect(page.getByRole('button', { name: '撤销' })).toBeEnabled()
+    await page.locator('[data-edit="head.title"]').blur()
+    await page.locator('[data-edit="head.digest"]').fill('改过的摘要')
+    await expect(page.locator('[data-edit="head.digest"]')).toHaveValue('改过的摘要')
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('[data-edit="head.digest"]')).toHaveValue('原摘要')
+    await expect(page.locator('.ship-title')).toHaveValue('改过的标题')
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('.ship-title')).toHaveValue('原标题')
+    await page.getByRole('button', { name: '重做' }).click()
+    await expect(page.locator('.ship-title')).toHaveValue('改过的标题')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('刷新后回到同一篇稿件的编辑位置', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-scroll-restore-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '位置恢复测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: Array.from({ length: 30 }, (_, index) => ({
+          type: 'paragraph',
+          text: `用于撑开编辑区的第 ${index + 1} 段。`,
+        })),
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('位置恢复测试稿')
+    const scroll = page.locator('.ship-scroll')
+    const savedTop = await scroll.evaluate((el) => {
+      el.scrollTop = Math.min(900, el.scrollHeight - el.clientHeight)
+      return el.scrollTop
+    })
+    expect(savedTop).toBeGreaterThan(0)
+    const markKey = `${studioScrollKey('wechat-article', fixture.id)}:body`
+    const readMark = () => page.evaluate((key) => {
+      const raw = sessionStorage.getItem(key)
+      return raw ? JSON.parse(raw) as { index: number; offset: number } : null
+    }, markKey)
+    await expect.poll(readMark).not.toBeNull()
+
+    await page.reload()
+    await expect(page.locator('.ship-title')).toHaveValue('位置恢复测试稿')
+    await expect(page.locator('.body-card-slot').first()).toBeAttached()
+    await expect.poll(async () => {
+      const first = await readMark()
+      await page.waitForTimeout(250)
+      const second = await readMark()
+      return first !== null && second !== null && first.index === second.index && Math.abs(first.offset - second.offset) <= 1
+    }).toBe(true)
+    const mark = await readMark()
+    expect(mark).not.toBeNull()
+
+    await page.reload()
+    await expect(page.locator('.ship-title')).toHaveValue('位置恢复测试稿')
+    const restoredSlot = page.locator(`.body-card-slot[data-index="${mark!.index}"]`)
+    await expect(restoredSlot).toBeAttached({ timeout: 15000 })
+    await expect
+      .poll(() => restoredSlot.evaluate((slot, scroller) => {
+        const el = document.querySelector(scroller)
+        if (!(el instanceof HTMLElement)) return Number.NaN
+        return Math.abs(slot.getBoundingClientRect().top - el.getBoundingClientRect().top)
+      }, '.ship-scroll'))
+      .toBeLessThanOrEqual(Math.abs(mark!.offset) + 4)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('保存后摘句走 toast，顶栏只说保存中或已保存', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-save-toast-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '保存提示测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [{ type: 'paragraph', text: '原段落。' }],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    const field = page.locator('[data-edit="0"]')
+    await field.fill('拒审带来返工，迫使开发者在客户端自己消化。')
+    await field.blur()
+    const toast = page.getByText('已保存 · 段落“拒审带来返工，迫使开发者在客户端…”')
+    await expect(toast).toBeVisible()
+    await expect(page.locator('.ship-save-chip')).toHaveText(/^(保存中|已保存)$/)
+    await expect(page.locator('.ship-save-chip')).not.toContainText('拒审')
+    const stageBox = await page.locator('.ship-head').getByRole('combobox', { name: /^阶段 / }).boundingBox()
+    const copyBox = await page.locator('.ship-head').getByRole('button', { name: '复制图文' }).boundingBox()
+    expect(stageBox, '阶段名应可见').toBeTruthy()
+    expect(copyBox, '复制图文应可见').toBeTruthy()
+    expect(stageBox!.height).toBeGreaterThanOrEqual(28)
+    expect(stageBox!.height).toBeLessThanOrEqual(32)
+    expect(copyBox!.height).toBeGreaterThanOrEqual(28)
+    expect(copyBox!.height).toBeLessThanOrEqual(32)
+    const combo = page.locator('.ship-head').getByRole('combobox', { name: /^阶段 / })
+    await combo.click()
+    const menu = page.locator('.status-picker-menu')
+    await expect(menu).toBeVisible()
+    // 菜单从 0.96 倍缩放长出，等动画结束再量宽度，避免量到入场中间帧。
+    await expect
+      .poll(async () => {
+        const box = await menu.boundingBox()
+        return box ? Math.abs(box.width - stageBox!.width) : Number.POSITIVE_INFINITY
+      })
+      .toBeLessThan(1.5)
+    await page.keyboard.press('Escape')
+    const bar = await page.evaluate(() => {
+      const head = document.querySelector('.ship-head')
+      const center = document.querySelector('.ship-head-center')
+      if (!(head instanceof HTMLElement)) return null
+      const headBox = head.getBoundingClientRect()
+      const centerBox = center instanceof HTMLElement ? center.getBoundingClientRect() : null
+      const mid = headBox.left + headBox.width / 2
+      return {
+        width: headBox.width,
+        folded: head.classList.contains('is-folded'),
+        centerDelta: centerBox ? Math.abs(centerBox.left + centerBox.width / 2 - mid) : null,
+      }
+    })
+    expect(bar?.folded).toBe(false)
+    expect(bar?.centerDelta ?? 99).toBeLessThan(2)
+    await page.locator('.ship-head-more').getByRole('button', { name: '更多' }).click()
+    await expect(page.getByRole('menuitem', { name: '删除稿件' })).toBeVisible()
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('章节序号输入框不占满整行', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-body-section-layout-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '章节排版测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [{ type: 'section', no: '02', title: '隐私声明，三处必须是同一套事实' }],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    const index = page.locator('.body-index-input')
+    const title = page.locator('textarea.body-grow[data-edit="0"]')
+    await expect(index).toHaveValue('02')
+    await expect(title).toHaveValue('隐私声明，三处必须是同一套事实')
+    const indexBox = await index.boundingBox()
+    const titleBox = await title.boundingBox()
+    const cardBox = await index.locator('xpath=ancestor::div[contains(@class,"body-card")][1]').boundingBox()
+    expect(indexBox, '序号框应可见').toBeTruthy()
+    expect(titleBox, '标题框应可见').toBeTruthy()
+    expect(cardBox, '卡片应可见').toBeTruthy()
+    expect(indexBox!.width).toBeLessThan(60)
+    expect(titleBox!.width).toBeGreaterThan(indexBox!.width)
+    expect(indexBox!.x).toBeLessThan(titleBox!.x)
+    // 序号从正文左缘起笔，标题跟在 8 像素之后，不预留固定序号列。
+    expect(indexBox!.x).toBeCloseTo(cardBox!.x + 16, 0)
+    expect(titleBox!.x - (indexBox!.x + indexBox!.width)).toBeCloseTo(8, 0)
+    await expect(index).toHaveCSS('text-align', 'start')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+const MOVE_FIXTURE = {
+  id: '',
+  title: '拖拽测试稿',
+  status: 'draft',
+  cover: { art: 'cover.png' },
+  blocks: [
+    { type: 'section', no: '01', title: '先写代价' },
+    { type: 'paragraph', text: '甲段。' },
+    { type: 'paragraph', text: '乙段。' },
+    { type: 'steps', items: ['先听完', '再开口'] },
+    { type: 'section', no: '02', title: '再写机制' },
+  ],
+}
+
+async function openMoveFixture(page: import('@playwright/test').Page) {
+  const fixture = createStagedArticle('_studio-body-drag-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify({ ...MOVE_FIXTURE, id: fixture.id }, null, 2)}\n`,
+  )
+  await page.goto(`/wechat/articles/${fixture.id}`)
+  await expect(page.locator('.ship-title')).toHaveValue('拖拽测试稿')
+  return fixture
+}
+
+test('拖拽把手整组搬移，预览跟随，撤销能回到原位', async ({ page }) => {
+  const fixture = await openMoveFixture(page)
+  try {
+    const paraCard = page.locator('.body-card').filter({ has: page.locator('[data-edit="1"]') })
+    const stepsCard = page.locator('.body-card').filter({ has: page.locator('[data-edit="3.i0"]') })
+    const handle = paraCard.locator('.body-card-name .body-drag')
+    await expect(handle).toBeAttached()
+    // 把把手滚到容器顶部留边，落点卡随文在下方进入视口
+    await handle.evaluate((el) => {
+      const scroller = el.closest('.ship-scroll')
+      if (!scroller) return
+      const box = el.getBoundingClientRect()
+      const view = scroller.getBoundingClientRect()
+      scroller.scrollTop += box.top - (view.top + 24)
+    })
+    await expect(handle).toBeInViewport()
+    await expect(stepsCard).toBeInViewport()
+    await paraCard.hover()
+    const hitOk = await handle.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return hit instanceof Node && (el === hit || el.contains(hit))
+    })
+    expect(hitOk, '把手应可被指针命中').toBe(true)
+    const from = await handle.boundingBox()
+    const to = await stepsCard.boundingBox()
+    expect(from && to).toBeTruthy()
+    await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 10 })
+    await page.mouse.up()
+    await expect(page.locator('[data-edit="1"]')).toHaveValue('乙段。')
+    await expect(page.locator('[data-edit="2.i0"]')).toHaveValue('先听完')
+    await expect(page.locator('[data-edit="3"]')).toHaveValue('甲段。')
+    await expect(page.locator('[data-preview="3"]')).toContainText('甲段。')
+    await expect(page.locator('[data-edit="3"]')).toBeFocused()
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('[data-edit="1"]')).toHaveValue('甲段。')
+    await expect(page.locator('[data-edit="3.i0"]')).toHaveValue('先听完')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('⌃⇧↑ 移动当前卡片，⌘Z 撤回', async ({ page }) => {
+  const fixture = await openMoveFixture(page)
+  try {
+    await page.locator('[data-edit="2"]').click()
+    await page.keyboard.press('Control+Shift+ArrowUp')
+    await expect(page.locator('[data-edit="0"]')).toHaveValue('先写代价')
+    await expect(page.locator('[data-edit="1"]')).toHaveValue('乙段。')
+    await expect(page.locator('[data-edit="2"]')).toHaveValue('甲段。')
+    await expect(page.locator('[data-edit="1"]')).toBeFocused()
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('[data-edit="1"]')).toHaveValue('甲段。')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('段落「转为」小标题保留文字，撤销换回', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-body-convert-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '转为测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          { type: 'paragraph', text: '甲段。' },
+          { type: 'paragraph', text: '乙段。' },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('转为测试稿')
+    const row = page.locator('.body-card-list .body-block').first()
+    await row.locator('.body-field').hover()
+    await (await blockTool(row, '.body-more')).click()
+    await page.locator('.body-more-menu').getByRole('menuitem', { name: '更换类型' }).hover()
+    const menu = page.getByRole('menu', { name: '更换类型' })
+    await expect(menu.getByRole('menuitem', { name: '小标题' }).locator('svg')).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: '段落' })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '配图' })).toHaveCount(0)
+    await expect(menu.getByText('更换类型', { exact: true })).toHaveCount(0)
+    await menu.getByRole('menuitem', { name: '小标题' }).click()
+    await expect(page.locator('.body-card-name').filter({ hasText: '小标题' })).toBeVisible()
+    await expect(page.locator('[data-edit="0"]')).toHaveValue('甲段。')
+    await page.getByRole('button', { name: '撤销' }).click()
+    await expect(page.locator('.body-card-name').filter({ hasText: /^段落$/ })).toHaveCount(2)
+    await expect(page.locator('[data-edit="0"]')).toHaveValue('甲段。')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('输入停顿后自动保存：芯片变已保存，不弹 toast', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-autosave-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '自动保存测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [{ type: 'paragraph', text: '原段落。' }],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('自动保存测试稿')
+    const field = page.locator('[data-edit="0"]')
+    const saved = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.ok())
+    await field.fill('输入停顿后这句话自动落盘。')
+    await saved
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+    await expect(page.locator('.studio-toast-viewport')).not.toContainText('输入停顿后这句话自动落盘')
+    await field.blur()
+    await expect(page.locator('.studio-toast-viewport')).not.toContainText('输入停顿后这句话自动落盘')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('章节目录随滚动高亮当前节，文末显示全文统计', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-section-spy-e2e')
+  const filler = Array.from({ length: 10 }, (_, index) => ({
+    type: 'paragraph',
+    text: `第一章用来撑出滚动高度的第 ${index + 1} 段。`,
+  }))
+  const filler2 = Array.from({ length: 10 }, (_, index) => ({
+    type: 'paragraph',
+    text: `第二章用来撑出滚动高度的第 ${index + 1} 段。`,
+  }))
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '章节跟随测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          { type: 'section', no: '01', title: '先写代价' },
+          ...filler,
+          { type: 'section', no: '02', title: '再写机制' },
+          ...filler2,
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('章节跟随测试稿')
+    const listToggle = page.getByRole('button', { name: '稿件列表' })
+    if (await listToggle.isVisible()) await listToggle.click()
+    await expect(page.locator('[data-body-stats]')).toContainText('字')
+    await expect(page.locator('[data-body-stats]')).toContainText('约')
+    const outline = page.getByRole('list', { name: '目录' })
+    const chapter1 = outline.getByRole('button', { name: /先写代价/ })
+    const chapter2 = outline.getByRole('button', { name: /再写机制/ })
+    await expect(chapter1).toHaveText('01先写代价')
+    await expect(chapter2).toHaveText('02再写机制')
+    // 开头是标题、摘要、封面，还没滚进任何章节，章节不高亮
+    await expect(chapter1).not.toHaveClass(/is-current/)
+    await expect(chapter2).not.toHaveClass(/is-current/)
+    const scroll = page.locator('.ship-scroll')
+    await page.locator('[data-edit="0"]').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await expect(chapter1).toHaveClass(/is-current/)
+    await expect(chapter2).not.toHaveClass(/is-current/)
+    await page.locator('[data-edit]').evaluateAll((els) => {
+      const hit = els.find((el) => el instanceof HTMLTextAreaElement && el.value === '再写机制')
+      hit?.scrollIntoView({ block: 'start' })
+    })
+    await expect(chapter2).toHaveClass(/is-current/)
+    await expect(chapter1).not.toHaveClass(/is-current/)
+    // 文末是发布记录。滚到底时，阅读线落在这一节。
+    await scroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await expect(outline.getByRole('button', { name: '发布记录' })).toHaveClass(/is-current/)
+    await expect(chapter2).not.toHaveClass(/is-current/)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('稿纸不因禁用词标检查点', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-inline-issue-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '内联标卡测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          { type: 'paragraph', text: '这一段没有问题。' },
+          { type: 'paragraph', text: '这一段提到赋能发挥。' },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('内联标卡测试稿')
+    await expect(page.getByRole('button', { name: /赋能/ })).toHaveCount(0)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('中栏滚动带动右栏，右栏滚动不带动中栏', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const fixture = createStagedArticle('_studio-scroll-follow-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '滚动跟随测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: Array.from({ length: 24 }, (_, index) => ({
+          type: 'paragraph',
+          text: `用于撑开编辑区和预览的第 ${index + 1} 段。这一句写长一点，让两边都需要滚动。`,
+        })),
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('滚动跟随测试稿')
+    await expect(page.locator('.device-screen')).toBeVisible()
+    const gap = () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector('.ship-scroll')
+        const screen = document.querySelector('.device-screen-content')
+        if (!(scroller instanceof HTMLElement) || !(screen instanceof HTMLElement)) return null
+        const edge = scroller.getBoundingClientRect().top
+        const fields = [...scroller.querySelectorAll('[data-edit]')].filter(
+          (el): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0,
+        )
+        let hit: HTMLElement | null = null
+        for (const field of fields) {
+          const box = field.getBoundingClientRect()
+          if (box.bottom <= edge + 1) continue
+          if (box.top > edge + 1) {
+            hit = hit ?? field
+            break
+          }
+          hit = field
+        }
+        if (!hit) return null
+        const anchor = hit.getAttribute('data-edit') ?? ''
+        const preview = screen.querySelector(`[data-preview="${CSS.escape(anchor)}"]`)
+        if (!(preview instanceof HTMLElement)) return null
+        const card = hit.closest('.body-card')
+        const source =
+          card instanceof HTMLElement && card.getBoundingClientRect().top >= edge - 1
+            ? card
+            : (hit.closest('.body-block') ?? hit)
+        const bar = screen.closest('.device-screen')?.querySelector(':scope > .device-switch')
+        const limit = bar instanceof HTMLElement ? bar.getBoundingClientRect().bottom : source.getBoundingClientRect().top
+        return {
+          anchor,
+          gap: Math.abs(preview.getBoundingClientRect().top - Math.max(source.getBoundingClientRect().top, limit)),
+          editor: scroller.scrollTop,
+          preview: screen.scrollTop,
+        }
+      })
+
+    const scroll = page.locator('.ship-scroll')
+    const moved = await scroll.evaluate((el) => {
+      el.scrollTop = Math.min(720, el.scrollHeight - el.clientHeight)
+      return el.scrollTop
+    })
+    expect(moved).toBeGreaterThan(200)
+    await expect.poll(async () => (await gap())?.gap ?? 99).toBeLessThan(3)
+    const followed = await gap()
+    expect(followed?.preview).toBeGreaterThan(0)
+    await expect(page.locator('.pane-preview .is-focused')).toHaveCount(0)
+
+    const editorTop = followed?.editor ?? 0
+    const screen = page.locator('.device-screen-content')
+    const previewMoved = await screen.evaluate((el) => {
+      const before = el.scrollTop
+      el.scrollTop = Math.max(0, before - 160)
+      return Math.abs(el.scrollTop - before)
+    })
+    expect(previewMoved).toBeGreaterThan(40)
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(editorTop)
+
+    const locked = page.locator('.ship-scroll [data-edit="4"]')
+    await locked.click()
+    await expect(page.locator('.device-screen [data-preview="4"].is-focused')).toBeVisible()
+    const nudged = await scroll.evaluate((el) => {
+      const before = el.scrollTop
+      el.scrollTop = before + 320
+      return el.scrollTop - before
+    })
+    expect(nudged).toBeGreaterThan(80)
+    const lockedGap = () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector('.ship-scroll')
+        const screen = document.querySelector('.device-screen-content')
+        const field = scroller?.querySelector('[data-edit="4"]')
+        const preview = screen?.querySelector('[data-preview="4"]')
+        if (!(scroller instanceof HTMLElement) || !(screen instanceof HTMLElement) || !(field instanceof HTMLElement) || !(preview instanceof HTMLElement)) return null
+        const edge = scroller.getBoundingClientRect().top
+        const card = field.closest('.body-card')
+        const source =
+          card instanceof HTMLElement && card.getBoundingClientRect().top >= edge - 1
+            ? card
+            : (field.closest('.body-block') ?? field)
+        const bar = screen.closest('.device-screen')?.querySelector(':scope > .device-switch')
+        const limit = bar instanceof HTMLElement ? bar.getBoundingClientRect().bottom : source.getBoundingClientRect().top
+        const topFields = [...scroller.querySelectorAll('[data-edit]')].filter(
+          (el): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0,
+        )
+        let topAnchor = ''
+        for (const item of topFields) {
+          const box = item.getBoundingClientRect()
+          if (box.bottom <= edge + 1) continue
+          if (box.top > edge + 1) {
+            topAnchor = topAnchor || (item.getAttribute('data-edit') ?? '')
+            break
+          }
+          topAnchor = item.getAttribute('data-edit') ?? ''
+        }
+        return {
+          gap: Math.abs(preview.getBoundingClientRect().top - Math.max(source.getBoundingClientRect().top, limit)),
+          topAnchor,
+        }
+      })
+    await expect.poll(async () => (await lockedGap())?.gap ?? 99).toBeLessThan(3)
+    expect((await lockedGap())?.topAnchor).not.toBe('4')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('改字、插入、删除和搬移时，画面上的段落留在原处', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const fixture = createStagedArticle('_studio-scroll-anchor-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '滚动锚定测试稿',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: Array.from({ length: 24 }, (_, index) => ({
+          type: 'paragraph',
+          text: `用于核对滚动的第 ${index + 1} 段。这一句写长一点，让中栏必须往下滚。`,
+        })),
+      },
+      null,
+      2,
+    )}\n`,
+  )
+
+  function place(text: string) {
+    return page.evaluate((needle) => {
+      const scroller = document.querySelector('.ship-scroll')
+      const field = [...document.querySelectorAll('textarea')].find((el) => el.value.includes(needle))
+      const screen = document.querySelector('.device-screen-content')
+      if (!(scroller instanceof HTMLElement) || !(field instanceof HTMLTextAreaElement)) return null
+      return {
+        top: field.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+        scrollTop: scroller.scrollTop,
+        preview: screen instanceof HTMLElement ? screen.scrollTop : 0,
+      }
+    }, text)
+  }
+
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('滚动锚定测试稿')
+    // 窗口化后第 24 段不在渲染范围里：先滚到底确认整篇都在，再滚到第 9 段附近。
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.ship-scroll')
+      if (scroller instanceof HTMLElement) scroller.scrollTop = scroller.scrollHeight
+    })
+    await expect(page.locator('textarea').filter({ hasText: '第 24 段' })).toBeAttached()
+    await page.evaluate(async () => {
+      const scroller = document.querySelector('.ship-scroll')
+      if (!(scroller instanceof HTMLElement)) return
+      scroller.scrollTop = 0
+      for (let step = 0; step < 60; step += 1) {
+        if ([...document.querySelectorAll('textarea')].some((el) => el.value.includes('第 9 段。'))) return
+        scroller.scrollTop += 160
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      }
+    })
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.ship-scroll')
+      const field = [...document.querySelectorAll('textarea')].find((el) => el.value.includes('第 9 段。'))
+      if (!(scroller instanceof HTMLElement) || !(field instanceof HTMLElement)) return
+      scroller.scrollTop += field.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 80
+    })
+    const row = page.locator('.body-block').filter({ hasText: '第 9 段。' })
+    await row.locator('.body-field').click()
+    const before = await place('第 9 段。')
+    expect(before).toBeTruthy()
+    expect(before!.scrollTop).toBeGreaterThan(80)
+    const insert = await blockTool(row, '.body-insert')
+    await insert.click()
+    await page.getByRole('menu', { name: '插入' }).getByRole('menuitem', { name: '小标题' }).click()
+    await expect(page.locator('.body-card').filter({ hasText: '小标题' })).toHaveCount(1)
+    const inserted = await place('第 9 段。')
+    expect(Math.abs(inserted!.top - before!.top)).toBeLessThan(3)
+
+    await page.keyboard.press('Meta+z')
+    await expect(page.locator('.body-card').filter({ hasText: '小标题' })).toHaveCount(0)
+    const undone = await place('第 9 段。')
+    expect(Math.abs(undone!.top - before!.top)).toBeLessThan(3)
+
+    const rested = await place('第 9 段。')
+    await page.evaluate(() => {
+      // 第 0 段已滚出渲染范围，改用画面里的上一段制造高度变化。
+      const field = document.querySelector('[data-edit="8"]')
+      if (!(field instanceof HTMLTextAreaElement)) return
+      const next = `${field.value}\n${'补上一行高度。'.repeat(8)}`
+      field.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: next }))
+      const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
+      proto?.set?.call(field, next)
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: next }))
+    })
+    await expect(page.locator('[data-edit="8"]')).toHaveValue(/补上一行高度。/)
+    await expect.poll(async () => {
+      const now = await place('第 9 段。')
+      if (!now) return 99
+      return Math.abs(now.top - rested!.top)
+    }).toBeLessThan(3)
+    await expect.poll(async () => {
+      const now = await place('第 9 段。')
+      if (!now) return 99
+      return Math.abs(now.top - rested!.top)
+    }).toBeLessThan(3)
+    const grown = await place('第 9 段。')
+    await expect.poll(async () => page.evaluate(() => {
+      const screen = document.querySelector('.device-screen-content')
+      const preview = [...document.querySelectorAll('.device-screen [data-preview]')].find((el) => el.textContent?.includes('第 9 段。'))
+      if (!(screen instanceof HTMLElement) || !(preview instanceof HTMLElement)) return false
+      const view = screen.getBoundingClientRect()
+      const box = preview.getBoundingClientRect()
+      return box.bottom > view.top + 8 && box.top < view.bottom - 8
+    })).toBe(true)
+
+    await page.evaluate(() => {
+      const field = [...document.querySelectorAll('textarea')].find((el) => el.value.includes('第 10 段。'))
+      field?.closest('.body-card')?.querySelector<HTMLElement>('[aria-label="更多"]')?.click()
+    })
+    await expect(page.locator('.body-list-remove')).toBeAttached()
+    await page.evaluate(() => document.querySelector<HTMLElement>('.body-list-remove')?.click())
+    await expect.poll(async () => (await place('第 10 段。')) ?? 'gone').toBe('gone')
+    const removed = await place('第 9 段。')
+    expect(Math.abs(removed!.top - grown!.top)).toBeLessThan(3)
+
+    const above = await place('第 8 段。')
+    const movedSaved = page.waitForResponse((response) => {
+      if (response.request().method() !== 'PATCH' || !response.url().includes(fixture.id)) return false
+      const patch = response.request().postDataJSON() as { blocks?: { text?: string }[] }
+      const texts = patch.blocks?.map((block) => block.text ?? '') ?? []
+      const movedIndex = texts.findIndex((text) => text.includes('第 9 段。'))
+      const nextIndex = texts.findIndex((text) => text.includes('第 11 段。'))
+      return movedIndex >= 0 && nextIndex >= 0 && movedIndex > nextIndex
+    })
+    await page.evaluate(() => {
+      const field = [...document.querySelectorAll('textarea')].find((el) => el.value.includes('第 9 段。'))
+      field?.closest('.body-card')?.querySelector<HTMLElement>('[aria-label="下移"]')?.click()
+    })
+    const movedResponse = await movedSaved
+    expect(movedResponse.ok()).toBe(true)
+    await expect.poll(async () => (await place('第 9 段。'))?.top ?? 0).toBeGreaterThan(before!.top + 20)
+    const aboveAfter = await place('第 8 段。')
+    expect(Math.abs(aboveAfter!.top - above!.top)).toBeLessThan(3)
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+  } finally {
+    fixture.cleanup()
+  }
+})

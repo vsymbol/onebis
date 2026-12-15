@@ -1,0 +1,35 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "rules": {
+    "files": "error",
+    "dependencies": "error",
+    "exports": "warn",
+    "types": "warn",
+    "nsExports": "warn",
+    "nsTypes": "warn",
+    "duplicates": "warn",
+    "enumMembers": "off",
+    "unlisted": "warn",
+    "binaries": "warn"
+  },
+  "entry": [
+    "web/src/main.tsx",
+    "web/vite.config.ts",
+    "src/cli.ts",
+    "src/mcp.ts",
+    "src/server/desk.ts",
+    "src/server/productionDesk.ts",
+    "electron/main.mjs",
+    "local-llm/*.mjs",
+    "local-llm/paths.d.mts",
+    "scripts/*.{mjs,ts}",
+    "tests/**/*.{mjs,mts,ts}"
+  ],
+  "project": [
+    "src/**/*.ts",
+    "web/src/**/*.{ts,tsx}",
+    "scripts/**/*.{mjs,ts}",
+    "tests/**/*.{mjs,mts,ts}"
+  ],
+  "ignoreDependencies": ["tailwindcss"]
+}

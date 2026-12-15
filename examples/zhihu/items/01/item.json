@@ -1,0 +1,19 @@
+{
+  "channel": "zhihu",
+  "id": "01",
+  "title": "怎么回复「规定就是规定」这类话？",
+  "contentKind": "text",
+  "contentType": "answer",
+  "stage": "draft",
+  "revision": "f2892cf3d9bd9fcb",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "zhihu": {
+      "publishedAt": null,
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.374Z"
+}

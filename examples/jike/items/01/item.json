@@ -1,0 +1,18 @@
+{
+  "channel": "jike",
+  "id": "01",
+  "title": "把一篇长文收成一条短帖",
+  "contentKind": "text",
+  "contentType": "post",
+  "stage": "draft",
+  "revision": "e50b529f502207cb",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "jike": {
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.377Z"
+}

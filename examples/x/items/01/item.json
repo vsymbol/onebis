@@ -1,0 +1,19 @@
+{
+  "channel": "x",
+  "id": "01",
+  "title": "把「怎么样了」换成对齐节点",
+  "contentKind": "text",
+  "contentType": "post",
+  "stage": "draft",
+  "revision": "e92444c19ebff836",
+  "publishedRevision": null,
+  "publishedAt": null,
+  "ship": {
+    "x": {
+      "publishedAt": null,
+      "url": "",
+      "stats": ""
+    }
+  },
+  "updatedAt": "2026-11-26T10:36:52.374Z"
+}
