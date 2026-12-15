@@ -45,10 +45,10 @@ jobs:
           arch="$(uname -m)"
           case "$arch" in arm64|aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) echo "Unsupported arch: $arch"; exit 1 ;; esac
           asset="betterleaks_1.9.0_darwin_${arch}.tar.gz"
-          curl -fsSL --retry 3 -o /tmp/betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/$asset"
+          curl -fsSL --retry 3 -o "/tmp/$asset" "https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/$asset"
           curl -fsSL --retry 3 -o /tmp/betterleaks-checksums.txt https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/checksums.txt
           (cd /tmp && grep "  $asset$" betterleaks-checksums.txt | shasum -a 256 -c -)
-          tar -xzf /tmp/betterleaks.tar.gz -C /tmp betterleaks
+          tar -xzf "/tmp/$asset" -C /tmp betterleaks
           /tmp/betterleaks dir . --config .betterleaks.toml --redact=100 --no-banner
 
   e2e:
