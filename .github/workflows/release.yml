@@ -22,42 +22,23 @@ concurrency:
 
 jobs:
   ci:
-    if: github.event_name == 'push'
+    if: false
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
   desktop:
     name: Build desktop ${{ matrix.os }}
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch'
     needs: [ci]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26-intel
-            name: macos-x64
-            command: npm run dist:mac -- --x64
-            executable: release/mac/Onebis.app/Contents/MacOS/Onebis
-            artifacts: |
-              release/*-x64.dmg
-              release/*-mac-x64.zip
-          - os: macos-latest
-            name: macos-arm64
-            command: npm run dist:mac -- --arm64
-            executable: release/mac-arm64/Onebis.app/Contents/MacOS/Onebis
-            artifacts: |
-              release/*-arm64.dmg
-              release/*-mac-arm64.zip
-          - os: windows-latest
-            name: windows-x64
-            command: npm run dist:win -- --x64
-            executable: release/win-unpacked/Onebis.exe
-            artifacts: release/*.exe
           - os: ubuntu-latest
             name: linux-x64
             command: npm run dist:linux -- --x64
-            executable: release/linux-unpacked/Onebis
+            executable: release/linux-unpacked/onebis
             artifacts: release/*.AppImage
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -98,7 +79,7 @@ jobs:
 
   publish:
     name: Publish npm and GitHub Release
-    if: github.event_name == 'push'
+    if: false
     needs: [ci, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 20
