@@ -22,7 +22,6 @@ jobs:
     name: Verify and package
     runs-on: macos-latest
     timeout-minutes: 35
-    if: false
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -55,7 +54,7 @@ jobs:
   e2e:
     name: Browser e2e
     # 视觉基线和滚动时序按 macOS 27 的 Chromium 字形与合成行为生成。
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
@@ -74,14 +73,7 @@ jobs:
           restore-keys: |
             playwright-${{ runner.os }}-
       - run: npx playwright install chromium
-      - run: npx playwright test tests/e2e/visual.spec.ts --update-snapshots --workers=1
-      - name: Upload refreshed visual baselines
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: visual-baselines-macos15
-          path: tests/e2e/visual.spec.ts-snapshots
-          if-no-files-found: error
-          retention-days: 3
+      - run: npm run test:e2e
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v7.0.2
