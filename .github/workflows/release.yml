@@ -13,6 +13,9 @@ on:
 permissions:
   contents: read
 
+env:
+  TZ: Asia/Shanghai
+
 concurrency:
   group: onebis-release-${{ github.ref }}
   cancel-in-progress: false

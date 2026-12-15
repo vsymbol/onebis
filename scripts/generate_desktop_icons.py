@@ -33,6 +33,33 @@ GENERATED = [
 ]
 
 
+def same_rendered_image(committed: Path, generated: Path) -> bool:
+    """PNG/ICO 在不同 Pillow 或 zlib 构建下压缩字节会变，像素一致即视为同步。"""
+    try:
+        with Image.open(committed) as left, Image.open(generated) as right:
+            if left.format != right.format:
+                return False
+            if left.format == "ICO":
+                if sorted(left.ico.sizes()) != sorted(right.ico.sizes()):
+                    return False
+                return all(
+                    left.ico.getimage(size).convert("RGBA").tobytes()
+                    == right.ico.getimage(size).convert("RGBA").tobytes()
+                    for size in left.ico.sizes()
+                )
+            if left.size != right.size or left.mode != right.mode:
+                return False
+            return left.convert("RGBA").tobytes() == right.convert("RGBA").tobytes()
+    except Exception:
+        return False
+
+
+def same_generated_file(committed: Path, generated: Path) -> bool:
+    if committed.suffix.lower() in {".png", ".ico"}:
+        return same_rendered_image(committed, generated)
+    return committed.is_file() and filecmp.cmp(committed, generated, shallow=False)
+
+
 def main() -> int:
     check = "--check" in sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="onebis-icons-") as temporary_name:
@@ -120,8 +147,7 @@ def main() -> int:
             different = [
                 relative
                 for relative in generated
-                if not (ROOT / relative).is_file()
-                or not filecmp.cmp(ROOT / relative, output / relative, shallow=False)
+                if not same_generated_file(ROOT / relative, output / relative)
             ]
             if different:
                 print("桌面图标未与 web/public/app-icon.png 同步：", file=sys.stderr)

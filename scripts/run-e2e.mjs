@@ -24,6 +24,8 @@ function validPort(value) {
 
 const env = { ...process.env }
 delete env.PLAYWRIGHT_BROWSERS_PATH
+// 示例日期、截图和预览按中国时区生成；CI 默认 UTC 会把同一份稿件显示成前一天。
+env.TZ = 'Asia/Shanghai'
 if (!validPort(env.ONEBIS_E2E_PORT)) env.ONEBIS_E2E_PORT = String(await unusedPort())
 if (!validPort(env.ONEBIS_MCP_PORT) || Number(env.ONEBIS_MCP_PORT) === Number(env.ONEBIS_E2E_PORT)) {
   do env.ONEBIS_MCP_PORT = String(await unusedPort())

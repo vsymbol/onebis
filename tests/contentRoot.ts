@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { installDeskFetch } from './deskFetch.ts'
 
+// 示例稿件的日期与预览格式按中国时区断言；CI 默认是 UTC，固定到与开发环境一致。
+process.env.TZ = 'Asia/Shanghai'
+
 // 把内容根复制到临时目录、设 STUDIO_CONTENT_ROOT、退出时清理：
 // 治理测试绝不能触碰真实内容。这里不能 import src/paths.ts——setup 先于测试文件
 // 求值，会让 paths.ts 的常量在 env 写入前缓存，测试文件拿到真实根。

@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test'
 import { e2eContentStamp, freshE2eContentRoot } from './tests/e2e/contentRootPath.ts'
 import { deskStorageState, e2eDeskToken } from './tests/e2e/deskAuth.ts'
 
+// 直接运行 npx playwright test 时也固定到示例日期使用的中国时区。
+process.env.TZ = 'Asia/Shanghai'
+
 const port = Number(process.env.ONEBIS_E2E_PORT ?? 8802)
 const mcpPort = Number(process.env.ONEBIS_MCP_PORT ?? 8803)
 const origin = `http://127.0.0.1:${port}`
@@ -31,6 +34,7 @@ export default defineConfig({
   use: {
     baseURL: origin,
     locale: 'zh-CN',
+    timezoneId: 'Asia/Shanghai',
     screenshot: 'only-on-failure',
     trace: 'off',
     storageState: deskStorageState(),
