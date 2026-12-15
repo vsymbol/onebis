@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs'
 import { expect, type Page, test } from '@playwright/test'
 import { RUNTIME_FAKE_USAGE } from '../../local-llm/paths.mjs'
 import { resetE2eContent } from './contentRootPath.ts'
+import { assumeNormalTransparency } from './media.ts'
 import { e2eOrigin } from './origin.ts'
 
 test.beforeAll(() => {
@@ -11,6 +12,7 @@ test.beforeAll(() => {
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-04T12:00:00+08:00') })
+  await assumeNormalTransparency(page)
   // 截图比较初始界面；滚动恢复状态若从上一次宽度或前序用例带入，会把编辑区和预览滚到不同位置。
   await page.addInitScript(() => {
     try {

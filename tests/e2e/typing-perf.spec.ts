@@ -30,13 +30,6 @@ async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
         scroller.scrollTop += box.top - viewport.top - (scroller.clientHeight - 120)
       })
     }
-    await page.evaluate(() => {
-      const tasks: number[] = []
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) tasks.push(entry.duration)
-      }).observe({ entryTypes: ['longtask'] })
-      ;(window as unknown as { __tasks: number[] }).__tasks = tasks
-    })
     await field.click(position === 'middle' ? { position: { x: 24, y: 24 } } : undefined)
     if (position === 'middle') {
       expect(await page.evaluate(() => {
@@ -51,6 +44,15 @@ async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
         return Boolean(activeCard && topCard && activeCard !== topCard)
       }), '中段场景应让顶部卡片与正在输入的卡片不同').toBe(true)
     }
+    // 先等点击、聚焦和首次排版结束，再记录长任务；这里只测连续输入，不把首屏渲染算进去。
+    await page.waitForTimeout(500)
+    await page.evaluate(() => {
+      const tasks: number[] = []
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) tasks.push(entry.duration)
+      }).observe({ entryTypes: ['longtask'] })
+      ;(window as unknown as { __tasks: number[] }).__tasks = tasks
+    })
     for (let i = 0; i < 120; i += 1) await page.keyboard.type('连续输入压测。', { delay: 25 })
     await page.waitForTimeout(500)
     const tasks = await page.evaluate(() => (window as unknown as { __tasks: number[] }).__tasks)

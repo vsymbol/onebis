@@ -1,8 +1,13 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { assumeNormalTransparency } from './media.ts'
 
 test.describe.configure({ mode: 'serial' })
+
+test.beforeEach(async ({ page }) => {
+  await assumeNormalTransparency(page)
+})
 
 test('侧栏按稿件形态列出渠道', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
