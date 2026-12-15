@@ -47,15 +47,33 @@ async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
     // 先等点击、聚焦和首次排版结束，再记录长任务；这里只测连续输入，不把首屏渲染算进去。
     await page.waitForTimeout(500)
     await page.evaluate(() => {
-      const tasks: number[] = []
+      const state = window as unknown as {
+        __typingTasks: { start: number; duration: number }[]
+        __typingStartedAt: number
+        __lastInputAt: number
+      }
+      state.__typingTasks = []
+      state.__typingStartedAt = performance.now()
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) tasks.push(entry.duration)
+        for (const entry of list.getEntries()) state.__typingTasks.push({ start: entry.startTime, duration: entry.duration })
       }).observe({ entryTypes: ['longtask'] })
-      ;(window as unknown as { __tasks: number[] }).__tasks = tasks
+      document.addEventListener('input', () => {
+        state.__lastInputAt = performance.now()
+      }, true)
     })
     for (let i = 0; i < 120; i += 1) await page.keyboard.type('连续输入压测。', { delay: 25 })
-    // 区间在最后一次键入后立即结束；随后的自动保存和网络往返不属于连续输入。
-    const tasks = await page.evaluate(() => (window as unknown as { __tasks: number[] }).__tasks)
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    // 只保留与连续输入区间重叠的任务；键入结束后的自动保存不算连续输入。
+    const tasks = await page.evaluate(() => {
+      const state = window as unknown as {
+        __typingTasks: { start: number; duration: number }[]
+        __typingStartedAt: number
+        __lastInputAt: number
+      }
+      return state.__typingTasks
+        .filter((task) => task.start + task.duration > state.__typingStartedAt && task.start <= state.__lastInputAt)
+        .map((task) => task.duration)
+    })
     console.log('LONGTASKS', position, JSON.stringify(tasks))
     expect(tasks.filter((ms) => ms > 50), '不应出现超过 50ms 的长任务').toEqual([])
   } finally {

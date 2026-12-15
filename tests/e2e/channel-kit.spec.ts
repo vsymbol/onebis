@@ -52,6 +52,7 @@ test('公众号贴图左栏没有多余入口，窄列表不横向滚动', async
     localStorage.setItem('studio-list-width', '200')
   })
   await page.goto('/wechat-pic?kit=1', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-stage')).toBeVisible()
   await revealList(page)
   const nav = page.getByRole('navigation', { name: '公众号贴图平台导航' })
   await expect(nav.getByRole('link')).toHaveCount(0)
