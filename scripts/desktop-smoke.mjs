@@ -58,7 +58,8 @@ if (process.platform === 'darwin' && executable.includes('.app/Contents/MacOS/')
   const isolatedApp = path.join(temporary, 'Onebis.app')
   spawnSync('ditto', [appBundle, isolatedApp], { stdio: 'inherit' })
   isolatedExecutable = path.join(isolatedApp, 'Contents/MacOS', path.basename(executable))
-} else if (path.basename(path.dirname(executable)).endsWith('-unpacked')) {
+} else if (process.platform !== 'linux' && path.basename(path.dirname(executable)).endsWith('-unpacked')) {
+  // Linux 的 chrome-sandbox 依赖 root 所有和 setuid 位；复制到临时目录会改变这项权限。
   const isolatedApp = path.join(temporary, 'app')
   cpSync(path.dirname(executable), isolatedApp, { recursive: true })
   isolatedExecutable = path.join(isolatedApp, path.basename(executable))
