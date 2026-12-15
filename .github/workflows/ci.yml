@@ -73,7 +73,10 @@ jobs:
           restore-keys: |
             playwright-${{ runner.os }}-
       - run: npx playwright install chromium
-      - run: npm run test:e2e
+      - name: Run browser e2e except isolated typing performance
+        run: npm run test:e2e -- --grep-invert '3000 字长文连续输入无长任务|长文中段连续输入无长任务'
+      - name: Run typing performance in a fresh browser and server
+        run: npm run test:e2e -- tests/e2e/typing-perf.spec.ts
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v7.0.2
