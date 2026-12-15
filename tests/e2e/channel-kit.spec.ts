@@ -5,10 +5,15 @@ import { e2eContentRoot } from './contentRootPath.ts'
 
 async function revealList(page: Page) {
   const toggle = page.locator('.pane-list-toggle')
-  if (!await toggle.isVisible()) return
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const list = page.locator('#desk-list')
+  await expect.poll(async () => {
+    if (await toggle.isVisible()) return 'toggle'
+    return await list.isVisible() ? 'list' : 'pending'
+  }).not.toBe('pending')
+  if (await toggle.isVisible()) {
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  }
   await expect(list).toBeVisible()
   await expect.poll(() => list.evaluate((element: HTMLElement) => getComputedStyle(element).transform)).toBe('none')
 }
@@ -64,6 +69,7 @@ test('公众号贴图左栏没有多余入口，窄列表不横向滚动', async
 
 test('知乎使用同一套平台资料', async ({ page }) => {
   await page.goto('/zhihu?kit=1', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-stage')).toBeVisible()
   await revealList(page)
   const panel = page.getByRole('region', { name: '知乎平台资料' })
   for (const name of ['定位', '模板', '成稿标准']) {

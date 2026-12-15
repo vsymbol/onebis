@@ -166,7 +166,11 @@ test('MCP 控制台：B′ 座舱、能力拓扑、四项自检与宿主配置�
   // 浅色无障碍对比度与角色检查
   const a11yLight = await new AxeBuilder({ page }).analyze()
   const badLight = a11yLight.violations.filter((row) => row.impact === 'serious' || row.impact === 'critical')
-  expect(badLight.map((row) => ({ id: row.id, impact: row.impact, nodes: row.nodes.slice(0, 3).map((n) => n.target) }))).toEqual([])
+  expect(badLight.map((row) => ({
+    id: row.id,
+    impact: row.impact,
+    nodes: row.nodes.slice(0, 3).map((node) => ({ target: node.target, summary: node.failureSummary, html: node.html })),
+  }))).toEqual([])
 
   await page.screenshot({ path: path.join(shotsDir, '07-live-onebis-mcp-light.png'), fullPage: true })
 

@@ -177,7 +177,7 @@ test('桌面配置只引用包内真实存在的图标和入口', () => {
   expect(release).toContain('npm run smoke:desktop --')
   expect(release).toContain('os: macos-26-intel')
   expect(release).toContain('release/win-unpacked/Onebis.exe')
-  expect(release).toContain('release/linux-unpacked/Onebis')
+  expect(release).toContain('release/linux-unpacked/onebis')
   expect(release).toContain('SHA256SUMS')
 })
 
