@@ -435,10 +435,13 @@ test('保存后摘句走 toast，顶栏只说保存中或已保存', async ({ pa
       }
       return visible(stage) && visible(copy)
     })).toBe(true)
-    const stageBox = await stageControl.boundingBox()
-    const copyBox = await copyControl.boundingBox()
-    expect(stageBox, '阶段名应可见').toBeTruthy()
-    expect(copyBox, '复制图文应可见').toBeTruthy()
+    let stageBox: Awaited<ReturnType<typeof stageControl.boundingBox>> = null
+    let copyBox: Awaited<ReturnType<typeof copyControl.boundingBox>> = null
+    await expect.poll(async () => {
+      stageBox = await stageControl.boundingBox()
+      copyBox = await copyControl.boundingBox()
+      return Boolean(stageBox && copyBox)
+    }).toBe(true)
     expect(stageBox!.height).toBeGreaterThanOrEqual(28)
     expect(stageBox!.height).toBeLessThanOrEqual(32)
     expect(copyBox!.height).toBeGreaterThanOrEqual(28)

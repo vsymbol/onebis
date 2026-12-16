@@ -1,9 +1,9 @@
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ReactElement, ReactNode } from 'react'
 
-export function Tip({ trigger, children, disabled = false }: { trigger: ReactElement; children: ReactNode; disabled?: boolean }) {
+export function Tip({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
   return (
-    <Tooltip.Root disabled={disabled}>
+    <Tooltip.Root>
       <Tooltip.Trigger render={trigger} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6}>

@@ -73,7 +73,6 @@ export function CopyButton({
       {label}
     </Button>
   )
-  if (tip === undefined) return button
-  // 保存状态会让提示在有无之间变化；保持同一棵 Tooltip 树，避免按钮随保存反复重挂载。
-  return <Tip trigger={<span className="inline-flex">{button}</span>} disabled={!tip}>{tip}</Tip>
+  if (!tip) return button
+  return <Tip trigger={<span className="inline-flex">{button}</span>}>{tip}</Tip>
 }
