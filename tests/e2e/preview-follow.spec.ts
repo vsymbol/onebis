@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { contentRevision, itemDir } from '../../src/core/itemStore.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 
 type PreviewTarget = { anchor: string; top: number; scroll: number }
 
@@ -253,7 +254,7 @@ test('点右栏一段时右栏不动，中栏只把顶边对齐', async ({ page 
       return card.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     })).toBeLessThan(40)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -318,6 +319,6 @@ test('整块顶边高出中栏时，点右栏只对齐当前这一格', async ({
       focused: true,
     })
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })

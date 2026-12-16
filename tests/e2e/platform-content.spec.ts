@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { e2eOrigin } from './origin.ts'
 
 const created: { line: string; id: string }[] = []
@@ -397,7 +398,7 @@ test('wechat 长文保留块编辑，原文链接可保存并进入详情和分�
     await expect(page.locator('.share-card:visible .share-from .channel-mark')).toHaveAttribute('data-channel', 'wechat')
     if (captureVisualEvidence) await page.screenshot({ path: path.join(visualEvidence, 'wechat-share.png'), animations: 'disabled' })
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 

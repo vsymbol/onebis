@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { assumeNormalTransparency } from './media.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -628,7 +629,7 @@ test('未保存离开用页内对话框', async ({ page }) => {
     await title.fill(original)
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
   } finally {
-    other.cleanup()
+    await cleanupStagedArticle(page, other)
   }
 })
 
@@ -643,6 +644,7 @@ test('小红书未保存离开用页内对话框', async ({ page }) => {
   const original = await editor.inputValue()
   await editor.click()
   await editor.fill('e2e-leave-hold')
+  await expect(page.locator('.ship-save-chip')).toHaveText('保存失败', { timeout: 15_000 })
   await page.getByRole('navigation', { name: '导航' }).getByRole('link', { name: /^知乎/ }).click()
   await expect(page.getByRole('dialog', { name: '未保存的改动' })).toBeVisible()
   await page.getByRole('button', { name: '留下' }).click()
@@ -661,6 +663,7 @@ test('未保存点侧栏入口也用页内对话框', async ({ page }) => {
   const original = await title.inputValue()
   await title.click()
   await title.fill('e2e-leave-hold')
+  await expect(page.locator('.ship-save-chip')).toHaveText('保存失败', { timeout: 15_000 })
   await page.getByRole('navigation', { name: '导航' }).getByRole('link', { name: '小红书' }).click()
   await expect(page.getByRole('dialog', { name: '未保存的改动' })).toBeVisible()
   await page.getByRole('button', { name: '留下' }).click()
@@ -680,6 +683,7 @@ test('未保存用命令面板跳转也用页内对话框', async ({ page }) => 
   const original = await title.inputValue()
   await title.click()
   await title.fill('e2e-leave-hold')
+  await expect(page.locator('.ship-save-chip')).toHaveText('保存失败', { timeout: 15_000 })
   await page.keyboard.press('Meta+k')
   await expect(page.getByRole('dialog', { name: '前往页面或稿件' })).toBeVisible()
   await page.getByLabel('搜索页面、稿件或动作').fill('小红书')
@@ -759,6 +763,6 @@ test('代码块保留换行、缩进并支持复制与展开', async ({ page }) 
     await expect(expand).toHaveText('展开全文')
     await expect(page.locator('.phone-body blockquote').filter({ hasText: 'readNote' })).toHaveCount(0)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })

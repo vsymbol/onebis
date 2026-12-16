@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { e2eOrigin } from './origin.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -89,7 +90,7 @@ test('看清检查项并跳到缺失封面，主操作不能复制', async ({ pa
     await page.locator('.ship-head-primary').hover()
     await expect(page.getByRole('tooltip')).toHaveText('还有缺项，请补齐后再复制')
   } finally {
-    article.cleanup()
+    await cleanupStagedArticle(page, article)
   }
 })
 
@@ -110,7 +111,7 @@ test('发布后在发布记录显示日期', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.locator('.ship-panel-date')).toBeVisible()
   } finally {
-    article.cleanup()
+    await cleanupStagedArticle(page, article)
   }
 })
 

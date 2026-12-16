@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { studioScrollKey } from '../../web/src/lib/scrollRestoration.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -190,7 +191,7 @@ test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) 
     await page.getByRole('button', { name: '撤销' }).click()
     await expect(rows).toHaveCount(3)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -293,7 +294,7 @@ test('正文按组上移下移，预览和章节跟着换，撤销能回到原�
     if (await listToggle.isVisible()) await listToggle.click()
     await expect(chapters).toHaveText(['01先写代价', '02再写机制'])
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -330,7 +331,7 @@ test('标题和摘要进入同一条撤销序列', async ({ page }) => {
     await page.getByRole('button', { name: '重做' }).click()
     await expect(page.locator('.ship-title')).toHaveValue('改过的标题')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -393,7 +394,7 @@ test('刷新后回到同一篇稿件的编辑位置', async ({ page }) => {
       }, '.ship-scroll'))
       .toBeLessThanOrEqual(Math.abs(mark!.offset) + 4)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -472,7 +473,7 @@ test('保存后摘句走 toast，顶栏只说保存中或已保存', async ({ pa
     await page.locator('.ship-head-more').getByRole('button', { name: '更多' }).click()
     await expect(page.getByRole('menuitem', { name: '删除稿件' })).toBeVisible()
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -512,7 +513,7 @@ test('章节序号输入框不占满整行', async ({ page }) => {
     expect(titleBox!.x - (indexBox!.x + indexBox!.width)).toBeCloseTo(8, 0)
     await expect(index).toHaveCSS('text-align', 'start')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -581,7 +582,7 @@ test('拖拽把手整组搬移，预览跟随，撤销能回到原位', async ({
     await expect(page.locator('[data-edit="1"]')).toHaveValue('甲段。')
     await expect(page.locator('[data-edit="3.i0"]')).toHaveValue('先听完')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -597,7 +598,7 @@ test('⌃⇧↑ 移动当前卡片，⌘Z 撤回', async ({ page }) => {
     await page.getByRole('button', { name: '撤销' }).click()
     await expect(page.locator('[data-edit="1"]')).toHaveValue('甲段。')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -639,7 +640,7 @@ test('段落「转为」小标题保留文字，撤销换回', async ({ page }) 
     await expect(page.locator('.body-card-name').filter({ hasText: /^段落$/ })).toHaveCount(2)
     await expect(page.locator('[data-edit="0"]')).toHaveValue('甲段。')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -671,7 +672,7 @@ test('输入停顿后自动保存：芯片变已保存，不弹 toast', async ({
     await field.blur()
     await expect(page.locator('.studio-toast-viewport')).not.toContainText('输入停顿后这句话自动落盘')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -736,7 +737,7 @@ test('章节目录随滚动高亮当前节，文末显示全文统计', async ({
     await expect(outline.getByRole('button', { name: '发布记录' })).toHaveClass(/is-current/)
     await expect(chapter2).not.toHaveClass(/is-current/)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -764,7 +765,7 @@ test('稿纸不因禁用词标检查点', async ({ page }) => {
     await expect(page.locator('.ship-title')).toHaveValue('内联标卡测试稿')
     await expect(page.getByRole('button', { name: /赋能/ })).toHaveCount(0)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -897,7 +898,7 @@ test('中栏滚动带动右栏，右栏滚动不带动中栏', async ({ page }) 
     await expect.poll(async () => (await lockedGap())?.gap ?? 99).toBeLessThan(3)
     expect((await lockedGap())?.topAnchor).not.toBe('4')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -1040,6 +1041,6 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     expect(Math.abs(aboveAfter!.top - above!.top)).toBeLessThan(3)
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })

@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { contentRevision } from '../../src/core/itemStore.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { expectEqualSegmentWidths } from './segmentWidths.ts'
 import { e2eOrigin } from './origin.ts'
 import { deskFetch } from './deskAuth.ts'
@@ -569,7 +570,7 @@ test('差异编辑按句子展示十处改动，单滚动并可预览部分采�
     expect((await saved).ok()).toBe(true)
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -614,6 +615,6 @@ test('都不采用并带反馈重试', async ({ page }) => {
     await again.getByRole('button', { name: '取消' }).or(again.getByRole('button', { name: '保留当前稿' })).click()
     await expect(page.getByRole('dialog', { name: /写稿|查看/ })).toHaveCount(0)
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 })

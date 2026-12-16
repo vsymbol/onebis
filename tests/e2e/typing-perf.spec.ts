@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 
 const LONG = '长文压测段落。'.repeat(460) // ≈3220 字，分 4 段
 
@@ -77,7 +78,7 @@ async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
     console.log('LONGTASKS', position, JSON.stringify(tasks))
     expect(tasks.filter((ms) => ms > 50), '不应出现超过 50ms 的长任务').toEqual([])
   } finally {
-    fixture.cleanup()
+    await cleanupStagedArticle(page, fixture)
   }
 }
 
