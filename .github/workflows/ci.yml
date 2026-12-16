@@ -76,8 +76,6 @@ jobs:
       - run: npx playwright install chromium
       - name: Run browser e2e except isolated typing performance
         run: npm run test:e2e -- --grep-invert '3000 字长文连续输入无长任务|长文中段连续输入无长任务'
-      - name: Run typing performance in a fresh browser and server
-        run: npm run test:e2e -- tests/e2e/typing-perf.spec.ts
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v7.0.2
@@ -86,5 +84,38 @@ jobs:
           path: |
             test-results
             .tmp/parity
+          if-no-files-found: ignore
+          retention-days: 7
+
+  typing-perf:
+    name: Typing performance
+    # 长任务阈值基于 macOS 26 arm64 的输入采样，不与 Intel 的计时结果混用。
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-${{ runner.arch }}-
+      - run: npx playwright install chromium
+      - name: Run typing performance in a fresh browser and server
+        run: npm run test:e2e -- tests/e2e/typing-perf.spec.ts
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: typing-performance-results
+          path: test-results
           if-no-files-found: ignore
           retention-days: 7

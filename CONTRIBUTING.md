@@ -144,7 +144,7 @@ npm run check:package
 
 确认默认分支是 `main`，Actions 允许读取仓库内容和运行工作流。工作流引用版本标签，由 `.github/workflows/actions.lock` 固定到完整提交 SHA；修改工作流后运行 `gh actions-lock` 更新锁文件，再运行 `gh actions-lock --verify` 检查锁文件与工作流一致。
 
-推送 `main` 后，确认 `ci` 的 verify 与 e2e 两项任务都在 GitHub 托管运行器上通过。本地通过不能替代这一步。
+推送 `main` 后，确认 `ci` 的 verify、Browser e2e 与 Typing performance 三项任务都在 GitHub 托管运行器上通过。本地通过不能替代这一步。
 
 ### 创建 npm 包并配置可信发布
 
