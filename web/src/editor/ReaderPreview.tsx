@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { memo, useLayoutEffect, useState } from 'react'
 import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
 import type { PreviewScene } from '../../../src/core/platformContent.ts'
 import { useCopy } from '../lib/locale.tsx'
@@ -6,7 +6,7 @@ import { PreviewPane } from '../components/PreviewToggle.tsx'
 import { ZoomImg } from '../components/ImageLightbox.tsx'
 import { paintPreviewSelection, previewHitFromTarget, previewHits } from './previewSync.ts'
 import { PreviewSceneContent, usePreviewScene } from './PreviewScenes.tsx'
-import { PreviewArticle } from './PreviewArticle.tsx'
+import { PreviewArticle, type PreviewBodyBlock } from './PreviewArticle.tsx'
 import { calendarDay } from '../lib/labels.ts'
 import { getLocale } from '../lib/locale.tsx'
 import { publishedTimeLabel } from '../lib/activityView.ts'
@@ -28,14 +28,14 @@ function WechatNavActions({ scene }: { scene: PreviewScene }) {
   </span>
 }
 
-export function ReaderPreview({
+export const ReaderPreview = memo(function ReaderPreview({
   title,
   digest,
   sourceUrl,
   coverUrl,
   coverWidth,
   coverHeight,
-  bodyHtml,
+  bodyBlocks,
   publishedAt,
   paneRef,
   focus,
@@ -49,7 +49,7 @@ export function ReaderPreview({
   coverUrl: string
   coverWidth?: number
   coverHeight?: number
-  bodyHtml: string
+  bodyBlocks: readonly PreviewBodyBlock[]
   publishedAt?: string | null
   paneRef: React.RefObject<HTMLDivElement | null>
   focus: string
@@ -90,7 +90,7 @@ export function ReaderPreview({
       coverUrl={coverUrl}
       coverWidth={coverWidth}
       coverHeight={coverHeight}
-      bodyHtml={bodyHtml}
+      bodyBlocks={bodyBlocks}
       accountName={accountName}
       identityAvatar={identity?.avatarUrl}
       publishedDate={publishedDate}
@@ -102,7 +102,7 @@ export function ReaderPreview({
       onZoom={onZoom}
     />
   </PreviewPane>
-}
+})
 
 function ReaderScene({
   title,
@@ -111,7 +111,7 @@ function ReaderScene({
   coverUrl,
   coverWidth,
   coverHeight,
-  bodyHtml,
+  bodyBlocks,
   accountName,
   identityAvatar,
   publishedDate,
@@ -128,7 +128,7 @@ function ReaderScene({
   coverUrl: string
   coverWidth?: number
   coverHeight?: number
-  bodyHtml: string
+  bodyBlocks: readonly PreviewBodyBlock[]
   accountName: string
   identityAvatar?: string
   publishedDate: string
@@ -146,17 +146,15 @@ function ReaderScene({
   useLayoutEffect(() => {
     const root = paneRef.current
     if (!root) return
-    const focused = focus ? previewHits(root, focus) : []
     const saved = flash.anchor ? previewHits(root, flash.anchor) : []
-    for (const el of focused) el.classList.add('is-focused')
     for (const el of saved) el.classList.add('just-saved')
     const edit = root.closest('.panes')?.querySelector('.pane-doc')
+    // is-focused 与高亮范围统一由 paintPreviewSelection 维护，避免这里再查一遍并先加后删。
     paintPreviewSelection(root, edit instanceof HTMLElement ? edit : null, focus)
     return () => {
-      for (const el of focused) el.classList.remove('is-focused')
       for (const el of saved) el.classList.remove('just-saved')
     }
-  }, [focus, flash, bodyHtml, title, digest, coverUrl, paneRef, scene])
+  }, [focus, flash, bodyBlocks, title, digest, coverUrl, paneRef, scene])
   return (
       <PreviewSceneContent>
       {scene !== 'share' ? <header className="wechat-native-nav">
@@ -212,7 +210,7 @@ function ReaderScene({
               {accountName ? <strong>{accountName}</strong> : null}
               {publishedDate ? <time>{publishedDate}</time> : null}
             </span> : undefined}
-            bodyHtml={bodyHtml}
+            bodyBlocks={bodyBlocks}
             sourceUrl={sourceUrl}
             sourceLabel={copy.preview.readOriginal}
           />

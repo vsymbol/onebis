@@ -37,7 +37,7 @@ function ZhihuMainTabs() {
   const copy = useCopy().platformPreview
   return <nav className="zhihu-main-tabs preview-main-tabs" aria-label={copy.actions}>
     <PreviewActionButton label={copy.tabHome} icon={<House size={22} aria-hidden />} action="zhihu-main-home" active feedback="preview" showLabel />
-    <PreviewActionButton label={copy.zhihuKanshan} icon={<MessageCircle size={22} aria-hidden />} action="zhihu-main-kanshan" feedback="preview" showLabel />
+    <PreviewActionButton label={copy.zhihuKanshan} icon={<span className="zhihu-kanshan-icon" aria-hidden />} action="zhihu-main-kanshan" feedback="preview" showLabel />
     <PreviewActionButton className="zhihu-main-publish" label={copy.publish} icon={<Plus size={24} aria-hidden />} action="zhihu-main-publish" feedback="preview" />
     <PreviewActionButton label={copy.tabMessages} icon={<MessageCircle size={22} aria-hidden />} action="zhihu-main-messages" feedback="preview" showLabel />
     <PreviewActionButton label={copy.zhihuMine} icon={<UserRound size={22} aria-hidden />} action="zhihu-main-me" feedback="preview" showLabel />

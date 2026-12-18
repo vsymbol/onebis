@@ -20,6 +20,12 @@ npm run studio
 
 开发服务器默认监听回环地址 `127.0.0.1`，端口为 `8800`。如果需要更换端口，可以把端口号作为参数传给启动脚本；启动后会用默认浏览器打开带 `#access_token=…` 的完整地址，`--no-open` 只打印不打开。页面用该片段兑换 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除片段。Desk 令牌优先取 `ONEBIS_DESK_TOKEN`，未设置时由系统钥匙串中的 `desk:access-token` 提供，首次启动生成后复用。不要在源码中增加跳过认证的开关，也不要把令牌写入 `localStorage`、日志或稿件目录。
 
+## 验证门禁与输入性能标准
+
+`Typing performance` 使用 Core Web Vitals 的 Interaction to Next Paint（INP）衡量长文连续输入：`tests/e2e/typing-perf.spec.ts` 通过 Event Timing 按 `interactionId` 聚合每次键盘交互的最大耗时，取 p98；顶部和中段两个场景各采样 3 次，要求中位数不超过 200ms，即 INP “良好”标准。Long Animation Frames 只记录阻塞时长、强制样式布局和脚本归因用于诊断，不参与判定。该作业在 `xcode-27`（macOS 27.0.1 arm64）运行器上执行，与完整浏览器用例分开统计。
+
+输入路径不得用提高阈值、跳过或移动检查、延迟或省略预览与选区更新来换取通过。正文预览在每次输入后立即同步，渲染结果按块缓存并按块键控更新 DOM，未修改的块保留原节点；`MarkedField` 以 `defaultValue` 仅完成首帧挂载，但在拒收、归一化、撤销、外部替换和输入法组合结束后都必须在绘制前恢复受控值语义。修改输入、预览或字段组件后，运行 `node scripts/run-e2e.mjs tests/e2e/typing-perf.spec.ts` 与 `tests/e2e/body-edit.spec.ts` 验证。视觉截图基线 `tests/e2e/visual.spec.ts-snapshots/*-chromium-darwin.png` 以本机 macOS 27.0.1 arm64（`xcode-27`）为准生成，重录基线应在同版本系统上执行。
+
 ## 行为准则与贡献许可
 
 参与 Issues、Pull Request 和其他协作前，请阅读并遵守[行为准则](CODE_OF_CONDUCT.md)。项目代码按 [Apache-2.0](LICENSE) 发布；除非提交时明确说明另有许可，你提交到本仓库的内容按 Apache-2.0 授权。请只提交你有权贡献的内容；如果提交包含第三方素材，请写明来源和许可，并按 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 的现有做法补充署名。

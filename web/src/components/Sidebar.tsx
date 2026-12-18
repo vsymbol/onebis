@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useLocation } from 'react-router'
 import { Keyboard, PanelLeft, Settings } from 'lucide-react'
@@ -74,6 +74,31 @@ export function Sidebar({
   const { pathname } = useLocation()
   const scrollRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
+  const [hoverPreview, setHoverPreview] = useState(false)
+  const [focusPreview, setFocusPreview] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const suppressHover = useRef(false)
+  const previewOpen = collapsed && canToggle && (hoverPreview || focusPreview || menuOpen)
+  const railCollapsed = collapsed && !previewOpen
+
+  useEffect(() => {
+    setHoverPreview(false)
+    setFocusPreview(false)
+    if (!collapsed) suppressHover.current = false
+  }, [collapsed])
+
+  function toggle(event: React.MouseEvent<HTMLButtonElement>) {
+    if (!collapsed) {
+      // 鼠标还停在栏内时，刚收起不要立刻被 hover 重新展开；移出后恢复。
+      // 键盘激活时指针可能本就在栏外，不能让下一次进入也被挡掉。
+      suppressHover.current = event.detail > 0
+    } else {
+      suppressHover.current = false
+    }
+    setHoverPreview(false)
+    setFocusPreview(false)
+    onToggle()
+  }
 
   // 当前项的选中底是一块独立填充，只上下移动，导航行本身不动。
   useLayoutEffect(() => {
@@ -95,10 +120,39 @@ export function Sidebar({
         pill.dataset.ready = 'true'
       })
     }
-  }, [pathname, collapsed, locale, platformRail])
+  }, [pathname, railCollapsed, locale, platformRail])
 
   return (
-    <nav aria-label={copy.nav} className="desk-sidebar flex min-h-0 flex-col">
+    <nav
+      aria-label={copy.nav}
+      className="desk-sidebar flex min-h-0 flex-col"
+      data-rail-collapsed={railCollapsed ? '' : undefined}
+      data-preview-open={previewOpen ? '' : undefined}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== 'mouse' || !collapsed || !canToggle || suppressHover.current) return
+        setHoverPreview(true)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== 'mouse') return
+        suppressHover.current = false
+        setHoverPreview(false)
+      }}
+      onFocusCapture={(event) => {
+        if (collapsed && event.target instanceof HTMLElement && event.target.matches(':focus-visible')) {
+          setFocusPreview(true)
+        }
+      }}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusPreview(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && previewOpen && !menuOpen) {
+          setHoverPreview(false)
+          setFocusPreview(false)
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        }
+      }}
+    >
       <div className="desk-sidebar-brand">
         <NavLink to="/" end className="desk-sidebar-link desk-sidebar-brand-link">
           <img className="desk-sidebar-logo" src="/app-icon.png" width={24} height={24} alt="" />
@@ -113,7 +167,7 @@ export function Sidebar({
             aria-label={sidebarLabel}
             aria-expanded={!collapsed}
             title={sidebarLabel}
-            onClick={onToggle}
+            onClick={toggle}
           >
             <PanelLeft className="size-4" aria-hidden />
           </button>
@@ -123,10 +177,10 @@ export function Sidebar({
         <span ref={pillRef} className="desk-rail-pill" data-visible="false" aria-hidden />
         <NavGroups groups={nav} queue={queue} />
       </div>
-      <AiChip collapsed={collapsed} />
+      <AiChip collapsed={railCollapsed} />
       <div className="desk-side-footer">
         <div className="desk-side-tools">
-          <LocaleChip />
+          <LocaleChip onOpenChange={setMenuOpen} />
           <SchemeChip />
           <button
             type="button"

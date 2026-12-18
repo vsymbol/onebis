@@ -29,6 +29,23 @@ function writeMeta(root: string, id: string, contentPath: string): void {
 const CONTENT = (articleId: string) =>
   `{"id":"${articleId}","title":"Origin 测试稿","cover":{"art":"cover.png"},"blocks":[{"type":"paragraph","text":"一段可核对的测试内容。"}]}\n`
 
+const retrySleep = new Int32Array(new SharedArrayBuffer(4))
+
+function removeItemRoot(root: string): void {
+  // 页面关闭后，已接收的保存仍可能与删除交错；固定间隔重试，总等待上限 10 秒。
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try {
+      rmSync(root, { recursive: true, force: true })
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT') return
+      if (!['EBUSY', 'ENOTEMPTY', 'EPERM'].includes(code ?? '') || attempt === 99) throw error
+      Atomics.wait(retrySleep, 0, 0, 100)
+    }
+  }
+}
+
 export function createStagedArticle(id: string, options: { coverExists?: boolean } = {}): { id: string; sourcePath: string; cleanup: () => void } {
   const root = mkdtempSync(path.join(ARTICLES_DIR, `${id}-`))
   const articleId = path.basename(root)
@@ -40,7 +57,7 @@ export function createStagedArticle(id: string, options: { coverExists?: boolean
   return {
     id: articleId,
     sourcePath,
-    cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }),
+    cleanup: () => removeItemRoot(root),
   }
 }
 

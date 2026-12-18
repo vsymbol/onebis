@@ -1,3 +1,4 @@
+import katex from 'katex'
 import type { ImagePixelSize } from './imageSize.ts'
 
 /** 文中配图。file 为空表示图像还没落到稿件里。标题和画面说明只在稿件台使用，图注才进读者看见的正文。 */
@@ -172,24 +173,137 @@ export function esc(s: string): string {
 const CODE =
   'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.92em;background:#f3f3f1;padding:0 4px;'
 
-const BOLD = /\*\*(.+?)\*\*/g
-
-function inlineStrong(s: string): string {
-  return esc(s).replace(BOLD, '<strong>$1</strong>')
-}
-
 function inlineCodeStyle(studio: boolean): string {
   if (!studio) return CODE
   return 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.92em;background:var(--color-fill);padding:0 4px;'
 }
 
-/** 行内约定：反引号成段是代码，段外成对 ** 是加粗；要写字面记号就放进反引号里。 */
+const MATH_OPTIONS = { throwOnError: false, strict: 'ignore' } as const
+
+function renderMath(tex: string, displayMode: boolean): string {
+  return katex.renderToString(tex, { ...MATH_OPTIONS, displayMode })
+}
+
+function inlineMathEnd(text: string, from: number): number {
+  for (let i = from; i < text.length; i += 1) {
+    if (text[i] === '\\') {
+      i += 1
+      continue
+    }
+    if (text[i] !== '$') continue
+    if (i === from || /\s/.test(text[i - 1] ?? '')) continue
+    // 行内公式的结束符后面紧跟数字时，按货币写法保留原样。
+    if (/\d/.test(text[i + 1] ?? '')) continue
+    return i
+  }
+  return -1
+}
+
+type InlineAtom = { html: string } | { text: string }
+
+function inlineAtoms(text: string): InlineAtom[] {
+  const atoms: InlineAtom[] = []
+  let plain = ''
+  const flush = () => {
+    if (!plain) return
+    atoms.push({ text: plain })
+    plain = ''
+  }
+  for (let i = 0; i < text.length; ) {
+    const char = text[i]
+    if (char === '\\' && text[i + 1] === '$') {
+      plain += '$'
+      i += 2
+      continue
+    }
+    if (char !== '$') {
+      plain += char
+      i += 1
+      continue
+    }
+    if (text[i + 1] === '$') {
+      const end = text.indexOf('$$', i + 2)
+      if (end > i + 2 && text.slice(i + 2, end).trim() !== '') {
+        flush()
+        atoms.push({ html: renderMath(text.slice(i + 2, end).trim(), true) })
+        i = end + 2
+        continue
+      }
+      plain += '$'
+      i += 1
+      continue
+    }
+    const next = text[i + 1]
+    if (next && !/\s/.test(next)) {
+      const end = inlineMathEnd(text, i + 1)
+      if (end > i + 1) {
+        flush()
+        atoms.push({ html: renderMath(text.slice(i + 1, end), false) })
+        i = end + 1
+        continue
+      }
+    }
+    plain += '$'
+    i += 1
+  }
+  flush()
+  return atoms
+}
+
+type InlineToken = { kind: 'text' | 'html' | 'mark' | 'break'; value: string }
+
+function pushTextTokens(tokens: InlineToken[], value: string): void {
+  value.split('\n').forEach((line, lineIndex) => {
+    if (lineIndex > 0) tokens.push({ kind: 'break', value: '\n' })
+    line.split('**').forEach((piece, index, pieces) => {
+      if (piece) tokens.push({ kind: 'text', value: piece })
+      if (index < pieces.length - 1) tokens.push({ kind: 'mark', value: '**' })
+    })
+  })
+}
+
+function renderInlineSegment(text: string, studio: boolean): string {
+  const tokens: InlineToken[] = []
+  if (!studio) {
+    pushTextTokens(tokens, text)
+  } else {
+    for (const atom of inlineAtoms(text)) {
+      if ('html' in atom) tokens.push({ kind: 'html', value: atom.html })
+      else pushTextTokens(tokens, atom.text)
+    }
+  }
+  let out = ''
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!
+    if (token.kind !== 'mark') {
+      out += token.kind === 'text' ? esc(token.value) : token.value
+      continue
+    }
+    let close = i + 1
+    while (close < tokens.length && tokens[close]!.kind !== 'mark' && tokens[close]!.kind !== 'break') close += 1
+    if (close < tokens.length && tokens[close]!.kind === 'mark' && close > i + 1) {
+      const inner = tokens
+        .slice(i + 1, close)
+        .map((part) => (part.kind === 'text' ? esc(part.value) : part.value))
+        .join('')
+      out += `<strong>${inner}</strong>`
+      i = close
+      continue
+    }
+    out += '**'
+  }
+  return out
+}
+
+/** 行内约定：反引号成段是代码，段外成对 ** 是加粗；预览里再用 KaTeX 渲染 $...$ 与 $$...$$。 */
 export function renderInline(s: string, studio = false): string {
   const parts = s.split('`')
-  if (parts.length < 2 || parts.length % 2 === 0) return inlineStrong(s)
+  if (parts.length < 2 || parts.length % 2 === 0) return renderInlineSegment(s, studio)
   const code = inlineCodeStyle(studio)
   return parts
-    .map((part, i) => (i % 2 === 1 ? `<code style="${code}">${esc(part)}</code>` : inlineStrong(part)))
+    .map((part, i) =>
+      i % 2 === 1 ? `<code style="${code}">${esc(part)}</code>` : renderInlineSegment(part, studio),
+    )
     .join('')
 }
 
@@ -274,8 +388,34 @@ export function articleTextLength(blocks: Block[]): number {
   return total
 }
 
+/** 每个换行是一段；跨行的 $$ 行间公式合为同一段交给预览排版。 */
 function splitParas(text: string): string[] {
-  return text.split('\n').map((s) => s.trim()).filter(Boolean)
+  const out: string[] = []
+  let display: string[] | null = null
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (display) {
+      display.push(raw)
+      if (line.includes('$$')) {
+        out.push(display.join('\n').trim())
+        display = null
+      }
+      continue
+    }
+    if (!line) continue
+    if (line.startsWith('$$') && !line.slice(2).includes('$$')) {
+      display = [raw]
+      continue
+    }
+    out.push(line)
+  }
+  if (display) {
+    for (const raw of display) {
+      const line = raw.trim()
+      if (line) out.push(line)
+    }
+  }
+  return out
 }
 
 const BLOCK_GAP = '0.85em'
@@ -324,6 +464,30 @@ function blockImageKey(block: Block, sizes?: Readonly<Record<string, ImagePixelS
     .join(',')
 }
 
+function renderBlockEntries(
+  blocks: Block[],
+  mode: 'preview' | 'paste',
+  studio: boolean,
+  articleId = '',
+  chrome: StudioCodeChrome = CODE_CHROME_ZH,
+  sizes?: Readonly<Record<string, ImagePixelSize>>,
+): { block: Block; html: string }[] {
+  const chromeKey = `${chrome.copy}|${chrome.copyCode}|${chrome.expand}|${chrome.code}`
+  return blocks.map((b, i) => {
+    const key = `${mode}|${studio ? i : ''}|${articleId}|${chromeKey}|${blockImageKey(b, sizes)}`
+    let cache = blockHtmlCache.get(b)
+    if (!cache) {
+      cache = new Map()
+      blockHtmlCache.set(b, cache)
+    }
+    const hit = cache.get(key)
+    if (hit !== undefined) return { block: b, html: hit }
+    const html = renderBlock(b, mode, studio ? String(i) : undefined, articleId, studio, chrome, sizes)
+    cache.set(key, html)
+    return { block: b, html }
+  })
+}
+
 function renderBlockList(
   blocks: Block[],
   mode: 'preview' | 'paste',
@@ -332,21 +496,8 @@ function renderBlockList(
   chrome: StudioCodeChrome = CODE_CHROME_ZH,
   sizes?: Readonly<Record<string, ImagePixelSize>>,
 ): string {
-  const chromeKey = `${chrome.copy}|${chrome.copyCode}|${chrome.expand}|${chrome.code}`
-  return blocks
-    .map((b, i) => {
-      const key = `${mode}|${studio ? i : ''}|${articleId}|${chromeKey}|${blockImageKey(b, sizes)}`
-      let cache = blockHtmlCache.get(b)
-      if (!cache) {
-        cache = new Map()
-        blockHtmlCache.set(b, cache)
-      }
-      const hit = cache.get(key)
-      if (hit !== undefined) return hit
-      const html = renderBlock(b, mode, studio ? String(i) : undefined, articleId, studio, chrome, sizes)
-      cache.set(key, html)
-      return html
-    })
+  return renderBlockEntries(blocks, mode, studio, articleId, chrome, sizes)
+    .map(({ html }) => html)
     .join('')
 }
 
@@ -365,6 +516,16 @@ export function renderStudioBlocks(
   sizes?: Readonly<Record<string, ImagePixelSize>>,
 ): string {
   return renderBlockList(blocks, 'preview', true, articleId, chrome, sizes)
+}
+
+/** 与 renderStudioBlocks 共用同一渲染和逐块缓存，按块返回 HTML；预览按块增量更新 DOM 时使用。 */
+export function renderStudioBlockEntries(
+  blocks: Block[],
+  articleId?: string,
+  chrome: StudioCodeChrome = CODE_CHROME_ZH,
+  sizes?: Readonly<Record<string, ImagePixelSize>>,
+): { block: Block; html: string }[] {
+  return renderBlockEntries(blocks, 'preview', true, articleId, chrome, sizes)
 }
 
 /**
@@ -510,9 +671,9 @@ function renderBlock(
 ): string {
   switch (b.type) {
     case 'section':
-      return `<section${mark(anchor)} style="margin:2.2em 0 1em;padding:14px 16px;background:${INK};"><h2 style="margin:0;font-family:${FONT};font-size:${SIZE.section};color:#fff;font-weight:600;line-height:1.35;"><span style="color:${BRICK};margin-right:0.4em;">${esc(b.no)}</span>${esc(b.title)}</h2></section>`
+      return `<section${mark(anchor)} style="margin:2.2em 0 1em;padding:14px 16px;background:${INK};"><h2 style="margin:0;font-family:${FONT};font-size:${SIZE.section};color:#fff;font-weight:600;line-height:1.35;"><span style="color:${BRICK};margin-right:0.4em;">${esc(b.no)}</span>${studio ? renderInline(b.title, true) : esc(b.title)}</h2></section>`
     case 'term':
-      return `<p style="margin:0 0 ${BLOCK_GAP};padding:12px 14px;background:${readingFill(studio)};font-family:${FONT};line-height:1.7;"><span${mark(anchor ? `${anchor}.name` : undefined)} style="font-weight:600;color:${readingInk(studio)};font-size:${SIZE.term};margin-right:0.5em;">${esc(b.name)}&nbsp;</span><span${mark(anchor ? `${anchor}.text` : undefined)} style="font-size:${SIZE.term};color:${readingMuted(studio)};">${renderInline(b.text, studio)}</span></p>`
+      return `<p style="margin:0 0 ${BLOCK_GAP};padding:12px 14px;background:${readingFill(studio)};font-family:${FONT};line-height:1.7;"><span${mark(anchor ? `${anchor}.name` : undefined)} style="font-weight:600;color:${readingInk(studio)};font-size:${SIZE.term};margin-right:0.5em;">${studio ? renderInline(b.name, true) : esc(b.name)}&nbsp;</span><span${mark(anchor ? `${anchor}.text` : undefined)} style="font-size:${SIZE.term};color:${readingMuted(studio)};">${renderInline(b.text, studio)}</span></p>`
     case 'heading':
       return `<h3${mark(anchor)} style="margin:2em 0 0.35em;font-family:${FONT};font-size:${SIZE.body};color:${readingInk(studio)};font-weight:600;line-height:1.4;">${renderInline(b.text, studio)}</h3>`
     case 'paragraph':

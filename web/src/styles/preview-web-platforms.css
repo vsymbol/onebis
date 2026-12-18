@@ -200,6 +200,7 @@
 .zhihu-main-tabs { position: sticky; z-index: 7; bottom: 0; display: flex; align-items: center; justify-content: space-around; box-sizing: border-box; height: --spacing(14); padding-bottom: --spacing(2.5); border-top: 1px solid var(--preview-line); background: var(--color-surface); color: var(--preview-muted); }
 .zhihu-main-tabs .preview-action-button { flex: 1; flex-direction: column; gap: 0; min-width: 0; min-height: --spacing(10); font-size: var(--text-2xs); }
 .zhihu-main-tabs .preview-action-button[data-active="true"] { color: var(--color-ink); }
+.zhihu-kanshan-icon { width: --spacing(7.5); height: --spacing(7.5); background: currentColor; mask: url('../assets/channel/zhihu-kanshan.png') center / contain no-repeat; }
 .zhihu-main-tabs .zhihu-main-publish { flex: none; width: --spacing(12); height: --spacing(8); min-height: --spacing(8); border-radius: var(--radius-full); background: var(--color-preview-zhihu); color: var(--color-white); }
 .device-phone .preview-stage:has(.zhihu-main-tabs) { padding-bottom: 0; background: var(--color-surface); }
 
@@ -1054,4 +1055,12 @@
     font-size: 17px;
     line-height: 26px;
   }
+}
+
+/* 右栏里的行间公式不撑破正文栏，窄屏时横向滚动查看。 */
+.phone-body .katex-display,
+.outbox-block-body .katex-display,
+.md-read .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
 }

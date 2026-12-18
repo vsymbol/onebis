@@ -89,8 +89,8 @@ export function publishedTimeLabel(
   if (!iso) return undefined
   if (format === 'relative') return relativeTime(iso, Date.now(), copy, locale)
   if (format === 'longCalendar') {
-    const date = new Date(iso)
-    return copy.platformPreview.longCalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate())
+    const [year, month, day] = calendarDay(iso).split('-').map(Number)
+    return copy.platformPreview.longCalendarDate(year!, month!, day!)
   }
   if (format === 'datetime') {
     return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-CN', {

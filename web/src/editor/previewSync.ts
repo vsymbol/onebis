@@ -213,6 +213,20 @@ const PREVIEW_SELECTION = 'preview-source-selection'
 
 let markedFocus: HTMLElement[] = []
 
+type PaintedSelection = {
+  field: HTMLElement
+  anchor: string
+  hits: HTMLElement[]
+}
+
+// 连续改字时预览节点通常没变。重建 Range/Highlight 会让浏览器同步重排右栏，
+// 即使高亮范围完全相同也一样；按预览根保留上一次结果，节点被替换后再重建。
+const paintedSelections = new WeakMap<HTMLElement, PaintedSelection>()
+
+function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boolean {
+  return a.length === b.length && a.every((el, index) => el === b[index])
+}
+
 function markFocused(hits: HTMLElement[]) {
   for (const el of markedFocus) {
     if (!hits.includes(el)) el.classList.remove('is-focused')
@@ -226,10 +240,14 @@ function anchorsInPreview(preview: ParentNode, anchors: readonly string[]): HTML
 }
 
 function selectionHits(root: ParentNode, field: HTMLElement): HTMLElement[] {
-  const source = sourceBrick(field)
   const card = field.closest('.body-card')
-  const useCard = card instanceof HTMLElement && source === card
   const anchor = field.getAttribute('data-edit') ?? ''
+  // 只有一个锚点时，整块与当前格的查询结果相同，无需为判断 sourceBrick 强制布局。
+  if (!(card instanceof HTMLElement) || card.querySelectorAll('[data-edit]').length === 1) {
+    return anchorsInPreview(root, [anchor])
+  }
+  const source = sourceBrick(field)
+  const useCard = source === card
   return anchorsInPreview(root, useCard ? anchorsIn(card) : [anchor])
 }
 
@@ -249,18 +267,33 @@ function inDocumentOrder(hits: HTMLElement[]): HTMLElement[] {
  */
 export function paintPreviewSelection(previewRoot: HTMLElement, editRoot: ParentNode | null, anchor: string) {
   const registry = typeof Highlight === 'undefined' ? undefined : CSS.highlights
-  registry?.delete(PREVIEW_SELECTION)
+  const previous = paintedSelections.get(previewRoot)
   if (!anchor || !editRoot) {
+    if (previous) {
+      registry?.delete(PREVIEW_SELECTION)
+      paintedSelections.delete(previewRoot)
+    }
     markFocused([])
     return
   }
   const field = editRoot.querySelector(`[data-edit="${CSS.escape(anchor)}"]`)
   if (!(field instanceof HTMLElement)) {
+    if (previous) {
+      registry?.delete(PREVIEW_SELECTION)
+      paintedSelections.delete(previewRoot)
+    }
     markFocused([])
     return
   }
-  const hits = inDocumentOrder(selectionHits(previewRoot, field).filter((el) => el.isConnected))
+  // 连续改字不会替换预览节点。每次重新查询、排序和增删 class 会让一个输入任务
+  // 多出上百毫秒；字段、锚点和节点连接关系都没变时直接复用上一次的命中集合。
+  const canReuse = previous?.field === field && previous.anchor === anchor && previous.hits.every((el) => el.isConnected)
+  const hits = canReuse ? previous.hits : inDocumentOrder(selectionHits(previewRoot, field).filter((el) => el.isConnected))
+  const unchanged = canReuse || (previous?.field === field && previous.anchor === anchor && sameElements(previous.hits, hits))
+  if (unchanged) return
   markFocused(hits)
+  registry?.delete(PREVIEW_SELECTION)
+  paintedSelections.set(previewRoot, { field, anchor, hits })
   const first = hits[0]
   const last = hits[hits.length - 1]
   if (!registry || !first || !last) return
@@ -495,6 +528,18 @@ function cardAtTop(scroller: HTMLElement): HTMLElement | null {
   const viewport = scroller.getBoundingClientRect()
   const cards = [...scroller.querySelectorAll<HTMLElement>('.body-card')].filter(shown)
   return elementAtEdge(cards, viewport.top, Math.min(window.innerHeight, viewport.bottom), 'top')
+}
+
+/** 目标卡片没有整体越过滚动区上沿时，它的高度变化不会推走更上方的内容。 */
+export function inputKeepsShipScroll(root: HTMLElement, target: EventTarget | null, inputType: string): boolean {
+  if (inputType.startsWith('history') || !(target instanceof Element)) return false
+  const field = target.closest('[data-edit]')
+  const card = field?.closest('.body-card')
+  const scroller = field?.closest('.ship-scroll')
+  if (!(field instanceof HTMLElement) || !(card instanceof HTMLElement) || !card.closest('.body-card-list')) return false
+  if (!(scroller instanceof HTMLElement)) return false
+  // 长 textarea 会在卡片内部滚动，不能用字段自身的顶边判断它是否在视口上方。
+  return card.getBoundingClientRect().bottom >= scroller.getBoundingClientRect().top - 1
 }
 
 /** 记下滚动区上沿那一块。滚动锚定已关闭，改稿前要自己记下屏幕位置。 */

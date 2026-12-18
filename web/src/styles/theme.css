@@ -22,6 +22,13 @@
   initial-value: 0px;
 }
 
+/* 临时展开只改变侧栏自身宽度；正文留白继续使用 --desk-inset。 */
+@property --sidebar-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* 预览栏轨道宽度：打开时取预览宽度令牌，收起时归零，由弹簧曲线插值。
    窄屏浮层不占轨道，另用同一条空间轨从右侧推入。 */
 @property --active-preview-width {

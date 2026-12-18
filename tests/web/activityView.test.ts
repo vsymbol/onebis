@@ -26,6 +26,18 @@ test('预览详情按平台显示对应日期格式', () => {
   expect(publishedTimeLabel(null, 'datetime', copyZh, 'zh')).toBeUndefined()
 })
 
+test('长日期把纯日期作为稿件日历日，完整时间仍按本地时区显示', () => {
+  const originalTZ = process.env.TZ
+  process.env.TZ = 'America/Los_Angeles'
+  try {
+    expect(publishedTimeLabel('2026-11-20', 'longCalendar', copyZh, 'zh')).toBe('2026年11月20日')
+    expect(publishedTimeLabel('2026-11-20T09:30:00+08:00', 'longCalendar', copyZh, 'zh')).toBe('2026年11月19日')
+  } finally {
+    if (originalTZ === undefined) delete process.env.TZ
+    else process.env.TZ = originalTZ
+  }
+})
+
 test('同一人同一字段的连续保存合并成一条', () => {
   const groups = groupActivity([
     row('2026-12-03T10:20:00.000Z'),

@@ -43,7 +43,7 @@ test('侧栏按稿件形态列出渠道', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '视频号定位' })).toHaveCount(0)
 })
 
-test('收起侧栏后渠道分组不另做卡片，图标仍与标志对齐', async ({ page }) => {
+test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const nav = page.getByRole('navigation', { name: '导航' })
@@ -65,6 +65,8 @@ test('收起侧栏后渠道分组不另做卡片，图标仍与标志对齐', as
     )
   const open = await paint()
   expect(open[0]?.background).toBe('rgba(0, 0, 0, 0)')
+  // 首屏落位完成后再测过渡，否则 is-inset-snap 会关掉侧栏动画。
+  await expect(page.locator('.desk')).not.toHaveClass(/is-inset-snap/)
   const toggleBox = () =>
     nav.evaluate((root) => {
       const logo = root.querySelector('.desk-sidebar-logo')
@@ -81,33 +83,131 @@ test('收起侧栏后渠道分组不另做卡片，图标仍与标志对齐', as
     expect(Math.abs(metrics!.toggle.width - metrics!.logo.width)).toBeLessThan(1)
     expect(Math.abs(metrics!.toggle.height - metrics!.logo.height)).toBeLessThan(1)
   }
+  const mainPadding = () => page.locator('.desk-main').evaluate((element) => getComputedStyle(element).paddingLeft)
+  const settled = () =>
+    nav.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
+    )
+  const geometryAt = (time: number) =>
+    nav.evaluate((root, currentTime) => {
+      const animations = root.getAnimations({ subtree: true })
+      animations.forEach((animation) => {
+        animation.pause()
+        animation.currentTime = currentTime
+      })
+      const box = (selector: string) => {
+        const rect = root.querySelector(selector)!.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+      }
+      const logo = box('.desk-sidebar-logo')
+      const toggle = box('.desk-sidebar-toggle')
+      const overlap = Math.min(logo.right, toggle.right) - Math.max(logo.left, toggle.left) > 0 &&
+        Math.min(logo.bottom, toggle.bottom) - Math.max(logo.top, toggle.top) > 0
+      const sidebarWidth = root.getBoundingClientRect().width
+      animations.forEach((animation) => animation.play())
+      return { overlap, sidebarWidth, logo, toggle }
+    }, time)
   sameCell(await toggleBox())
+  expect(await mainPadding()).toBe('216px')
+
   await nav.getByRole('button', { name: '收起侧栏' }).click()
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
-  const expand = nav.getByRole('button', { name: '展开侧栏' })
-  await expect(expand).toBeVisible()
-  // 等栏宽和图标位移动画结束再做几何测量。
-  await nav.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
-  sameCell(await toggleBox())
+  await expect(nav.getByRole('button', { name: '展开侧栏' })).toHaveCount(0)
+  await expect.poll(mainPadding).toBe('72px')
+  await settled()
   expect(await paint()).toEqual(open)
-  const aligned = await nav.evaluate((root) => {
+  const logoAligned = await nav.evaluate((root) => {
     const logo = root.querySelector('.desk-sidebar-logo')
-    const toggle = root.querySelector('.desk-sidebar-toggle')
     const marks = [...root.querySelectorAll('.desk-nav-kind .desk-rail-slot')]
-    if (!(logo instanceof HTMLElement) || !(toggle instanceof HTMLElement) || marks.length === 0) return null
+    if (!(logo instanceof HTMLElement) || marks.length === 0) return null
     const mid = (element: Element) => {
       const box = element.getBoundingClientRect()
       return box.left + box.width / 2
     }
-    const logoMid = mid(logo)
-    const deltas = [Math.abs(mid(toggle) - logoMid), ...marks.map((mark) => Math.abs(mid(mark) - logoMid))]
-    return Math.max(...deltas)
+    return Math.max(...marks.map((mark) => Math.abs(mid(mark) - mid(logo))))
   })
-  expect(aligned).not.toBeNull()
-  expect(aligned!).toBeLessThan(1)
+  expect(logoAligned).not.toBeNull()
+  expect(logoAligned!).toBeLessThan(1)
+
+  // 点击收起后指针仍在栏内，不应立刻被 hover 重新弹开。
+  await expect(nav.getByRole('button', { name: '展开侧栏' })).toHaveCount(0)
+  await page.mouse.move(700, 500)
+  await nav.hover()
+  await expect(nav).toHaveAttribute('data-preview-open', '')
+  const expand = nav.getByRole('button', { name: '展开侧栏' })
+  await expect(expand).toBeVisible()
+  const widths: number[] = []
+  for (const time of [0, 80, 160]) {
+    const frame = await geometryAt(time)
+    expect(frame.overlap, `展开第 ${time}ms 的 Logo 与开关几何：${JSON.stringify(frame)}`).toBe(false)
+    widths.push(frame.sidebarWidth)
+  }
+  expect(widths[0]).toBeLessThan(80)
+  expect(widths[2]).toBeGreaterThan(widths[0])
+  await settled()
+  expect(await nav.evaluate((root) => root.getBoundingClientRect().width)).toBeCloseTo(200, 0)
+  sameCell(await toggleBox())
+  expect(await mainPadding()).toBe('72px')
+
+  await page.mouse.move(700, 500)
+  await expect(nav).not.toHaveAttribute('data-preview-open', '')
+  await expect(expand).toHaveCount(0)
+  await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  expect(await mainPadding()).toBe('72px')
+
+  await nav.hover()
+  await expect(expand).toBeVisible()
   await expand.click()
   await expect(page.locator('.desk')).not.toHaveClass(/is-collapsed/)
   await expect(nav.getByRole('button', { name: '收起侧栏' })).toBeVisible()
+  await page.mouse.move(700, 500)
+  await expect(page.locator('.desk')).not.toHaveClass(/is-collapsed/)
+  await expect.poll(mainPadding).toBe('216px')
+})
+
+test('键盘进入收起侧栏时临时展开，Escape 移出预览', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('studio-sidebar', 'collapsed'))
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: '导航' })
+  await expect(nav.getByRole('button', { name: '展开侧栏' })).toHaveCount(0)
+
+  await page.keyboard.press('Tab')
+  await expect(nav).toHaveAttribute('data-preview-open', '')
+  const expand = nav.getByRole('button', { name: '展开侧栏' })
+  await expect(expand).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(expand).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(nav).not.toHaveAttribute('data-preview-open', '')
+  await expect(expand).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(nav).toHaveAttribute('data-preview-open', '')
+  await expect(expand).toBeVisible()
+  await expand.press('Enter')
+  await expect(page.locator('.desk')).not.toHaveClass(/is-collapsed/)
+  await page.mouse.move(700, 500)
+  await nav.getByRole('button', { name: '收起侧栏' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  await nav.hover()
+  await expect(nav).toHaveAttribute('data-preview-open', '')
+})
+
+test.describe('触屏侧栏', () => {
+  test.use({ hasTouch: true })
+
+  test('收起后保留展开按钮', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    const nav = page.getByRole('navigation', { name: '导航' })
+    await nav.getByRole('button', { name: '收起侧栏' }).click()
+    await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+    const expand = nav.getByRole('button', { name: '展开侧栏' })
+    await expect(expand).toBeVisible()
+    await expand.click()
+    await expect(page.locator('.desk')).not.toHaveClass(/is-collapsed/)
+  })
 })
 
 test('底栏工具展开时合成一行图标，收起后竖排，并与渠道图标同轴', async ({ page }) => {
@@ -160,7 +260,10 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
 
   await nav.getByRole('button', { name: '收起侧栏' }).click()
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
-  await nav.evaluate((root) => Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+  // 动画可能在中途被新的过渡取消，finished 会以 AbortError 拒绝；取消也代表等待结束。
+  await nav.evaluate((root) =>
+    Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined))),
+  )
   const collapsed = await geometry()
   expect(collapsed.icons).toHaveLength(4)
   expect(new Set(collapsed.icons.map((icon) => Math.round(icon.x))).size).toBe(1)
@@ -168,6 +271,14 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
   expect(collapsed.icons[1]?.top).toBeGreaterThan(collapsed.icons[0]?.top ?? 0)
   expect(collapsed.icons[2]?.top).toBeGreaterThan(collapsed.icons[1]?.top ?? 0)
   expect(collapsed.icons[3]?.top).toBeGreaterThan(collapsed.icons[2]?.top ?? 0)
+
+  await nav.getByRole('combobox', { name: '语言' }).click()
+  const languageOption = page.getByRole('option', { name: 'English' })
+  await languageOption.hover()
+  await expect(nav).toHaveAttribute('data-preview-open', '')
+  await page.keyboard.press('Escape')
+  await page.mouse.move(700, 500)
+  await expect(nav).not.toHaveAttribute('data-preview-open', '')
 })
 
 test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一张稿纸', async ({ page }) => {

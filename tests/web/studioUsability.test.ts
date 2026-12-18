@@ -207,7 +207,7 @@ test('模型、技能、MCP 直接列在侧栏 AI 能力分组里，也在命令
   expect(palette).toMatch(/to: '\/llm'/)
   expect(palette).toMatch(/to: '\/mcp'/)
   expect(shell).toMatch(/AiChip/)
-  expect(shell).toMatch(/<NavGroups groups=\{nav\} queue=\{queue\} \/>\s*<\/div>\s*<AiChip collapsed=\{collapsed\} \/>/)
+  expect(shell).toMatch(/<NavGroups groups=\{nav\} queue=\{queue\} \/>\s*<\/div>\s*<AiChip collapsed=\{railCollapsed\} \/>/)
   const chip = readFileSync(join(root, '../../web/src/components/AiChip.tsx'), 'utf8')
   expect(chip).toMatch(/'\/llm'/)
   expect(chip).toMatch(/'\/skills'/)

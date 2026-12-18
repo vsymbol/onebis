@@ -37,7 +37,8 @@ export function useEditStack<T>({
 
   const [size, setSize] = useState({ past: 0, future: 0 })
   const sync = useCallback(() => {
-    setSize({ past: historyRef.current.past.length, future: historyRef.current.future.length })
+    const next = { past: historyRef.current.past.length, future: historyRef.current.future.length }
+    setSize((prev) => prev.past === next.past && prev.future === next.future ? prev : next)
   }, [])
 
   const record = useCallback((before: T, after: T, group: string) => {

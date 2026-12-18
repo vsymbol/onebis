@@ -98,6 +98,11 @@ function hasDraft(rows: string[]): boolean {
   return rows.some((row) => row.trim())
 }
 
+/** 差异只用于审阅；写作和空闲时不能为隐藏面板扫描整篇当前稿。 */
+export function reviewHunks(phase: 'idle' | 'writing' | 'review', value: string, current: string) {
+  return phase === 'review' ? diffHunks(value, current) : []
+}
+
 type WriteSlot = {
   id: string
   label: string
@@ -220,7 +225,7 @@ export function LlmFieldWrite({
   // 生成中的文字在 drafts；审阅时只看提案里正在看的那一版。
   const proposal = proposals[picked]
   const current = phase === 'review' && proposal ? viewedText(proposal) : (drafts[picked] ?? '')
-  const hunks = useMemo(() => diffHunks(value, current), [value, current])
+  const hunks = useMemo(() => reviewHunks(phase, value, current), [phase, value, current])
 
   useEffect(() => {
     if (phase !== 'review') return

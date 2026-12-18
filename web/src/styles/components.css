@@ -21,14 +21,16 @@
 }
 
 /* 首屏第一次判断稿纸宽度时直接落位，不重放侧栏开合。 */
-.desk.is-inset-snap {
+.desk.is-inset-snap,
+.desk.is-inset-snap .desk-sidebar {
   transition: none;
 }
 
 /* 顶部胶囊和预览轨道都用同一条空间弹簧推拉。 */
 
 @media (prefers-reduced-motion: reduce) {
-  .desk {
+  .desk,
+  .desk-sidebar {
     transition: none;
   }
 }
@@ -36,10 +38,11 @@
 /* 平台渠道轨是浮在画布上的独立导航层，保留圆角轮廓、玻璃材质和投影。
    稿单仍直接使用画布，不给平台资料导航和稿件列表另铺第二套背景。 */
 .desk-sidebar {
+  --sidebar-width: var(--spacing-sidebar);
   grid-area: 1 / 1;
   justify-self: start;
   z-index: 5;
-  width: calc(var(--desk-inset) - --spacing(4));
+  width: calc(var(--sidebar-width) - --spacing(4));
   margin: --spacing(2);
   padding: --spacing(3.5) --spacing(2) --spacing(2.5);
   background-color: var(--color-glass);
@@ -48,6 +51,18 @@
   box-shadow: var(--shadow-glass);
   backdrop-filter: var(--backdrop-side);
   overflow: hidden;
+  transition:
+    --sidebar-width var(--duration-panel) var(--ease-spring),
+    box-shadow var(--duration-fast) var(--ease-effect);
+}
+
+.desk-sidebar[data-rail-collapsed] {
+  --sidebar-width: var(--spacing-sidebar-collapsed);
+}
+
+.desk-sidebar[data-preview-open] {
+  z-index: 20;
+  box-shadow: var(--shadow-pop);
 }
 
 .desk-sidebar-link {
@@ -118,15 +133,13 @@
   filter: var(--filter-channel-mono);
 }
 
-/* Onebis 图标和下面的图标共用一个 24 像素格子，中心落在同一条竖线上。展开、收起都这样排。
-   收起时图标和开关上下叠放，高度跟着弹簧一起长，导航列表随之下移，不瞬跳。 */
+/* Onebis 图标、展开开关和下面的导航图标共用一个 24 像素格子。 */
 .desk-sidebar-brand {
   display: flex;
   align-items: center;
   gap: --spacing(1);
   height: --spacing(8);
   margin-bottom: --spacing(3);
-  transition: height var(--duration-panel) var(--ease-spring);
 }
 
 /* 四层文字：产品名 15 像素、字重 650，渠道名 13 像素，分组名 12 像素浅色，底栏工具同样 13 像素再浅一档。选中只加底色，渠道名再加字重。产品名始终最重。 */
@@ -184,6 +197,24 @@
   }
 }
 
+/* 桌面端折叠后隐藏开关，改为悬停临时展开。 */
+.desk-sidebar[data-rail-collapsed] .desk-sidebar-toggle {
+  display: none;
+}
+
+/* 触屏没有悬浮预览，保留开关和原来的纵向位置。 */
+@media (hover: none) {
+  .desk-sidebar[data-rail-collapsed] .desk-sidebar-toggle {
+    display: grid;
+  }
+
+  .desk-sidebar[data-rail-collapsed] .desk-sidebar-brand {
+    flex-direction: column;
+    align-items: center;
+    height: calc(--spacing(8) + --spacing(1) + --spacing(6));
+  }
+}
+
 /* 当前项字重加粗。占位按粗体宽度算，切换时侧栏不再跟着变宽。
    收起时文字随栏宽收窄并淡出，不瞬时抽走，避免行内文字闪断。 */
 .desk-sidebar-link__label {
@@ -197,7 +228,7 @@
     opacity var(--duration-fast) var(--ease-effect) 120ms;
 }
 
-.desk.is-collapsed .desk-sidebar-link__label {
+.desk-sidebar[data-rail-collapsed] .desk-sidebar-link__label {
   max-width: 0;
   opacity: 0;
   pointer-events: none;
@@ -235,7 +266,7 @@
     opacity var(--duration-fast) var(--ease-effect) 120ms;
 }
 
-.desk.is-collapsed .desk-sidebar-link__count {
+.desk-sidebar[data-rail-collapsed] .desk-sidebar-link__count {
   min-width: 0;
   max-width: 0;
   opacity: 0;
@@ -256,22 +287,15 @@
 }
 
 /* 收起后图标在轨内居中，左右留白相同；隐藏的文字不再贡献 flex 间距。 */
-.desk.is-collapsed .desk-sidebar-link {
+.desk-sidebar[data-rail-collapsed] .desk-sidebar-link {
   justify-content: center;
   gap: 0;
 }
 
-.desk.is-collapsed .desk-sidebar-link.desk-sidebar-brand-link {
+/* 品牌行占满栏内宽度，Logo 与下方图标保持同一条中轴线。 */
+.desk-sidebar[data-rail-collapsed] .desk-sidebar-link.desk-sidebar-brand-link {
   width: 100%;
   flex: none;
-}
-
-/* 收起后这颗按钮仍是 24 像素，排在 Onebis 图标下面并居中。
-   整块高度取图标格、间距和按钮之和，由过渡长出，导航列表跟着下移。 */
-.desk.is-collapsed .desk-sidebar-brand {
-  flex-direction: column;
-  align-items: center;
-  height: calc(--spacing(8) + --spacing(1) + --spacing(6));
 }
 
 /* 稿件分组不再套卡片。组与组之间留出空隙。
@@ -293,7 +317,7 @@
   transition: opacity var(--duration-fast) var(--ease-effect) 120ms;
 }
 
-.desk.is-collapsed .desk-nav-kind__title {
+.desk-sidebar[data-rail-collapsed] .desk-nav-kind__title {
   opacity: 0;
   transition-delay: 0ms;
 }
@@ -557,13 +581,13 @@
   text-align: left;
 }
 
-.desk.is-collapsed .desk-side-tools {
+.desk-sidebar[data-rail-collapsed] .desk-side-tools {
   flex-direction: column;
   gap: --spacing(1);
   padding-left: 0;
 }
 
-.desk.is-collapsed .desk-side-tools__divider {
+.desk-sidebar[data-rail-collapsed] .desk-side-tools__divider {
   width: --spacing(4);
   height: 1px;
   margin: --spacing(0.5) 0;
@@ -608,7 +632,7 @@
     opacity var(--duration-fast) var(--ease-effect) 120ms;
 }
 
-.desk.is-collapsed .ai-nav-meta {
+.desk-sidebar[data-rail-collapsed] .ai-nav-meta {
   max-width: 0;
   opacity: 0;
   pointer-events: none;
@@ -5046,8 +5070,8 @@ mark.gen {
 
 .film-phone-bar {
   position: absolute;
-  right: 4%;
-  bottom: 4%;
+  right: --spacing(1.5);
+  bottom: --spacing(6.5);
   left: 4%;
   z-index: 2;
   display: flex;
@@ -5055,6 +5079,10 @@ mark.gen {
   justify-content: space-between;
   gap: --spacing(3);
   color: var(--film-foreground);
+}
+
+.film-phone-wechat-channels[data-preview-scene="detail"] .film-phone-bar {
+  bottom: --spacing(12.5);
 }
 
 .film-phone-author {
@@ -5068,8 +5096,8 @@ mark.gen {
   display: grid;
   flex: none;
   place-items: center;
-  width: --spacing(10);
-  height: --spacing(10);
+  width: --spacing(10.5);
+  height: --spacing(10.5);
   overflow: hidden;
   border: 1px solid color-mix(in oklch, var(--color-white) 68%, transparent);
   border-radius: var(--radius-full);
@@ -5127,12 +5155,20 @@ mark.gen {
   position: static;
   margin-left: auto;
   flex-direction: row;
-  gap: --spacing(5.5);
+  gap: 0;
+}
+
+.film-phone-bar .film-phone-actions .film-action {
+  align-items: flex-start;
+  width: --spacing(13);
+  min-width: --spacing(13);
+  height: --spacing(12.5);
+  min-height: --spacing(12.5);
 }
 
 .film-phone-bar .film-phone-actions svg {
-  width: --spacing(5.5);
-  height: --spacing(5.5);
+  width: --spacing(7.5);
+  height: --spacing(7.5);
   stroke-width: 1.8;
 }
 
@@ -5387,14 +5423,14 @@ mark.gen {
   .film-phone-follow {
     display: none;
   }
-
-  .film-phone-bar .film-phone-actions {
-    gap: --spacing(3);
-  }
 }
 
 .film-phone-wechat-channels .film-phone-copy {
-  padding-bottom: calc(--spacing(20) + --spacing(4));
+  padding-bottom: --spacing(24);
+}
+
+.film-phone-wechat-channels[data-preview-scene="detail"] .film-phone-copy {
+  padding-bottom: --spacing(30);
 }
 
 .film-phone-empty {
@@ -10676,8 +10712,10 @@ pre {
 }
 
 /* 预览图样。右栏只放这一只设备：手机按栏的宽和高缩放，浏览器用 Safari 铺满。
-   手机按 iPhone 18 Pro 正面：屏幕 402×874、圆角 62、连续曲率，玻璃边 1.2 毫米。
-   外沿一条高光，内沿一条压边。屏幕铺满圆角面。场景切换贴在屏幕内容上方。
+   手机按 iPhone 18 Pro 正面：屏幕 402×874、连续曲率，玻璃边 1.2 毫米。
+   外框与屏幕用同一条连续曲率超椭圆，横纵半径分别按宽高分配；屏幕半径减去一圈中框宽度，中框宽度不变。
+   中框用深空钛的斜向明暗过渡，外沿高光、内沿压边；两侧按键绝对定位在中框上。
+   屏幕铺满圆角面。场景切换贴在屏幕内容上方。
    文字列只留这一处：上和左右 16/402，底部 34/402。 */
 .pane-preview:has(.device-phone),
 .pane-preview:has(.device-browser) {
@@ -10701,13 +10739,62 @@ pre {
   margin: 0;
   aspect-ratio: 416.49 / 888.49;
   zoom: min(calc(100cqi / var(--phone-frame-width)), calc(100cqb / var(--phone-frame-height)));
-  border-radius: 16.63% / 7.8%;
-  corner-shape: squircle;
-  background: var(--color-surface);
-  border: 1px solid color-mix(in oklch, white 36%, var(--color-bezel));
+  border-radius: 18.97% / 9.28%;
+  corner-shape: superellipse(1.13);
+  /* 中框只露出屏幕外一圈，用斜向渐变模拟钛金属的受光面与背光面。 */
+  background: linear-gradient(
+    105deg,
+    color-mix(in oklch, var(--color-bezel) 62%, black) 0%,
+    color-mix(in oklch, var(--color-bezel) 88%, white) 22%,
+    color-mix(in oklch, var(--color-bezel) 78%, black) 52%,
+    color-mix(in oklch, var(--color-bezel) 84%, white) 78%,
+    color-mix(in oklch, var(--color-bezel) 58%, black) 100%
+  );
+  border: 1px solid color-mix(in oklch, black 30%, var(--color-bezel));
   box-shadow:
-    inset 0 0 0 1px color-mix(in oklch, black 48%, transparent),
+    inset 0 0 0 1px color-mix(in oklch, white 42%, transparent),
     var(--shadow-row);
+}
+
+/* 两侧按键：左侧静音键与音量两键，右侧电源键。用一条窄带按纵向分段画，
+   挂在边框外侧，不进可读区，也不拦预览点击。 */
+.device-phone::before,
+.device-phone::after {
+  position: absolute;
+  top: 0;
+  width: --spacing(0.5);
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  content: '';
+  pointer-events: none;
+}
+.device-phone::before {
+  left: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0 16.5%,
+    var(--color-bezel) 16.5% 19.9%,
+    transparent 19.9% 23.5%,
+    var(--color-bezel) 23.5% 30.2%,
+    transparent 30.2% 32.3%,
+    var(--color-bezel) 32.3% 39.1%,
+    transparent 39.1% 100%
+  );
+  box-shadow: inset 1px 0 0 color-mix(in oklch, white 34%, transparent);
+}
+.device-phone::after {
+  right: 0;
+  transform: translateX(100%);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0 28.1%,
+    var(--color-bezel) 28.1% 38.9%,
+    transparent 38.9% 100%
+  );
+  box-shadow: inset -1px 0 0 color-mix(in oklch, white 34%, transparent);
 }
 
 .device-phone .device-screen {
@@ -10718,8 +10805,8 @@ pre {
   overflow: hidden;
   /* 场景高度差很大时不让滚动锚定在换景中途改写 scrollTop，避免打断场景过渡。 */
   overflow-anchor: none;
-  border-radius: 15.42% / 7.09%;
-  corner-shape: squircle;
+  border-radius: 17.85% / 8.6%;
+  corner-shape: superellipse(1.13);
   background: var(--color-surface);
   scrollbar-width: none;
 }
@@ -11012,7 +11099,11 @@ pre {
 }
 
 .device-phone .film-phone-wechat-channels .film-phone-copy {
-  padding: --spacing(8) 4% calc(--spacing(20) + --spacing(4));
+  padding: --spacing(8) 4% var(--film-channels-copy-clearance, --spacing(24));
+}
+
+.device-phone .film-phone-wechat-channels[data-preview-scene="detail"] .film-phone-copy {
+  --film-channels-copy-clearance: --spacing(30);
 }
 
 .device-phone .film-phone-douyin .film-phone-actions {
