@@ -4797,12 +4797,12 @@ mark.gen {
 /* 公众号文章的标题和正文排印。 */
 .preview-article {
   --preview-title-font:
-    "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Microsoft YaHei UI", sans-serif;
+    "Hiragino Sans GB", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Microsoft YaHei UI", sans-serif;
   --preview-title-size: var(--text-preview-title);
   --preview-title-line: var(--leading-preview-tight);
   --preview-title-gap: --spacing(3);
   --preview-body-font:
-    "mp-quote", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans GB",
+    "mp-quote", "Hiragino Sans GB", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue",
     "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif;
   --preview-body-size: var(--text-md);
   --preview-body-line: var(--leading-article);
