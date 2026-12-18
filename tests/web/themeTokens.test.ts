@@ -177,6 +177,18 @@ test('暗色文字和输入框边界达到对比度底线', () => {
   expect(contrast('color-line-strong', 'color-card')).toBeGreaterThanOrEqual(3)
 })
 
+test('界面、预览与等宽字体栈统一优先使用 Hiragino Sans GB', () => {
+  const theme = readFileSync(join(styles, 'theme.css'), 'utf8')
+  const components = readFileSync(join(styles, 'components.css'), 'utf8')
+  const preview = readFileSync(join(styles, 'preview-web-platforms.css'), 'utf8')
+
+  expect(theme).toMatch(/--font-sans:[^;]*"Hiragino Sans GB", "PingFang SC"/)
+  expect(theme).toMatch(/--font-mono:[^;]*"Hiragino Sans GB", "PingFang SC"/)
+  expect(components).toMatch(/--preview-title-font:\s*"Hiragino Sans GB", "PingFang SC"/)
+  expect(components).toMatch(/--preview-body-font:\s*"mp-quote", "Hiragino Sans GB", "PingFang SC"/)
+  expect(preview).toContain('"Hiragino Sans GB", "PingFang SC"')
+})
+
 test('Onebis 组件不再写死像素动效和查询宽度', () => {
   const sources = walk(web).map((path) => readFileSync(path, 'utf8')).join('\n')
   expect(sources).not.toMatch(/duration-\[/)
