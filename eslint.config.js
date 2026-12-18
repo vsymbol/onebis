@@ -11,6 +11,7 @@ export default tseslint.config(
       'release/**',
       'local-llm/**',
       'test-results/**',
+      '.tmp/**',
       '**/*.mjs',
     ],
   },

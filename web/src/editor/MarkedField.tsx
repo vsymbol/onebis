@@ -1,4 +1,13 @@
-import { forwardRef, type TextareaHTMLAttributes } from 'react'
+import {
+  forwardRef,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CompositionEvent,
+  type InputEvent,
+  type TextareaHTMLAttributes,
+} from 'react'
 
 /** 在原文里标出还没改过的模型句子。重叠时保留先出现的那一处。 */
 export function markSpans(text: string, sentences: readonly string[]): { text: string; gen: boolean }[] {
@@ -33,16 +42,63 @@ export function markSpans(text: string, sentences: readonly string[]): { text: s
   return parts
 }
 
-type MarkedFieldProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
+type MarkedFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'defaultValue'> & {
+  value: string
   generated?: readonly string[]
 }
 
-/** 正文仍由 textarea 显示。后面的镜像只画未改写句子的虚线。 */
+function writeFieldValue(field: HTMLTextAreaElement, text: string) {
+  if (field.value === text) return
+  const active = document.activeElement === field
+  const start = field.selectionStart
+  const end = field.selectionEnd
+  field.value = text
+  // 程序回写（撤销、远端归一化、拒收非法输入）尽量保住光标位置，避免整段正文重排后跳到末尾。
+  if (active && start != null && end != null) {
+    field.setSelectionRange(Math.min(start, text.length), Math.min(end, text.length))
+  }
+}
+
+/**
+ * 正文仍由 textarea 显示。后面的镜像只画未改写句子的虚线。
+ *
+ * React 19 的受控 textarea 每次值变化都会同步重写 defaultValue（等于重建整段文本节点），
+ * 长正文每键都会触发一次全量文本重排。这里改用 defaultValue 仅做首帧挂载，DOM 值由
+ * 布局副作用和输入后的校验维护；父组件拒收或归一化输入时仍会在绘制前写回受控值。
+ */
 export const MarkedField = forwardRef<HTMLTextAreaElement, MarkedFieldProps>(function MarkedField(
-  { generated, className, value, ...rest },
-  ref,
+  { generated, className, value, onChange, onInput, onCompositionStart, onCompositionEnd, ...rest },
+  forwardedRef,
 ) {
-  const text = typeof value === 'string' ? value : ''
+  const text = value
+  const textRef = useRef(text)
+  textRef.current = text
+  const initialText = useRef(text).current
+  const innerRef = useRef<HTMLTextAreaElement | null>(null)
+  const composingRef = useRef(false)
+  const [checkTick, setCheckTick] = useState(0)
+  const setRef = useCallback((node: HTMLTextAreaElement | null) => {
+    innerRef.current = node
+    if (typeof forwardedRef === 'function') forwardedRef(node)
+    else if (forwardedRef) forwardedRef.current = node
+  }, [forwardedRef])
+  useLayoutEffect(() => {
+    const field = innerRef.current
+    if (field && !composingRef.current) writeFieldValue(field, textRef.current)
+  }, [text, checkTick])
+  const handleInput = useCallback((event: InputEvent<HTMLTextAreaElement>) => {
+    onInput?.(event)
+    if (!composingRef.current) setCheckTick((tick) => tick + 1)
+  }, [onInput])
+  const handleCompositionStart = useCallback((event: CompositionEvent<HTMLTextAreaElement>) => {
+    composingRef.current = true
+    onCompositionStart?.(event)
+  }, [onCompositionStart])
+  const handleCompositionEnd = useCallback((event: CompositionEvent<HTMLTextAreaElement>) => {
+    composingRef.current = false
+    onCompositionEnd?.(event)
+    setCheckTick((tick) => tick + 1)
+  }, [onCompositionEnd])
   const parts = markSpans(text, generated ?? [])
   const marked = parts.some((part) => part.gen)
   const mirrorClass = (className ?? '')
@@ -65,7 +121,16 @@ export const MarkedField = forwardRef<HTMLTextAreaElement, MarkedFieldProps>(fun
           {text.endsWith('\n') ? <br /> : null}
         </div>
       ) : null}
-      <textarea ref={ref} className={className} value={value} {...rest} />
+      <textarea
+        ref={setRef}
+        className={className}
+        defaultValue={initialText}
+        onChange={onChange}
+        onInput={handleInput}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
+        {...rest}
+      />
     </div>
   )
 })

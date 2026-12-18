@@ -15,7 +15,7 @@ import { useDeskDirty } from '../components/LeaveDirty.tsx'
 import { type Readiness, type ShipMetaPatch } from '../lib/http.ts'
 import type { Stage } from '../../../src/core/status.ts'
 import { consumePointerDrag, flashEdge, resetShift, shiftItems } from '../lib/settleShift.ts'
-import { alignEditToPreview, focusEdit, holdPreviewPosition, holdShipScroll, keepOf, paintPreviewSelection, placeEdit, restoreShipScroll, seekPreview, type BodyApi } from './previewSync.ts'
+import { alignEditToPreview, focusEdit, holdPreviewPosition, holdShipScroll, inputKeepsShipScroll, keepOf, paintPreviewSelection, placeEdit, restoreShipScroll, seekPreview, type BodyApi } from './previewSync.ts'
 import { usePreviewFollow } from './usePreviewFollow.ts'
 import { useEditStack } from './useEditStack.ts'
 import { useRevisionBook } from './useRevisionBook.ts'
@@ -122,8 +122,9 @@ export function useDocEditor({
   const restoreHistoryRef = useRef<(value: EditorSnapshot) => void>(() => {})
   const focusRef = useRef('')
   const restoreFocusRef = useRef('')
-  const scrollHoldRef = useRef<ReturnType<typeof holdShipScroll>>(null)
+  const scrollHoldRef = useRef<ReturnType<typeof holdShipScroll> | false | null>(null)
   const structureShiftRef = useRef(false)
+  const shiftCheckRef = useRef(false)
   const shiftDocRef = useRef(docKey)
   const scheduleAutosaveRef = useRef<() => void>(() => {})
 
@@ -181,10 +182,12 @@ export function useDocEditor({
       }
       const group = reason === 'structure' ? structureGroup() : editGroup(after.focus)
       // 打字的锚点在 beforeinput 里已经记下。这里再记会落在输入框变高之后。
-      if ((patch.blocks || patch.title != null || patch.digest != null) && (reason === 'structure' || !scrollHoldRef.current)) {
+      if ((patch.blocks || patch.title != null || patch.digest != null) && (reason === 'structure' || scrollHoldRef.current == null)) {
         scrollHoldRef.current = holdShipScroll(editRef.current)
       }
       if (reason === 'structure') {
+        // 普通改字不维护位置基线；结构提交前的 DOM 仍是旧排列，先刷新一次再比较新位置。
+        shiftItems(editRef.current, '.body-card[data-keep], .body-card-slot[data-keep]', (el) => el.dataset.keep ?? '', false, 'cards')
         structureShiftRef.current = true
         localStructureChangedRef.current = true
       }
@@ -244,6 +247,7 @@ export function useDocEditor({
   })
 
   function restoreSnapshot(value: EditorSnapshot) {
+    shiftCheckRef.current = true
     localStructureChangedRef.current = JSON.stringify(value.blocks) !== JSON.stringify(savedRef.current.blocks)
     scrollHoldRef.current = holdShipScroll(editRef.current)
     restoreFocusRef.current = value.focus
@@ -298,8 +302,10 @@ export function useDocEditor({
     const root = editRef.current
     if (!root) return
     let frame = 0
-    const onBeforeInput = () => {
-      scrollHoldRef.current = holdShipScroll(root)
+    const onBeforeInput = (event: InputEvent) => {
+      scrollHoldRef.current = inputKeepsShipScroll(root, event.target, event.inputType)
+        ? false
+        : holdShipScroll(root)
       cancelAnimationFrame(frame)
       // 这次输入若没有改稿，下一帧丢掉锚点，避免以后的操作沿用旧位置。
       frame = requestAnimationFrame(() => {
@@ -316,10 +322,12 @@ export function useDocEditor({
   // 先把上沿那一块放回原处，再放置焦点。目录和检查跳转仍走 reveal。
   // 冲突提示出现或消失时也走这里。载入对方的稿会换掉正文，不补滚动读数。
   useLayoutEffect(() => {
-    const hold = scrollHoldRef.current
+    const hold = scrollHoldRef.current || null
     scrollHoldRef.current = null
     const structure = structureShiftRef.current
     structureShiftRef.current = false
+    const checkShift = shiftCheckRef.current || structure || shiftDocRef.current !== docKey
+    shiftCheckRef.current = false
     const dragged = consumePointerDrag()
     restoreShipScroll(hold)
     // 换稿时卡片换成另一批：上一份稿件的读数作废，否则会按占位位置给新稿补间。
@@ -334,8 +342,10 @@ export function useDocEditor({
       // 窗口化后卡片可能已滚出渲染范围；先把它带回来，再放焦点。
       if (!bodyApiRef.current?.reveal(anchor, 'nearest')) placeEdit(root, anchor)
     }
-    // 焦点落定后再量位移：先量的话，FLIP 的 transform 会被 placeEdit 当成真实位置。
-    const moved = shiftItems(root, '.body-card[data-keep], .body-card-slot[data-keep]', (el) => el.dataset.keep ?? '', structure && !dragged, 'cards')
+    // 普通改字不搬动卡片，不必每次读取所有卡片的 offsetTop；结构、撤销和远端替换仍检查位移。
+    const moved = checkShift
+      ? shiftItems(root, '.body-card[data-keep], .body-card-slot[data-keep]', (el) => el.dataset.keep ?? '', structure && !dragged, 'cards')
+      : new Set<string>()
     if (structure && !dragged && root && anchor) {
       const field = root.querySelector(`[data-edit="${CSS.escape(anchor)}"]`)
       const card = field instanceof Element ? field.closest('.body-card') : null
@@ -378,6 +388,7 @@ export function useDocEditor({
   }
 
   function adopt(next: SavedDoc) {
+    shiftCheckRef.current = true
     save.acceptRemote(next.revision)
     scrollHoldRef.current = null
     updateTitle(next.title)
@@ -396,6 +407,7 @@ export function useDocEditor({
   }
 
   function mergeRemote(next: SavedDoc, allowAutoMerge: boolean) {
+    shiftCheckRef.current = true
     const remote: EditorSnapshot = {
       title: next.title,
       digest: next.digest,

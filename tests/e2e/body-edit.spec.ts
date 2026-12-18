@@ -330,6 +330,16 @@ test('标题和摘要进入同一条撤销序列', async ({ page }) => {
     await expect(page.locator('.ship-title')).toHaveValue('原标题')
     await page.getByRole('button', { name: '重做' }).click()
     await expect(page.locator('.ship-title')).toHaveValue('改过的标题')
+    // 撤销结果可能与服务端基线相同，队列会合并成空保存。最后制造一次必定发生的写入，
+    // 用它的成功响应确认此前排队的保存均已结束，再关页删除临时稿件。
+    const digest = page.locator('[data-edit="head.digest"]')
+    const flushed = page.waitForResponse(async (res) =>
+      res.request().method() === 'PATCH' && res.ok() && res.request().postDataJSON()?.digest === '清理前落盘',
+    )
+    await digest.fill('清理前落盘')
+    await digest.blur()
+    await flushed
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
   } finally {
     await cleanupStagedArticle(page, fixture)
   }
@@ -1043,6 +1053,68 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     const aboveAfter = await place('第 8 段。')
     expect(Math.abs(aboveAfter!.top - above!.top)).toBeLessThan(3)
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('连续输入时预览立即更新，未改动的段落保留原节点', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const fixture = createStagedArticle('_studio-preview-live-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify({
+      id: fixture.id,
+      title: '预览同步测试稿',
+      status: 'draft',
+      cover: { art: 'cover.png' },
+      blocks: [
+        { type: 'paragraph', text: '第一段原文。' },
+        { type: 'paragraph', text: '第二段保持不动。' },
+        { type: 'paragraph', text: '第三段原文。' },
+      ],
+    })}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    const field = page.locator('[data-edit="0"]').last()
+    await expect(field).toBeVisible()
+    await page.evaluate(() => {
+      const body = document.querySelector('.phone-body')
+      const stable = body?.querySelector('[data-preview="1"]')
+      if (!(body instanceof HTMLElement) || !stable) throw new Error('预览正文未挂载')
+      ;(window as unknown as { __stablePreview: Element }).__stablePreview = stable
+      ;(window as unknown as { __previewLatency: Promise<number> }).__previewLatency = new Promise((resolve) => {
+        let start = 0
+        document.addEventListener('keydown', () => { start = performance.now() }, { capture: true, once: true })
+        const observer = new MutationObserver(() => {
+          if (!start) return
+          observer.disconnect()
+          resolve(performance.now() - start)
+        })
+        observer.observe(body, { childList: true, subtree: true, characterData: true })
+      })
+    })
+    await field.click()
+    await field.pressSequentially('X')
+    const latency = await page.evaluate(() => (window as unknown as { __previewLatency: Promise<number> }).__previewLatency)
+    const result = await page.evaluate(() => ({
+      text: document.querySelector('.phone-body [data-preview="0"]')?.textContent ?? '',
+      sameStable: document.querySelector('.phone-body [data-preview="1"]') === (window as unknown as { __stablePreview: Element }).__stablePreview,
+    }))
+    expect(result.text).toContain('X')
+    expect(result.sameStable).toBe(true)
+    expect(latency).toBeLessThan(200)
+
+    await field.press('Enter')
+    await field.pressSequentially('Y')
+    await expect(page.locator('.phone-body')).toContainText('Y')
+    const afterNewline = await page.evaluate(() => ({
+      sameStable: document.querySelector('.phone-body [data-preview="1"]') === (window as unknown as { __stablePreview: Element }).__stablePreview,
+      paragraphs: document.querySelectorAll('.phone-body > p').length,
+    }))
+    expect(afterNewline.sameStable).toBe(true)
+    expect(afterNewline.paragraphs).toBe(4)
   } finally {
     await cleanupStagedArticle(page, fixture)
   }

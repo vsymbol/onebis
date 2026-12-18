@@ -10,6 +10,7 @@ export function SelectMenu({
   options,
   label,
   disabled,
+  onOpenChange,
   side = 'bottom',
   align = 'start',
   className,
@@ -21,6 +22,7 @@ export function SelectMenu({
   options: readonly { value: string; label: string; disabled?: boolean }[]
   label: string
   disabled?: boolean
+  onOpenChange?: (open: boolean) => void
   side?: 'top' | 'bottom' | 'left' | 'right'
   align?: 'start' | 'center' | 'end'
   className?: string
@@ -32,6 +34,7 @@ export function SelectMenu({
       items={options}
       value={value}
       onValueChange={(next) => onValueChange(next ?? value)}
+      onOpenChange={onOpenChange}
       disabled={disabled}
     >
       <Select.Trigger aria-label={label} title={title} className={cn('select-menu-trigger', className)}>

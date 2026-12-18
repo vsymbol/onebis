@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import type { Stage } from '../../../src/core/status.ts'
 import type { ArticleDetail, ArticleDoc, ArticlePatch } from '../lib/http.ts'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
 import { DIGEST_MAX } from '../../../src/core/digestLimit.ts'
 import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
-import { articleTextLength, renderStudioBlocks } from '../../../src/core/blocks.ts'
+import { articleTextLength, renderStudioBlockEntries, type Block } from '../../../src/core/blocks.ts'
 import type { ImagePixelSize } from '../../../src/core/imageSize.ts'
 import { ArticleBodyFields, BodyCard, Field } from '../pages/ArticleBodyFields'
 import { LlmFieldWrite } from '../components/LlmFieldWrite.tsx'
@@ -15,6 +15,8 @@ import { ImageLightbox, ZoomImg } from '../components/ImageLightbox.tsx'
 import { ShipPanel } from '../components/ShipPanel.tsx'
 import { copyPng } from '../lib/shipPng.ts'
 import { ReaderPreview } from './ReaderPreview.tsx'
+import { keepId } from './previewSync.ts'
+import type { PreviewBodyBlock } from './PreviewArticle.tsx'
 import { MarkedField } from './MarkedField.tsx'
 import { useArticleEditor } from './useArticleEditor.ts'
 import { DeskPanes } from '../desk/DeskPanes.tsx'
@@ -106,10 +108,6 @@ export function WechatEditor({
     revisions,
   } = useArticleEditor({ article, busy, onPatch, onReload })
 
-  const [currentSection, setCurrentSection] = useState('')
-  // 换稿不重建组件，目录高亮跟着稿件重置。
-  useEffect(() => setCurrentSection(''), [article.id])
-
   const write = useMemo(() => ({ stage: statusLabel(article.stage) }), [article.stage])
   const imageSizes = useMemo(() => {
     const sizes: Record<string, ImagePixelSize> = {}
@@ -121,50 +119,6 @@ export function WechatEditor({
     }
     return sizes
   }, [article.cover, article.figures])
-  // 预览收起时它是隐藏子树，正文 HTML 留到打开预览再拼，换稿这一步不为看不见的栏位花时间。
-  // 预览是次要栏位：正文 HTML 的拼接和挂载放到首帧之后，换稿首帧先交给标题与正文。
-  const [previewSource, setPreviewSource] = useState(() => ({ draft, id: article.id }))
-  useEffect(() => {
-    let timer = 0
-    const frame = requestAnimationFrame(() => {
-      timer = window.setTimeout(() => {
-        setPreviewSource((prev) => (prev.draft === draft && prev.id === article.id ? prev : { draft, id: article.id }))
-      }, 0)
-    })
-    return () => {
-      cancelAnimationFrame(frame)
-      window.clearTimeout(timer)
-    }
-  }, [draft, article.id])
-  const bodyHtml = useMemo(
-    () =>
-      previewOpen
-        ? renderStudioBlocks(
-            previewSource.draft,
-            previewSource.id,
-            {
-              copy: copy.codeChrome.copy,
-              copyCode: copy.codeChrome.copyCode,
-              expand: copy.codeChrome.expand,
-              code: copy.layout.code,
-            },
-            imageSizes,
-          )
-        : '',
-    [
-      previewOpen,
-      previewSource,
-      copy.codeChrome.copy,
-      copy.codeChrome.copyCode,
-      copy.codeChrome.expand,
-      copy.layout.code,
-      imageSizes,
-    ],
-  )
-  const outline = useMemo(
-    () => blockOutline(draft, copy, { digest: true, cover: true, ship: true }),
-    [draft, copy],
-  )
   const charCount = useMemo(() => articleTextLength(draft), [draft])
   const commitBody = useCallback((anchor: string) => void saveBody(anchor), [saveBody])
   const changeStage = useCallback(
@@ -174,7 +128,6 @@ export function WechatEditor({
     },
     [article.stage, applyStage, onStage],
   )
-  useDocOutlineSpy({ sections: outline, scrollRef: editScrollRef, focus, onChange: setCurrentSection })
   useDeskCommands({
     copy: copyFullArticle,
     approve: () => changeStage('review'),
@@ -199,10 +152,11 @@ export function WechatEditor({
         {...deskPaneProps(
           frame,
           renderList(
-            <DocOutline
-              label={copy.toc}
-              sections={outline}
-              current={currentSection}
+            <DocOutlinePane
+              articleId={article.id}
+              draft={draft}
+              scrollRef={editScrollRef}
+              focus={focus}
               onPick={reveal}
             />,
           ),
@@ -210,14 +164,17 @@ export function WechatEditor({
         previewOpen={previewOpen}
         onTogglePreview={onTogglePreview}
         preview={
-          <ReaderPreview
+          <WechatPreview
+            draft={draft}
+            articleId={article.id}
+            previewOpen={previewOpen}
+            imageSizes={imageSizes}
             title={title}
             digest={digest}
             sourceUrl={sourceUrl}
             coverUrl={coverSrc}
             coverWidth={article.cover?.width}
             coverHeight={article.cover?.height}
-            bodyHtml={bodyHtml}
             publishedAt={article.publishedAt}
             paneRef={previewRef}
             focus={focus}
@@ -415,6 +372,78 @@ export function WechatEditor({
       {zoomSrc ? <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc('')} /> : null}
     </>
   )
+}
+
+function DocOutlinePane({
+  articleId,
+  draft,
+  scrollRef,
+  focus,
+  onPick,
+}: {
+  articleId: string
+  draft: Block[]
+  scrollRef: React.RefObject<HTMLElement | null>
+  focus: string
+  onPick: (anchor: string) => void
+}) {
+  const copy = useCopy()
+  const deferredDraft = useDeferredValue(draft)
+  const sections = useMemo(
+    () => blockOutline(deferredDraft, copy, { digest: true, cover: true, ship: true }),
+    [deferredDraft, copy],
+  )
+  const [current, setCurrent] = useState('')
+  // 换稿不重建组件，目录高亮跟着稿件重置。
+  useEffect(() => setCurrent(''), [articleId])
+  useDocOutlineSpy({ sections, scrollRef, focus, onChange: setCurrent })
+  return <DocOutline label={copy.toc} sections={sections} current={current} onPick={onPick} />
+}
+
+const NO_BODY_BLOCKS: PreviewBodyBlock[] = []
+
+function WechatPreview({
+  draft,
+  articleId,
+  previewOpen,
+  imageSizes,
+  ...preview
+}: {
+  draft: Block[]
+  articleId: string
+  previewOpen: boolean
+  imageSizes: Record<string, ImagePixelSize>
+} & Omit<ComponentProps<typeof ReaderPreview>, 'bodyBlocks'>) {
+  const copy = useCopy()
+  // 预览收起时它是隐藏子树，正文 HTML 留到打开预览再拼；展开时每次正文变化都立即按块生成。
+  // 逐块缓存只重算发生变化的块，PreviewArticle 只替换变化块并把未变块保留在原 DOM 位置。
+  const bodyBlocks = useMemo<PreviewBodyBlock[]>(
+    () =>
+      previewOpen
+        ? renderStudioBlockEntries(
+            draft,
+            articleId,
+            {
+              copy: copy.codeChrome.copy,
+              copyCode: copy.codeChrome.copyCode,
+              expand: copy.codeChrome.expand,
+              code: copy.layout.code,
+            },
+            imageSizes,
+          ).map(({ block, html }) => ({ key: keepId(block), html }))
+        : NO_BODY_BLOCKS,
+    [
+      previewOpen,
+      draft,
+      articleId,
+      copy.codeChrome.copy,
+      copy.codeChrome.copyCode,
+      copy.codeChrome.expand,
+      copy.layout.code,
+      imageSizes,
+    ],
+  )
+  return <ReaderPreview {...preview} bodyBlocks={bodyBlocks} />
 }
 
 async function copyCoverFile(src: string): Promise<'copied'> {

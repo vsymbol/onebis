@@ -24,6 +24,8 @@ files:
   - "!node_modules/lucide-react/**/*"
   - "!node_modules/react-markdown/**/*"
   - "!node_modules/remark-gfm/**/*"
+  - "!node_modules/remark-math/**/*"
+  - "!node_modules/rehype-katex/**/*"
   - "!node_modules/rehype-slug/**/*"
   - "!node_modules/@tailwindcss/**/*"
   - "!node_modules/tailwindcss/**/*"

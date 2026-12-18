@@ -3,10 +3,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { test, expect } from 'vitest';
+import { test, expect } from 'vitest'
 import { collectMaterials } from '../../src/llm/context.ts'
 import { messagesForGenerate } from '../../src/llm/api.ts'
-import { LlmFieldWrite, writePopoverModel } from '../../web/src/components/LlmFieldWrite.tsx'
+import { LlmFieldWrite, reviewHunks, writePopoverModel } from '../../web/src/components/LlmFieldWrite.tsx'
 import { WritePopover } from '../../web/src/editor/WritePopover.tsx'
 import { copyZh } from '../../web/src/lib/copy/zh.ts'
 import { LocaleProvider } from '../../web/src/lib/locale.tsx'
@@ -134,6 +134,15 @@ test('字段按钮写稿，写完后采用是主按钮', () => {
   expect(src.includes('你的要求')).toBe(false)
   expect(src.includes('第一份')).toBe(false)
   expect(src.includes('用这份')).toBe(false)
+})
+
+test('只有审阅生成稿才计算当前正文差异', () => {
+  const value = '旧句。'.repeat(1000)
+  expect(reviewHunks('idle', value, '')).toEqual([])
+  expect(reviewHunks('writing', value, '')).toEqual([])
+  expect(reviewHunks('review', '旧句。', '新句。')).toEqual([
+    { at: 0, del: '旧句。', ins: '新句。' },
+  ])
 })
 
 test('按篇收集上游材料，生成时带上文章编号', () => {

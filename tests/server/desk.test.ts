@@ -237,7 +237,7 @@ test('改稿栏：文字行与配图行可区分', () => {
   expect(page.includes('ship-figure-hit')).toBe(false)
   expect(page.includes('ship-edit')).toBe(false)
   expect(page.includes('ship-flash')).toBe(false)
-  expect(page).toMatch(/renderStudioBlocks\(\s*previewSource\.draft,\s*previewSource\.id,\s*\{/)
+  expect(page).toMatch(/renderStudioBlockEntries\(\s*draft,\s*articleId,\s*\{/)
   expect(page).toMatch(/blockOutline/)
   expect(page).toMatch(/pick-outline/)
   expect(page).toMatch(/DocOutline/)

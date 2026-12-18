@@ -79,7 +79,7 @@ type PatchResult = {
   error: string
 }
 
-const NATIVE_COMPARED_SCENES = new Set(['zhihu/detail', 'zhihu/feed', 'xiaohongshu/detail', 'xiaohongshu/feed', 'weibo/detail', 'weibo/feed', 'x/detail', 'x/feed', 'jike/feed', 'douyin/detail', 'douyin/feed'])
+const NATIVE_COMPARED_SCENES = new Set(['zhihu/detail', 'zhihu/feed', 'xiaohongshu/detail', 'xiaohongshu/feed', 'weibo/detail', 'weibo/feed', 'x/detail', 'x/feed', 'jike/feed', 'douyin/detail', 'douyin/feed', 'wechat-channels/detail', 'wechat-channels/feed'])
 
 type SceneEvidence = {
   scene: PreviewScene
@@ -214,8 +214,20 @@ async function createDraft(page: Page, line: Line): Promise<{ id: string; revisi
   return detail
 }
 
+async function reliableGet(page: Page, url: string, init?: { headers?: Record<string, string> }) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await page.request.get(url, init)
+      if (response.ok() || attempt >= 2) return response
+    } catch (error) {
+      if (attempt >= 2) throw error
+    }
+    await page.waitForTimeout(150)
+  }
+}
+
 async function currentRevision(page: Page, line: Line, id: string): Promise<string> {
-  const response = await page.request.get(`${apiPath(line)}/${encodeURIComponent(id)}`, {
+  const response = await reliableGet(page, `${apiPath(line)}/${encodeURIComponent(id)}`, {
     headers: { origin: e2eOrigin() },
   })
   const raw = await response.text()
@@ -364,7 +376,7 @@ async function seedDraft(page: Page, line: Line, id: string, initialRevision: st
     }
   }
 
-  const read = await page.request.get(`${apiPath(line)}/${encodeURIComponent(id)}`, {
+  const read = await reliableGet(page, `${apiPath(line)}/${encodeURIComponent(id)}`, {
     headers: { origin: e2eOrigin() },
   })
   const raw = await read.text()
@@ -546,6 +558,13 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
     const tabs = sceneContainer(root.page(), line, scene).locator('.zhihu-main-tabs')
     await expect(tabs.getByRole('button')).toHaveCount(5)
     await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '看山', '消息', '我的'])
+    const kanshan = tabs.locator('[data-preview-action="zhihu-main-kanshan"]')
+    await expect(kanshan.locator('.zhihu-kanshan-icon')).toBeVisible()
+    await expect(kanshan.locator('svg')).toHaveCount(0)
+    const kanshanBox = await kanshan.locator('.zhihu-kanshan-icon').boundingBox()
+    const screenWidth = await root.evaluate((node) => (node.closest('.device-screen') as HTMLElement).getBoundingClientRect().width)
+    expect(kanshanBox).toBeTruthy()
+    expectNativeMetric(kanshanBox!.width, screenWidth, 28, '知乎看山图标宽度')
     await expectMainTabsAtBottom(line, scene, root)
   }
   if (line === 'wechat') {
@@ -1193,7 +1212,7 @@ for (const [line, profile] of platformEntries) {
       throw error
     }
 
-    const kitResponse = await page.request.get(`/api/platform-kit/${line}`, { headers: { origin: e2eOrigin() } })
+    const kitResponse = await reliableGet(page, `/api/platform-kit/${line}`, { headers: { origin: e2eOrigin() } })
     expect(kitResponse.ok(), `读取 ${line} 平台资料：HTTP ${kitResponse.status()}`).toBe(true)
     const kit = await kitResponse.json() as {
       positioning?: { base?: { name?: string } | null }
@@ -1416,6 +1435,44 @@ for (const [line, profile] of platformEntries) {
           } else {
             await expect(root.locator('.film-channel-tabs')).toHaveCount(scene === 'feed' ? 1 : 0)
             await expect(root.locator('[data-preview-action="channels-pip"]')).toBeVisible()
+            const channelsBar = await root.evaluate((node: HTMLElement) => {
+              const phone = (node.matches('.film-phone') ? node : node.querySelector('.film-phone')) as HTMLElement
+              const avatar = phone.querySelector('.film-phone-author-avatar') as HTMLElement
+              const icon = phone.querySelector('.film-phone-actions .film-action svg') as SVGElement
+              const phoneRect = phone.getBoundingClientRect()
+              const avatarRect = avatar.getBoundingClientRect()
+              const iconRect = icon.getBoundingClientRect()
+              const buttonNodes = [...phone.querySelectorAll<HTMLElement>('.film-phone-actions .film-action')]
+              const buttons = buttonNodes.map((button) => {
+                const rect = button.getBoundingClientRect()
+                return { width: rect.width, height: rect.height, centerY: rect.top + rect.height / 2 }
+              })
+              return {
+                screenWidth: phoneRect.width,
+                avatarWidth: avatarRect.width,
+                avatarLeft: avatarRect.left - phoneRect.left,
+                avatarBottom: phoneRect.bottom - avatarRect.bottom,
+                avatarCenterY: avatarRect.top + avatarRect.height / 2,
+                iconTopDelta: iconRect.top - avatarRect.top,
+                actionBottom: phoneRect.bottom - Math.max(...buttons.map((button) => button.centerY + button.height / 2)),
+                actionRight: phoneRect.right - Math.max(...buttonNodes.map((button) => button.getBoundingClientRect().right)),
+                buttons,
+              }
+            })
+            const channelsDp = (value: number) => value * 360 / channelsBar.screenWidth
+            expect(Math.abs(channelsDp(channelsBar.avatarWidth) - 39.7), `视频号头像直径（同版本节点）：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            expect(Math.abs(channelsDp(channelsBar.avatarLeft) - 14.3), `视频号头像左边距：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            expect(Math.abs(channelsDp(channelsBar.avatarBottom) - (scene === 'detail' ? 49 : 27)), `视频号头像底边距（同版本节点）：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            expect(channelsBar.buttons).toHaveLength(4)
+            for (const button of channelsBar.buttons) {
+              expect(Math.abs(channelsDp(button.width) - 48), `视频号操作项宽度：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+              expect(Math.abs(channelsDp(button.height) - 46.3), `视频号操作项高度：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+              expect(Math.abs(channelsDp(button.centerY - channelsBar.avatarCenterY)), `视频号头像与操作项应垂直居中：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            }
+            expect(Math.abs(channelsDp(channelsBar.actionBottom) - (scene === 'detail' ? 45.7 : 23.7)), `视频号操作组底边距：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            expect(Math.abs(channelsDp(channelsBar.actionRight) - 6), `视频号操作组右边距：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            expect(Math.abs(channelsDp(channelsBar.iconTopDelta) + 3.3), `视频号图标顶部与头像的位置：${JSON.stringify(channelsBar)}`).toBeLessThanOrEqual(2)
+            await expect(root.locator('.film-phone-follow')).toHaveCount(scene === 'feed' ? 1 : 0)
             if (scene === 'feed') {
               await expect(root.locator('[data-preview-action="channels-feed-search"]')).toBeVisible()
               await expect(root.locator('[data-preview-action="channels-feed-account"]')).toBeVisible()
@@ -2023,7 +2080,7 @@ for (const [line, profile] of platformEntries) {
     await expect(page.locator('#desk-preview')).toBeVisible()
     await page.evaluate(() => document.documentElement.style.removeProperty('--spacing-preview'))
     const longSegments = hasPublishField(line, 'segments')
-      ? (await (await page.request.get(`${apiPath(line)}/${encodeURIComponent(draft.id)}`)).json() as { segments?: { type: string; text?: string }[] }).segments
+      ? (await (await reliableGet(page, `${apiPath(line)}/${encodeURIComponent(draft.id)}`, { headers: { origin: e2eOrigin() } })).json() as { segments?: { type: string; text?: string }[] }).segments
         ?.map((segment) => segment.type === 'text' ? { ...segment, text: LONG_BODY } : segment)
       : undefined
     const longData: Record<string, unknown> = {

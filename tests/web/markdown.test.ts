@@ -35,6 +35,13 @@ test('表格按 GFM 渲染', () => {
   expect(html('| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |\n')).toContain('<th>甲</th>')
 })
 
+test('行内与行间公式按 KaTeX 渲染', () => {
+  const rendered = html('行内 $E=mc^2$ 与\n\n$$\n\\frac{a}{b}\n$$')
+  expect(rendered).toContain('class="katex"')
+  expect(rendered).toContain('class="katex-display"')
+  expect(html('代码 `$E=mc^2$`')).not.toContain('class="katex"')
+})
+
 test('按二级标题切原文，空节略过', () => {
   const pages = markdownH2Pages('# 计划\n\n引言\n\n## 甲\n\n甲文\n\n## 空\n\n## 乙\n\n乙文\n')
   expect(pages.title).toBe('计划')

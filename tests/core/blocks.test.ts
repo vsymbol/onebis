@@ -469,6 +469,67 @@ test('行内约定：反引号成代码，段外成对 ** 加粗，字面记号�
   expect(renderInline('空记号 **** 不加粗')).not.toMatch(/<strong>/)
   expect(renderInline('标签 <img> 会转义，**加粗** 会生效')).toMatch(/&lt;img&gt;/)
   expect(renderInline('代码里的标记不加粗：`**`')).not.toMatch(/<strong>/)
+  expect(renderInline('**不跨行\n加粗**')).not.toMatch(/<strong>/)
+})
+
+test('工作室预览用 KaTeX 渲染行内与行间公式', () => {
+  const inline = renderStudioBlocks([{ type: 'paragraph', text: '质能方程 $E=mc^2$。' }])
+  expect(inline).toContain('class="katex"')
+  expect(inline).toContain('annotation encoding="application/x-tex">E=mc^2<')
+  expect(inline).not.toContain('$E=mc^2$')
+
+  const display = renderStudioBlocks([
+    { type: 'paragraph', text: '推导如下。\n$$\n\\frac{a}{b}\n$$\n结束。' },
+  ])
+  expect(display).toContain('class="katex-display"')
+  expect(display.match(/<p[^>]*>/g)?.length).toBe(3)
+  expect(display).toContain('annotation encoding="application/x-tex">\\frac{a}{b}<')
+
+  const strong = renderStudioBlocks([{ type: 'paragraph', text: '**公式 $x$ 成立**' }])
+  expect(strong).toMatch(/<strong>公式 <span class="katex">/)
+
+  const invalid = renderStudioBlocks([{ type: 'paragraph', text: '坏公式 $\\frac{1}$' }])
+  expect(invalid).toContain('\\frac{1}')
+
+  const zhihu = renderZhihuStudioBlocks([{ type: 'paragraph', text: '行内 $a+b$' }], '01')
+  expect(zhihu).toContain('class="katex"')
+  expect(zhihu).not.toContain('$a+b$')
+
+  const fields = renderStudioBlocks([
+    { type: 'section', no: '01', title: '能量 $E=mc^2$' },
+    { type: 'term', name: '$O(n)$', text: '复杂度 $O(n\\log n)$' },
+  ])
+  expect(fields).not.toContain('$E=mc^2$')
+  expect(fields).not.toContain('$O(n)$')
+  expect(fields).not.toContain('$O(n\\log n)$')
+})
+
+test('公式不进入粘贴正文，代码和货币写法保持原样', () => {
+  const exported = renderBlocks([{ type: 'paragraph', text: '公式 $a+b$ 保持原样' }])
+  expect(exported).not.toContain('class="katex"')
+  expect(exported).toContain('$a+b$')
+
+  const pasted = renderBlocksForPaste([{ type: 'paragraph', text: '公式 $a+b$ 保持原样' }])
+  expect(pasted).not.toContain('class="katex"')
+  expect(pasted).toContain('$a+b$')
+
+  const zhihu = renderZhihuBlocks([{ type: 'paragraph', text: '公式 $a+b$ 保持原样' }])
+  expect(zhihu).not.toContain('class="katex"')
+  expect(zhihu).toContain('$a+b$')
+
+  const markdown = renderMarkdownBlocks([
+    { type: 'paragraph', text: '推导：\n$$\n\\frac{a}{b}\n$$\n结束。' },
+  ])
+  expect(markdown).toContain('$$\n\\frac{a}{b}\n$$')
+
+  const studio = renderStudioBlocks([
+    { type: 'paragraph', text: '代码 `$a+b$` 不渲染，价格 $5 和 $10 也保持原样，字面量 \\$x\\$ 同理。' },
+  ])
+  expect(studio).toContain('<code')
+  expect(studio).not.toContain('class="katex"')
+  expect(studio).toContain('$5')
+  expect(studio).toContain('$10')
+  expect(studio).toContain('$x$')
 })
 
 test('知乎渲染器输出语义 HTML，零内联样式', () => {

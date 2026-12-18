@@ -306,7 +306,7 @@ function FilmPreviewBody(props: {
                   <span className="film-phone-author-copy">
                     <span className="film-phone-author-name">{accountName}</span>
                   </span>
-                  <PreviewFollowButton className="film-phone-follow" />
+                  {currentScene === 'feed' ? <PreviewFollowButton className="film-phone-follow" /> : null}
                 </div>
               ) : null}
               <div className="film-phone-actions">

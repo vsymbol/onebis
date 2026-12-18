@@ -2,13 +2,14 @@ import { Languages } from 'lucide-react'
 import { useCopy, useLocale, type LocalePreference } from '../lib/locale.tsx'
 import { SelectMenu } from '../ui/Select'
 
-export function LocaleChip() {
+export function LocaleChip({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const copy = useCopy()
   const { preference, setPreference } = useLocale()
   return (
     <SelectMenu
       label={copy.language}
       value={preference}
+      onOpenChange={onOpenChange}
       onValueChange={(next) => setPreference(next as LocalePreference)}
       side="right"
       align="end"

@@ -121,6 +121,22 @@ test('Onebis 样式只在主题里写色值，组件里的间距走 Tailwind 刻
   expect(components).not.toContain('prefers-color-scheme')
 })
 
+test('手机预览外框与屏幕共用一条连续曲率曲线，横纵半径按宽高分配', () => {
+  const components = readFileSync(join(styles, 'components.css'), 'utf8')
+  const rule = (selector: string) => new RegExp(`${selector} \\{([^}]*)\\}`).exec(components)?.[1] ?? ''
+  const frame = rule('\\.device-phone')
+  const screen = rule('\\.device-phone \\.device-screen')
+
+  expect(frame).toContain('border-radius: 18.97% / 9.28%;')
+  expect(frame).toContain('corner-shape: superellipse(1.13);')
+  expect(screen).toContain('inset: 0.82% 1.74%;')
+  expect(screen).toContain('border-radius: 17.85% / 8.6%;')
+  expect(screen).toContain('corner-shape: superellipse(1.13);')
+  expect(components.match(/corner-shape:/g)).toHaveLength(2)
+  expect(components).not.toMatch(/@supports[^{]*corner-shape/)
+  expect(`${frame}${screen}`).not.toContain('clip-path')
+})
+
 test('暗色文字和输入框边界达到对比度底线', () => {
   const theme = readFileSync(join(styles, 'theme.css'), 'utf8')
 

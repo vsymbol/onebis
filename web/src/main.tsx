@@ -10,6 +10,7 @@ import { queryClient } from './lib/query.ts'
 import { DeskAuthGate } from './lib/auth.tsx'
 import { ToastProvider } from './ui/Toast'
 import { TooltipProvider } from './ui/Tooltip'
+import 'katex/dist/katex.min.css'
 import './styles/theme.css'
 
 bindColorSchemeStorage()
