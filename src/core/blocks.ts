@@ -138,7 +138,7 @@ function readingFill(studio: boolean): string {
 function readingLine(studio: boolean): string {
   return studio ? 'var(--color-line)' : LINE
 }
-const FONT = "'PingFang SC','Hiragino Sans GB',sans-serif"
+const FONT = "'Hiragino Sans GB','PingFang SC',sans-serif"
 
 const SIZE = {
   term: '15px',

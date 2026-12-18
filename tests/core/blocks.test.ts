@@ -210,7 +210,7 @@ test('开篇不印职责词，章节做成黑砖', () => {
   expect(html).toMatch(/#facc15/)
   expect(html).toMatch(/>01<\/span>/)
   expect(html).toMatch(
-    /<h2 style="margin:0;font-family:'PingFang SC','Hiragino Sans GB',sans-serif;font-size:20px;color:#fff;font-weight:600;line-height:1.35;">/
+    /<h2 style="margin:0;font-family:'Hiragino Sans GB','PingFang SC',sans-serif;font-size:20px;color:#fff;font-weight:600;line-height:1.35;">/
   )
   expect(html).toMatch(/支付全链路<\/h2>/)
   expect(html).toMatch(/>同步返回&nbsp;<\/span>/)
