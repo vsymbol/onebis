@@ -542,17 +542,13 @@ export function useDocEditor({
         if (sameMeta(metaRef.current, sentMeta)) { metaRef.current = nextMeta; setMeta(nextMeta) }
         savedRef.current = { title: next.title, digest: next.digest, sourceUrl: next.sourceUrl ?? '', blocks: next.blocks, meta: nextMeta }
         serverBaseRef.current = savedRef.current
-        if ((sentBlocks || sentBlockEdit) && stillCurrent) {
-          localStructureChangedRef.current = false
-        }
         setServerShot(savedRef.current)
         revisionsBook.markSaved(savedRef.current)
         if (patch.title != null && titleRef.current.trim() === patch.title) updateTitle(next.title)
         // 摘要留空时由服务端按首段推导；正文改完也要接收新的推导结果，否则会被当成外部更新。
         if (digestRef.current === sentDigest) updateDigest(next.digest)
-        if (sentBlocks && JSON.stringify(draftRef.current) === JSON.stringify(sentBlocks)) {
-          updateDraft(next.blocks)
-        } else if (sentBlockEdit && stillCurrent) {
+        if ((sentBlocks || sentBlockEdit) && stillCurrent) {
+          localStructureChangedRef.current = false
           updateDraft(next.blocks)
         }
         history.close()
