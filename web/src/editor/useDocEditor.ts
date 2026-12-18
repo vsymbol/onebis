@@ -252,6 +252,8 @@ export function useDocEditor({
     scrollHoldRef.current = holdShipScroll(editRef.current)
     restoreFocusRef.current = value.focus
     focusRef.current = value.focus
+    // 撤销/重做恢复的焦点才是当前锚点，不能让旧结构提交留下来的锚点继续驱动后续保存定位。
+    if (!value.focus.startsWith('head.')) lastAnchorRef.current = value.focus
     updateTitle(value.title)
     updateDigest(value.digest)
     updateSourceUrl(value.sourceUrl)
@@ -533,13 +535,14 @@ export function useDocEditor({
       patch,
       label,
       onSaved(next, quiet) {
+        const stillCurrent = JSON.stringify(draftRef.current) === sentDraftSnapshot
         if (generatedTextRef.current === accepted) generatedTextRef.current = ''
         if (next.generated) setGenerated(next.generated)
         const nextMeta = next.meta ? metaOf(next.meta) : metaRef.current
         if (sameMeta(metaRef.current, sentMeta)) { metaRef.current = nextMeta; setMeta(nextMeta) }
         savedRef.current = { title: next.title, digest: next.digest, sourceUrl: next.sourceUrl ?? '', blocks: next.blocks, meta: nextMeta }
         serverBaseRef.current = savedRef.current
-        if ((sentBlocks || sentBlockEdit) && JSON.stringify(draftRef.current) === sentDraftSnapshot) {
+        if ((sentBlocks || sentBlockEdit) && stillCurrent) {
           localStructureChangedRef.current = false
         }
         setServerShot(savedRef.current)
@@ -549,11 +552,12 @@ export function useDocEditor({
         if (digestRef.current === sentDigest) updateDigest(next.digest)
         if (sentBlocks && JSON.stringify(draftRef.current) === JSON.stringify(sentBlocks)) {
           updateDraft(next.blocks)
-        } else if (sentBlockEdit && JSON.stringify(draftRef.current) === sentDraftSnapshot) {
+        } else if (sentBlockEdit && stillCurrent) {
           updateDraft(next.blocks)
         }
         history.close()
-        if (anchor && !quiet) {
+        // 保存响应返回前用户可能已经撤销或改到别处；旧请求的锚点只对当时那版正文有效。
+        if (anchor && !quiet && stillCurrent) {
           setFlash({ anchor, token: Date.now() })
           seek(anchor)
         }

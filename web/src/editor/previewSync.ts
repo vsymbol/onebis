@@ -184,7 +184,22 @@ function previewScrollScale(scroller: HTMLElement): number {
   return Number.isFinite(zoom) && zoom > 0 ? zoom : 1
 }
 
+const exactLayoutTimers = new WeakMap<HTMLElement, number>()
+
+/** content-visibility 的占位高度只用于滚动条估算；对齐前后短暂按真实高度排版。 */
+function holdExactPreviewLayout(scroller: HTMLElement) {
+  const previous = exactLayoutTimers.get(scroller)
+  if (previous !== undefined) window.clearTimeout(previous)
+  scroller.classList.add('is-layout-exact')
+  const duration = (Number.parseFloat(motionToken('--duration-sync')) || 180) + 80
+  exactLayoutTimers.set(scroller, window.setTimeout(() => {
+    scroller.classList.remove('is-layout-exact')
+    exactLayoutTimers.delete(scroller)
+  }, duration))
+}
+
 function alignTops(scroller: HTMLElement, source: HTMLElement, target: HTMLElement, ease = false) {
+  holdExactPreviewLayout(scroller)
   const sourceBox = source.getBoundingClientRect()
   const targetBox = target.getBoundingClientRect()
   const viewportHeight = scroller.getBoundingClientRect().height

@@ -193,7 +193,8 @@ async function checkTypingPerformance(page: Page, position: 'top' | 'middle') {
     }
     for (const sample of samples) console.log('TYPING_INP', position, JSON.stringify(sample))
     expect(Math.min(...samples.map((sample) => sample.keyDowns)), '应完成连续键入').toBeGreaterThan(500)
-    expect(Math.min(...samples.map((sample) => sample.interactions)), 'Event Timing 应记录到键盘交互').toBeGreaterThan(500)
+    // durationThreshold 为 16ms，低于阈值的极快交互不会上报；只要求观察器确实收到过键盘交互，避免用 0 条数据假通过。
+    expect(samples.some((sample) => sample.eventEntries > 0), 'Event Timing 应记录到键盘交互').toBe(true)
     const medianInp = median(samples.map((sample) => sample.inpMs))
     console.log('TYPING_INP_MEDIAN', position, medianInp)
     expect(

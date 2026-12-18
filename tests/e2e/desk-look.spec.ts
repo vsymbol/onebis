@@ -277,6 +277,9 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
   await languageOption.hover()
   await expect(nav).toHaveAttribute('data-preview-open', '')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: 'English' })).toHaveCount(0)
+  // 菜单关闭后焦点回到触发器，收起侧栏仍保持键盘焦点可见；再按一次 Escape 才退出临时展开。
+  await page.keyboard.press('Escape')
   await page.mouse.move(700, 500)
   await expect(nav).not.toHaveAttribute('data-preview-open', '')
 })
