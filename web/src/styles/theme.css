@@ -59,6 +59,7 @@
 
 @theme {
   --font-sans: system-ui, -apple-system, "Hiragino Sans GB", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Hiragino Sans GB", "PingFang SC", monospace;
   --font-serif: "Songti SC", "STSong", "Noto Serif SC", serif;
 
   /* MCP 能力拓扑三列需要 860 像素；低于此宽度改为能力、服务、客户端纵排。 */

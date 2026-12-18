@@ -170,12 +170,12 @@ export function esc(s: string): string {
     .replaceAll('"', '&quot;')
 }
 
-const CODE =
-  'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.92em;background:#f3f3f1;padding:0 4px;'
+const CODE_FONT = "ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Hiragino Sans GB','PingFang SC',monospace"
+const CODE = `font-family:${CODE_FONT};font-size:0.92em;background:#f3f3f1;padding:0 4px;`
 
 function inlineCodeStyle(studio: boolean): string {
   if (!studio) return CODE
-  return 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.92em;background:var(--color-fill);padding:0 4px;'
+  return `font-family:${CODE_FONT};font-size:0.92em;background:var(--color-fill);padding:0 4px;`
 }
 
 const MATH_OPTIONS = { throwOnError: false, strict: 'ignore' } as const
@@ -582,7 +582,6 @@ function renderFigure(
   return `<figure${mark(anchor)} style="margin:${margin};padding:0;"><img${lazy}${ratio} src="/wechat-article-images/${imagePath}" alt="${esc(figure.caption)}" style="display:block;width:100%;height:auto;${imgRadius}"/>${figcaption}</figure>`
 }
 
-const CODE_FONT = 'ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace'
 const JS_KEYWORDS = new Set([
   'await', 'async', 'const', 'let', 'var', 'function', 'return', 'if', 'else', 'try', 'catch',
   'finally', 'throw', 'new', 'class', 'extends', 'import', 'from', 'export', 'default', 'for',
