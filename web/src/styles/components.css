@@ -9086,6 +9086,13 @@ button:disabled {
   contain-intrinsic-size: auto --spacing(52);
 }
 
+/* 程序化对齐时必须按真实高度排版，否则未渲染段落的估算高度会让滚动目标偏移。 */
+.device-screen-content.is-layout-exact .phone-body > *,
+.device-screen-content.is-layout-exact .outbox-block-body > * {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+
 .phone-title {
   font-family: var(--font-serif);
   font-size: var(--text-platform-title);

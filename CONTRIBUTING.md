@@ -22,7 +22,7 @@ npm run studio
 
 ## 验证门禁与输入性能标准
 
-`Typing performance` 使用 Core Web Vitals 的 Interaction to Next Paint（INP）衡量长文连续输入：`tests/e2e/typing-perf.spec.ts` 通过 Event Timing 按 `interactionId` 聚合每次键盘交互的最大耗时，取 p98；顶部和中段两个场景各采样 3 次，要求中位数不超过 200ms，即 INP “良好”标准。Long Animation Frames 只记录阻塞时长、强制样式布局和脚本归因用于诊断，不参与判定。该作业在 `xcode-27`（macOS 27.0.1 arm64）运行器上执行，与完整浏览器用例分开统计。
+`Typing performance` 使用 Core Web Vitals 的 Interaction to Next Paint（INP）衡量长文连续输入：`tests/e2e/typing-perf.spec.ts` 通过 Event Timing 按 `interactionId` 聚合每次键盘交互的最大耗时，取 p98；顶部和中段两个场景各采样 3 次，要求中位数不超过 200ms，即 INP “良好”标准。Long Animation Frames 只记录阻塞时长、强制样式布局和脚本归因用于诊断，不参与判定。Event Timing 的 `durationThreshold` 为 16ms，低于阈值的极快交互不会上报，因此连续键入次数由 `keydown` 计数校验，Event Timing 只要求确有交互记录并用于计算 p98。该作业在 `xcode-27`（macOS 27.0.1 arm64）运行器上执行，与完整浏览器用例分开统计。
 
 输入路径不得用提高阈值、跳过或移动检查、延迟或省略预览与选区更新来换取通过。正文预览在每次输入后立即同步，渲染结果按块缓存并按块键控更新 DOM，未修改的块保留原节点；`MarkedField` 以 `defaultValue` 仅完成首帧挂载，但在拒收、归一化、撤销、外部替换和输入法组合结束后都必须在绘制前恢复受控值语义。修改输入、预览或字段组件后，运行 `node scripts/run-e2e.mjs tests/e2e/typing-perf.spec.ts` 与 `tests/e2e/body-edit.spec.ts` 验证。视觉截图基线 `tests/e2e/visual.spec.ts-snapshots/*-chromium-darwin.png` 以本机 macOS 27.0.1 arm64（`xcode-27`）为准生成，重录基线应在同版本系统上执行。界面、预览、等宽代码与示例 SVG 的中文字体栈统一优先使用系统自带的 Hiragino Sans GB，再回退 PingFang SC；等宽字体栈的拉丁字符保持 Menlo。托管运行器与已安装旧版可下载苹方资产的本机在 PingFang 字宽上不一致，Hiragino Sans GB 在两处渲染逐字节一致。
 

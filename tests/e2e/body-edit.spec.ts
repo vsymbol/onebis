@@ -980,10 +980,29 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     const before = await place('第 9 段。')
     expect(before).toBeTruthy()
     expect(before!.scrollTop).toBeGreaterThan(80)
+    let releaseInsertSave: () => void = () => {}
+    const insertSaveGate = new Promise<void>((resolve) => {
+      releaseInsertSave = resolve
+    })
+    let seenInsertSave: () => void = () => {}
+    const insertSaveSeen = new Promise<void>((resolve) => {
+      seenInsertSave = resolve
+    })
+    let heldInsertSave = false
+    await page.route('**/api/articles/**', async (route) => {
+      const request = route.request()
+      if (!heldInsertSave && request.method() === 'PATCH' && request.url().includes(fixture.id) && (request.postData() ?? '').includes('heading')) {
+        heldInsertSave = true
+        seenInsertSave()
+        await insertSaveGate
+      }
+      await route.continue()
+    })
     const insert = await blockTool(row, '.body-insert')
     await insert.click()
     await page.getByRole('menu', { name: '插入' }).getByRole('menuitem', { name: '小标题' }).click()
     await expect(page.locator('.body-card').filter({ hasText: '小标题' })).toHaveCount(1)
+    await insertSaveSeen
     const inserted = await place('第 9 段。')
     expect(Math.abs(inserted!.top - before!.top)).toBeLessThan(3)
 
@@ -991,6 +1010,9 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     await expect(page.locator('.body-card').filter({ hasText: '小标题' })).toHaveCount(0)
     const undone = await place('第 9 段。')
     expect(Math.abs(undone!.top - before!.top)).toBeLessThan(3)
+    releaseInsertSave()
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+    await page.unroute('**/api/articles/**')
 
     const rested = await place('第 9 段。')
     await page.evaluate(() => {
