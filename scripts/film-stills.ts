@@ -33,7 +33,7 @@ const CSS = `
     overflow: hidden;
     background: #111;
     color: #f4f1ea;
-    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    font-family: "Hiragino Sans GB", "PingFang SC", "Noto Sans SC", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   body {

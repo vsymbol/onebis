@@ -88,6 +88,7 @@ test('代码块保留原始空白，只高亮显式声明的语言', () => {
   expect(plain).not.toContain('<span style=')
 
   const exported = renderBlocks([{ type: 'code', text: source, language: 'javascript' }])
+  expect(exported).toContain("font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Hiragino Sans GB','PingFang SC',monospace")
   expect(exported).toContain('<span style="color:#7c3aed;">try</span>')
   expect(exported).toContain('white-space:pre;overflow:auto;')
   expect(exported).not.toContain('data-code-action=')
@@ -308,6 +309,7 @@ test('分割线只画一条线，不另起一章', () => {
 test('成对反引号转成 code，不成对则原样转义', () => {
   const html = renderBlocks([{ type: 'paragraph', text: '时机叫 `pagehide`，然后结束。' }])
   expect(html).toMatch(/<code style=/)
+  expect(html).toContain("font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Hiragino Sans GB','PingFang SC',monospace")
   expect(html).toMatch(/>pagehide<\/code>/)
   expect(html.includes('class=')).toBe(false)
   const unmatched = renderBlocks([{ type: 'paragraph', text: '只有一个 ` 符号' }])

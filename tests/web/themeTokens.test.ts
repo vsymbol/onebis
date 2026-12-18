@@ -41,6 +41,7 @@ test('Onebis 样式只在主题里写色值，组件里的间距走 Tailwind 刻
   expect(theme).toContain('--container-dialog: 44rem;')
   expect(theme).not.toContain('--font-weight-strong')
   expect(theme).toContain('--font-serif:')
+  expect(theme).toMatch(/--font-mono:[^;]*"Hiragino Sans GB"[^;]*"PingFang SC"[^;]*monospace;/)
   expect(theme).toContain('--spacing-control: calc(var(--spacing) * 10);')
   expect(theme).toContain('--spacing-sidebar: 13.5rem;')
   expect(theme).toMatch(/@property --desk-inset \{[^}]*initial-value: 0px;/)
