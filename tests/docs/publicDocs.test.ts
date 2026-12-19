@@ -97,9 +97,12 @@ test('docs/ 只收录 README 或 CONTRIBUTING 索引的公开文档', () => {
   const indexText = ['README.md', 'CONTRIBUTING.md']
     .map((name) => readFileSync(path.join(studioRoot, name), 'utf8'))
     .join('\n')
-  const files = readdirSync(docsDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name)
-  const unreferenced = files.filter((name) => !indexText.includes(`docs/${name}`) && !indexText.includes(`docs/${encodeURI(name)}`))
+  const collect = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name.startsWith('.')) return []
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) return collect(full)
+    return entry.isFile() ? [path.relative(studioRoot, full).split(path.sep).join('/')] : []
+  })
+  const unreferenced = collect(docsDir).filter((rel) => !indexText.includes(rel) && !indexText.includes(encodeURI(rel)))
   expect(unreferenced).toEqual([])
 })
