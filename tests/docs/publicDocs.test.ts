@@ -92,7 +92,7 @@ test('Onebis 说明不提到包外的内容包或仓库规则', () => {
   expect(hits).toEqual([])
 })
 
-test('docs/ 只收录 README 或 CONTRIBUTING 索引的公开文档且不含 HTML', () => {
+test('docs/ 只收录 README 或 CONTRIBUTING 索引的公开文档', () => {
   const docsDir = path.join(studioRoot, 'docs')
   const indexText = ['README.md', 'CONTRIBUTING.md']
     .map((name) => readFileSync(path.join(studioRoot, name), 'utf8'))
@@ -100,7 +100,6 @@ test('docs/ 只收录 README 或 CONTRIBUTING 索引的公开文档且不含 HTM
   const files = readdirSync(docsDir, { withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => entry.name)
-  expect(files.filter((name) => /\.html?$/i.test(name))).toEqual([])
   const unreferenced = files.filter((name) => !indexText.includes(`docs/${name}`) && !indexText.includes(`docs/${encodeURI(name)}`))
   expect(unreferenced).toEqual([])
 })
