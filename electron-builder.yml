@@ -63,7 +63,7 @@ mac:
     - zip
   hardenedRuntime: true
   gatekeeperAssess: false
-  notarize: false
+  notarize: true
 dmg:
   icon: electron/app-icon.icns
   title: Onebis ${version}
