@@ -181,6 +181,41 @@ test('桌面配置只引用包内真实存在的图标和入口', () => {
   expect(release).toContain('SHA256SUMS')
 })
 
+test('macOS 发布使用 Developer ID 签名与 API Key 公证', () => {
+  const builder = readFileSync(path.join(studioRoot, 'electron-builder.yml'), 'utf8')
+  expect(builder).toMatch(/^appId: com\.vweiwo\.onebis$/m)
+  expect(builder).toMatch(/^  hardenedRuntime: true$/m)
+  expect(builder).toMatch(/^  notarize: true$/m)
+
+  const release = readFileSync(path.join(studioRoot, '.github/workflows/release.yml'), 'utf8')
+  for (const line of [
+    "if: runner.os == 'macOS'",
+    "if: runner.os != 'macOS'",
+    'secrets.CSC_LINK',
+    'secrets.CSC_KEY_PASSWORD',
+    'secrets.APPLE_API_KEY_P8',
+    'secrets.APPLE_API_KEY_ID',
+    'secrets.APPLE_API_ISSUER',
+    'AuthKey_${APPLE_API_KEY_ID}.p8',
+    'chmod 600',
+    'steps.macos_prepare.outputs.key_path',
+    'APPLE_API_KEY: ${{ steps.macos_prepare.outputs.key_path }}',
+    'CSC_IDENTITY_AUTO_DISCOVERY: false',
+    'codesign --verify --deep --strict --verbose=2 "$app"',
+    "grep -F 'Authority=Developer ID Application'",
+    'xcrun stapler validate "$app"',
+  ]) expect(release, `release.yml 应包含：${line}`).toContain(line)
+
+  const contributing = readFileSync(path.join(studioRoot, 'CONTRIBUTING.md'), 'utf8')
+  for (const name of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY_P8', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']) {
+    expect(contributing).toContain(name)
+  }
+  const template = readFileSync(path.join(studioRoot, 'docs/发布说明模板.md'), 'utf8')
+  expect(template).toContain('Developer ID Application')
+  expect(template).toContain('codesign --verify --deep --strict --verbose=2 /Applications/Onebis.app')
+  expect(template).toContain('xcrun stapler validate /Applications/Onebis.app')
+})
+
 test('发布标签必须与所有清单版本一致', () => {
   const versions = { 'package.json': '0.1.0', 'plugin.json': '0.1.0' }
   expect(releaseVersion('v0.1.0', versions)).toBe('0.1.0')

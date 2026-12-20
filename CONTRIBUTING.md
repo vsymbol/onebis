@@ -46,7 +46,7 @@ npm run dist:linux
 
 桌面产物的真实写入验收使用 `npm run smoke:desktop -- <可执行文件路径>`。脚本会先把完整应用复制到隔离临时目录，避免偶然读到源码仓库的 `node_modules`，再创建临时用户目录和稿件目录，检查本地访问认证、页面会话、HTTP 与 stdio MCP、稿件保存、旧修订号冲突和正常退出。测试所需的 Desk 与 MCP 令牌都由环境变量显式提供，不读取真实钥匙串。Linux 无显示器的运行环境通过 `xvfb-run` 执行。GitHub Release 工作流在 macOS Intel、macOS Apple Silicon、Windows x64 和 Linux x64 的对应运行器上分别构建并运行这项验收；只确认安装包存在不算通过。
 
-macOS 签名与公证使用维护者的 Developer ID 证书和 App Store Connect Team API Key（electron-builder 的 `mac.notarize` 设为 `true`）。发布工作流从仓库级 Secrets 读取 `CSC_LINK`、`CSC_KEY_PASSWORD`、`APPLE_API_KEY_P8`、`APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER`，只在 macOS 构建作业把 `.p8` 写入临时文件；Windows 代码签名需要相应证书，目前未配置。没有这些配置时，本地产物是未签名安装包，不能写成“已签名”或“已公证”。Windows 和 Linux 安装包应分别在对应系统或 GitHub Actions 上构建并做启动验证；macOS 上的交叉编译结果不能代替这些验证。
+macOS 签名与公证使用维护者的 Developer ID 证书和 App Store Connect Team API Key（electron-builder 的 `mac.notarize` 设为 `true`）。发布工作流从仓库级 Secrets 读取 `CSC_LINK`、`CSC_KEY_PASSWORD`、`APPLE_API_KEY_P8`、`APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER`，只在 macOS 构建作业把 `.p8` 写入临时文件，构建结束后删除；构建后由工作流校验 Developer ID Application 签名和 `stapler` 票据，再运行桌面冒烟。Windows 代码签名需要相应证书，目前未配置。本地缺少 Developer ID 证书时产物未签名；如果钥匙串已有 Developer ID 证书但没有提供 API Key，electron-builder 会完成签名并只提示跳过公证，因此本地产物也必须执行 `codesign --verify --deep --strict --verbose=2 <路径>/Onebis.app` 和 `xcrun stapler validate <路径>/Onebis.app`，通过后才能写成“已签名”或“已公证”。Windows 和 Linux 安装包应分别在对应系统或 GitHub Actions 上构建并做启动验证；macOS 上的交叉编译结果不能代替这些验证。
 
 ### 桌面图标
 
@@ -205,5 +205,5 @@ GitHub Release 的说明由 `--generate-notes` 根据提交生成，工作流不
 - **版本不一致**：让四个清单的版本与标签一致，删除本地错误标签后重新创建；已经推送的错误标签应按仓库保护规则处理，不要复用已经发布到 npm 的版本号。
 - **OIDC 拒绝发布**：核对 npm 包名、仓库所有者、仓库名、`release.yml` 文件名、`npm` Environment 和 `npm publish` 权限。首次配置前还必须确认包已经存在。npm 返回 404 时，还要确认 Trusted Publisher 已保存，并且没有超过首次发布的 2 天有效期；必要时查看发布日志中的 OIDC 兑换错误。
 - **测试失败**：在对应提交上修复并重新运行 `ci`。不要通过跳过 e2e、降低审计级别或删除版本检查来让发布作业变绿。
-- **macOS 签名或公证失败**：确认五个签名与公证 Secrets 已配置、API Key 未被吊销、Developer ID 证书未过期，并查看公证日志；不要把 `notarize` 改回 `false` 来绕过失败。
+- **macOS 签名或公证失败**：确认五个签名与公证 Secrets 已配置、`CSC_LINK` 对应 Developer ID Application 证书且与 API Key 属于同一团队、API Key 未被吊销、证书未过期，并查看公证日志；不要通过跳过 Developer ID 身份或 `stapler` 票据校验，也不要把 `notarize` 改回 `false` 来绕过失败。
 - **GitHub Release 失败但 npm 已发布**：保留已经发布的 npm 版本，单独补建同一版本的 GitHub Release；不要用同一版本号重新发布 npm 包。
