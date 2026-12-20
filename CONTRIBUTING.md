@@ -129,7 +129,7 @@ Desk 与独立 MCP 进程在写入同一篇稿件前，还会通过 `src/core/fi
 
 ## 首次公开与版本发布
 
-Onebis 的源码仓库是 [vsymbol/onebis](https://github.com/vsymbol/onebis)。`v0.1.0` 已通过 GitHub 托管 CI、真实 OIDC、npm 发布和 GitHub Release 完成首次公开发布；Windows、Linux 和 macOS Intel 安装包已在 GitHub Actions 的对应系统运行器上完成构建与启动验证。后续版本仍按下面步骤核对版本、创建标签并推送，发布结果以实际工作流记录为准。
+Onebis 的源码仓库是 [vsymbol/onebis](https://github.com/vsymbol/onebis)。`v0.1.0` 已通过 GitHub 托管 CI、真实 OIDC、npm 发布和 GitHub Release 完成首次公开发布；`v0.1.1` 通过同一流程发布，macOS Apple Silicon 与 Intel 安装包已完成 Developer ID 签名和 Apple 公证，Windows、Linux 安装包保持未签名并在对应系统运行器上完成构建与启动验证。后续版本仍按下面步骤核对版本、创建标签并推送，发布结果以实际工作流记录为准。
 
 ### 发布物的边界
 
