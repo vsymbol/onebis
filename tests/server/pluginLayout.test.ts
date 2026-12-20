@@ -184,8 +184,8 @@ test('桌面配置只引用包内真实存在的图标和入口', () => {
 test('macOS 发布使用 Developer ID 签名与 API Key 公证', () => {
   const builder = readFileSync(path.join(studioRoot, 'electron-builder.yml'), 'utf8')
   expect(builder).toMatch(/^appId: com\.vweiwo\.onebis$/m)
-  expect(builder).toMatch(/^  hardenedRuntime: true$/m)
-  expect(builder).toMatch(/^  notarize: true$/m)
+  expect(builder).toMatch(/^ {2}hardenedRuntime: true$/m)
+  expect(builder).toMatch(/^ {2}notarize: true$/m)
 
   const release = readFileSync(path.join(studioRoot, '.github/workflows/release.yml'), 'utf8')
   for (const line of [

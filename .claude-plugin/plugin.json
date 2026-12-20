@@ -1,5 +1,5 @@
 {
   "name": "onebis",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Onebis 内容 MCP。技能由服务统一列出，不需要安装到 AI 工具中。"
 }
