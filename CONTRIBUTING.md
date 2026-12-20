@@ -129,7 +129,7 @@ Desk 与独立 MCP 进程在写入同一篇稿件前，还会通过 `src/core/fi
 
 ## 首次公开与版本发布
 
-Onebis 的源码仓库是 [vsymbol/onebis](https://github.com/vsymbol/onebis)。截至本地发布准备验收完成，代码尚未推送、标签尚未创建，GitHub 托管 CI、真实 OIDC、npm 发布和 GitHub Release 也尚未执行。Windows、Linux 和其他桌面安装包仍需在对应系统上验证；本地 macOS 浏览器测试不能替代这些检查。首次公开发布前，需要再次确认独立仓库包含待发布代码，并核实 npm 包名是否仍可注册。没有实际记录时，不能把标签推送、安装包下载或 npm 发布视为已经完成。
+Onebis 的源码仓库是 [vsymbol/onebis](https://github.com/vsymbol/onebis)。`v0.1.0` 已通过 GitHub 托管 CI、真实 OIDC、npm 发布和 GitHub Release 完成首次公开发布；Windows、Linux 和 macOS Intel 安装包已在 GitHub Actions 的对应系统运行器上完成构建与启动验证。后续版本仍按下面步骤核对版本、创建标签并推送，发布结果以实际工作流记录为准。
 
 ### 发布物的边界
 
@@ -198,11 +198,11 @@ git push origin main v0.1.0
 
 GitHub Release 的说明由 `--generate-notes` 根据提交生成，工作流不读取手写稿。要写更完整的对外说明时，按 [docs/发布说明模板.md](docs/发布说明模板.md) 替换版本号、实际变更和验证范围，再把内容贴到 Release 页面；模板里标着“仅在实际构建并验证后列出”的平台，没有构建就不要写。
 
-发布完成后，把 README 的中英文状态说明和本节开头“尚未推送、标签尚未创建”的段落改成已经发生的事实；这些描述过期后比没有更难核对。
+每次发布完成后，同步更新 README 的中英文状态说明和本节开头的发布记录；这些描述过期后比没有更难核对。
 
 ### 失败处理
 
 - **版本不一致**：让四个清单的版本与标签一致，删除本地错误标签后重新创建；已经推送的错误标签应按仓库保护规则处理，不要复用已经发布到 npm 的版本号。
-- **OIDC 拒绝发布**：核对 npm 包名、仓库所有者、仓库名、`release.yml` 文件名、`npm` Environment 和 `npm publish` 权限。首次配置前还必须确认包已经存在。
+- **OIDC 拒绝发布**：核对 npm 包名、仓库所有者、仓库名、`release.yml` 文件名、`npm` Environment 和 `npm publish` 权限。首次配置前还必须确认包已经存在。npm 返回 404 时，还要确认 Trusted Publisher 已保存，并且没有超过首次发布的 2 天有效期；必要时查看发布日志中的 OIDC 兑换错误。
 - **测试失败**：在对应提交上修复并重新运行 `ci`。不要通过跳过 e2e、降低审计级别或删除版本检查来让发布作业变绿。
 - **GitHub Release 失败但 npm 已发布**：保留已经发布的 npm 版本，单独补建同一版本的 GitHub Release；不要用同一版本号重新发布 npm 包。

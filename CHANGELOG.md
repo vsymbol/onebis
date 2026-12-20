@@ -2,7 +2,7 @@
 
 本文件记录 Onebis 面向用户的重要变化。版本号遵循语义化版本；首次公开版本之前的内部变化不逐项列出。
 
-## 0.1.0 — 首次公开发布准备
+## 0.1.0 — 首次公开发布
 
 ### 工作台
 
@@ -19,8 +19,8 @@
 
 ### 安装与发布
 
-- 提供 macOS Apple Silicon 桌面应用、DMG 和 ZIP。
+- 提供 macOS Apple Silicon、macOS Intel、Windows x64 和 Linux x64 桌面安装包，包括 DMG、ZIP 和 AppImage。
 - 提供 `npx onebis` 完整工作台启动命令，以及独立 MCP 服务命令。
 - 提供源码开发、生产构建、真实 npm 包安装检查和 MCP 新手流程验证。
-- Windows、Linux 和 macOS Intel 安装包尚未完成对应平台的构建与启动验证。
+- Windows、Linux 和 macOS Intel 安装包已在 GitHub Actions 的对应系统运行器上完成构建与启动验证。
 - macOS 安装包尚未完成 Developer ID 签名与公证。

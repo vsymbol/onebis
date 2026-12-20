@@ -41,7 +41,7 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 - **营销与增长团队**：把策划、稿件与发布数据放在一处。
 - **开发者**：基于开源代码接入自有模型、内部系统或自动化流程。
 
-> **首次公开版本状态：** 源码、npm 包和 GitHub Release 正在完成首次发布。下方下载链接和 `npx` 命令在公开发布后可用；当前可以先按[源码运行](#从源码运行)启动。
+> **首次公开版本状态：** 0.1.0 已发布到 npm 和 GitHub Releases。下方安装包链接与 `npx onebis` 命令可用；也可以继续按[源码运行](#从源码运行)启动。
 
 ## 快速开始
 
@@ -50,8 +50,9 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 | 方式 | 适用环境 | 得到什么 |
 | --- | --- | --- |
 | [macOS Apple Silicon 安装包](https://github.com/vsymbol/onebis/releases) | M 系列芯片的 Mac | 完整桌面工作台，无需安装 Node.js |
-| Windows 安装包 | 尚未完成构建与启动验证 | 计划提供 x64 安装程序 |
-| Linux AppImage | 尚未完成构建与启动验证 | 计划提供 x64 版本 |
+| [macOS Intel 安装包](https://github.com/vsymbol/onebis/releases) | Intel 芯片的 Mac | 完整桌面工作台，无需安装 Node.js |
+| [Windows 安装包](https://github.com/vsymbol/onebis/releases) | Windows x64 | 完整桌面工作台，无需安装 Node.js |
+| [Linux AppImage](https://github.com/vsymbol/onebis/releases) | Linux x64 | 完整桌面工作台，无需安装 Node.js |
 | npm 启动 | 已安装 Node.js 22.12 或更新版本 | 完整工作台和 MCP，命令行启动并打开浏览器 |
 | [源码运行](#从源码运行) | 开发者 | 完整工作台、测试和构建脚本 |
 
@@ -132,7 +133,7 @@ npm run studio
 - 起草、审校、发布三阶段与版本历史
 - 发布记录登记与一周数据回填
 - MCP 接入与应用内模型
-- 源码运行；桌面端与 `npx` 随首次发布提供
+- 源码运行；桌面安装包与 `npx onebis` 已发布
 
 **开发中**
 
@@ -216,7 +217,7 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 Onebis is an open-source, self-hosted workspace for multi-platform manuscript management and marketing. It covers 16 content platforms, including WeChat Official Accounts, RedNote, Zhihu, X, and Douyin, with platform-specific fields and previews, local version history, format-aware export, and publishing records kept next to each manuscript.
 
-**Desktop installers and the npm package are being prepared for the first public release.** Download from [Releases](https://github.com/vsymbol/onebis/releases), run `npx onebis` with Node.js 22.12 or later, or install from source:
+**Version 0.1.0 is available on npm and GitHub Releases.** Download from [Releases](https://github.com/vsymbol/onebis/releases), run `npx onebis` with Node.js 22.12 or later, or install from source:
 
 ```bash
 git clone https://github.com/vsymbol/onebis.git
