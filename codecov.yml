@@ -1,0 +1,8 @@
+# Codecov 配置：用 patch 状态盯住新增/改动代码的覆盖率。
+# 历史代码的整体覆盖率只作参考；新改动的行按 Codecov 官方推荐的新代码目标 80% 把关。
+coverage:
+  status:
+    patch:
+      default:
+        target: 80%
+        threshold: 0%

@@ -14,7 +14,8 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
       include: ['src/**/*.ts', 'web/src/**/*.{ts,tsx}'],
-      exclude: ['**/*.d.ts'],
+      // 纯文案字典只是数据，行覆盖率没有意义；类型声明不产出可执行代码。
+      exclude: ['**/*.d.ts', 'web/src/lib/copy/**'],
     },
   },
 })
