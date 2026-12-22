@@ -23,6 +23,9 @@ jobs:
     # 与本地开发环境及视觉基线保持一致：macOS 27.0.1 arm64（xcode-27）。
     runs-on: xcode-27
     timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -31,13 +34,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Install Pillow for figure seam checks
-        run: |
-          python3 -m venv "$RUNNER_TEMP/pillow-venv"
-          "$RUNNER_TEMP/pillow-venv/bin/pip" install --disable-pip-version-check pillow==11.3.0
-          echo "$RUNNER_TEMP/pillow-venv/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run verify
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7.1.1
+        with:
+          use_oidc: true
+          files: ./coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
       - run: npm run verify:onboarding
       - name: Verify clean build and installed package
         run: npm run check:package

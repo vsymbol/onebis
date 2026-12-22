@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
 import { releaseVersion } from '../../scripts/check-release-version.mjs'
+import { pythonCommand } from '../python.ts'
 
 const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -84,7 +85,7 @@ test('发布清单不包含包内技能，许可证与文档随包发布', () =>
 })
 
 test('桌面图标由同一网页源图生成，平台格式完整且没有重复运行时副本', () => {
-  const generated = spawnSync('python3', ['scripts/generate_desktop_icons.py', '--check'], {
+  const generated = spawnSync(pythonCommand, ['scripts/generate_desktop_icons.py', '--check'], {
     cwd: studioRoot,
     encoding: 'utf8',
   })

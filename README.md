@@ -17,6 +17,11 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
   <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis?include_prereleases" alt="GitHub Release"></a>
   <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a>
+  <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="代码覆盖率"></a>
+  <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
+  <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
+  <a href="https://deepwiki.com/vsymbol/onebis"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+  <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="欢迎提交 PR"></a>
 </p>
 
 <img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">

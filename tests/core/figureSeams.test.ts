@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { isBitmapFigure } from '../../src/core/blocks.ts'
 import { type Article, loadArticles } from '../../src/core/article.ts'
 import { ARTICLES_DIR, articleAssetsDir } from '../../src/paths.ts'
+import { pythonCommand } from '../python.ts'
 
 const COVER_UPLOAD_W = 900
 const COVER_UPLOAD_H = 383
@@ -78,7 +79,7 @@ if bad:
     print('\\n'.join(bad))
     sys.exit(1)
 `
-  const result = spawnSync('python3', ['-c', script, JSON.stringify(files)], {
+  const result = spawnSync(pythonCommand, ['-c', script, JSON.stringify(files)], {
     encoding: 'utf8',
   })
   expect(result.status, result.stdout + result.stderr).toBe(0)

@@ -16,7 +16,13 @@
     "wechat",
     "xiaohongshu",
     "zhihu",
-    "mcp"
+    "mcp",
+    "local-first",
+    "mcp-server",
+    "ai",
+    "llm",
+    "douyin",
+    "writing-tool"
   ],
   "license": "Apache-2.0"
 }

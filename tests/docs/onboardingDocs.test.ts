@@ -46,8 +46,8 @@ test('README 明确桌面、npx、源码三种入口和真实发布状态', () =
     './docs/常见问题.md',
   ]) expect(readme).toContain(phrase)
   expect(pkg.scripts.studio).toContain('npm run build')
-  expect(pkg.scripts.pretest).toBe('npm run build')
-  expect(pkg.scripts.test).toBe('vitest run')
+  expect(pkg.scripts.pretest).toBe('npm run build && npm run setup:python')
+  expect(pkg.scripts.test).toBe('vitest run --coverage')
   expect(pkg.scripts.build).toContain('web:build')
   expect(pkg.scripts.build).toContain('mcp:build')
 })

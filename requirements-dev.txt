@@ -1,0 +1,2 @@
+# 图像接缝检查（tests/core/figureSeams.test.ts）与桌面图标脚本共用；npm run setup:python 会安装到 .venv。
+pillow==11.3.0

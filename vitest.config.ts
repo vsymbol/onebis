@@ -10,5 +10,11 @@ export default defineConfig({
     pool: 'forks',
     // 上百个测试文件会复制内容根，服务端用例还会启动 Vite。串行执行，避免内存和 I/O 争用把启动拖过默认超时。
     maxWorkers: 1,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text-summary', 'lcov'],
+      include: ['src/**/*.ts', 'web/src/**/*.{ts,tsx}'],
+      exclude: ['**/*.d.ts'],
+    },
   },
 })

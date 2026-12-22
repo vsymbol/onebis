@@ -4,6 +4,7 @@ Onebis 的 npm 包名为 `onebis`。开发者可以在本目录安装依赖、�
 
 ```bash
 npm ci
+npm run setup:python
 npm test
 npm run studio
 ```
@@ -12,7 +13,7 @@ npm run studio
 
 在独立的 Onebis 仓库中，`npm run verify` 会依次检查类型、ESLint、内容路径、中文标点、单元测试、模块边界、未使用代码和依赖漏洞。`npm run check:package` 会重新构建、生成 tarball，把它安装到临时目录，并通过真实 MCP HTTP 与 stdio 连接检查工具列表。这两条命令都不读取你的正式稿件或模型密钥。
 
-`verify` 中的图像接缝检查会调用 `python3` 执行 `from PIL import Image`，所以本机需要 Python 3 和 Pillow 11.3；缺少时这条用例会失败。`ci` 工作流在托管运行器上安装这个依赖。
+图像接缝检查（`tests/core/figureSeams.test.ts`）与桌面图标脚本共用仓库根目录的 `.venv`，依赖版本固定在 `requirements-dev.txt`（Pillow 11.3）。`npm run setup:python` 会创建虚拟环境并安装依赖，已就绪时直接跳过；`npm test` 的 `pretest` 和 `ci` 工作流执行的是同一条命令。测试与 `icons:desktop`、`check:icons:desktop` 优先使用 `.venv` 里的解释器，也可以用环境变量 `ONEBIS_PYTHON` 指定已有的 Python 3.9+。
 
 验证新手 MCP 全流程时，运行 `npm run verify:onboarding`。该命令会创建临时空稿件目录，启动随机端口的本机服务，通过真实 MCP 协议完成新建、保存、审校、导出和发布记录登记，再读取 Desk API 核对同一篇稿件；结束后清理进程和临时目录，不读写正式稿件。
 
