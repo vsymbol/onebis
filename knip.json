@@ -23,13 +23,13 @@
     "local-llm/*.mjs",
     "local-llm/paths.d.mts",
     "scripts/*.{mjs,ts}",
-    "tests/**/*.{mjs,mts,ts}"
+    "tests/**/*.{mjs,mts,ts,tsx}"
   ],
   "project": [
     "src/**/*.ts",
     "web/src/**/*.{ts,tsx}",
     "scripts/**/*.{mjs,ts}",
-    "tests/**/*.{mjs,mts,ts}"
+    "tests/**/*.{mjs,mts,ts,tsx}"
   ],
   "ignoreDependencies": ["tailwindcss"]
 }

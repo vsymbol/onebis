@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { test, expect } from 'vitest';
 import type { Block } from '../../src/core/blocks.ts'

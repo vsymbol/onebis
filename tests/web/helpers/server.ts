@@ -1,0 +1,9 @@
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+
+/** 所有 Web 测试共用的网络边界：只模拟 HTTP，不替换业务模块。 */
+export const server = setupServer(
+  http.get('/api/activity', () =>
+    HttpResponse.json({ rows: [], nextBefore: null }),
+  ),
+)

@@ -8,5 +8,5 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "web/src/**/*.ts", "web/src/**/*.tsx"]
+  "include": ["src/**/*.ts", "tests/**/*.{ts,tsx}", "web/src/**/*.ts", "web/src/**/*.tsx"]
 }
