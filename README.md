@@ -55,8 +55,8 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 <table>
   <thead>
     <tr>
-      <th scope="col" align="left" valign="middle" width="45%">方式</th>
-      <th scope="col" align="left" valign="middle" width="55%">适用环境</th>
+      <th scope="col" align="left" valign="middle" width="400">方式</th>
+      <th scope="col" align="left" valign="middle" width="450">适用环境</th>
     </tr>
   </thead>
   <tbody>
@@ -147,9 +147,9 @@ npm run studio
 <table>
   <thead>
     <tr>
-      <th scope="col" align="left" valign="middle" width="34%">平台</th>
-      <th scope="col" align="left" valign="middle" width="16%">稿件</th>
-      <th scope="col" align="left" valign="middle" width="50%">导出形式</th>
+      <th scope="col" align="left" valign="middle" width="280">平台</th>
+      <th scope="col" align="left" valign="middle" width="140">稿件</th>
+      <th scope="col" align="left" valign="middle" width="430">导出形式</th>
     </tr>
   </thead>
   <tbody>
@@ -274,8 +274,8 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 <table>
   <thead>
     <tr>
-      <th scope="col" align="left" valign="middle" width="38%">文档</th>
-      <th scope="col" align="left" valign="middle" width="62%">内容</th>
+      <th scope="col" align="left" valign="middle" width="300">文档</th>
+      <th scope="col" align="left" valign="middle" width="550">内容</th>
     </tr>
   </thead>
   <tbody>
