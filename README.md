@@ -1,28 +1,26 @@
-<p align="center">
-  <img src="./web/public/app-icon.png" alt="Onebis" width="180">
-</p>
+<div align="center">
+  <img src="./web/public/app-icon.png" alt="Onebis" width="128">
 
-<h1 align="center">Onebis</h1>
+  <h1>Onebis</h1>
 
-<p align="center"><b>Onebis：多平台稿件管理与营销工作台</b></p>
+  <p>
+    <strong>多平台稿件管理与营销工作台</strong><br>
+    <sub>公众号 · 小红书 · 知乎 · X · 抖音等 16 个平台</sub>
+  </p>
 
-<p align="center">Onebis — Multi-platform manuscript management &amp; marketing workspace</p>
+  <p>
+    <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
+    <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
+    <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a>
+    <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
+    <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
+  </p>
 
-<p align="center">公众号 · 小红书 · 知乎 · X · 抖音等 16 个平台</p>
-
-<p align="center"><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="#english">English</a></p>
-
-<p align="center">
-  <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
-  <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
-  <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a>
-</p>
-
-<p align="center">
-  <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
-  <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
-</p>
+  <p>
+    <sub><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="#english">English</a></sub>
+  </p>
+</div>
 
 <img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">
 
