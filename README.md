@@ -17,10 +17,6 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
   <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
   <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a>
-  <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
-  <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
-  <a href="https://deepwiki.com/vsymbol/onebis"><img src="https://img.shields.io/badge/Ask-DeepWiki-6E4AFF" alt="Ask DeepWiki"></a>
-  <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="欢迎提交 PR"></a>
 </p>
 
 <img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">
@@ -211,7 +207,8 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 | [本机模型](./docs/本机模型.md) | Apple Silicon 上的 MLX 模型准备与运行 |
 | [示例内容](./examples/README.md) | 随包虚构稿件和图片的使用范围 |
 | [更新记录](./CHANGELOG.md) | 各版本的用户可见变化与尚未覆盖的平台 |
-| [参与开发](./CONTRIBUTING.md) | 依赖、测试、验收命令、桌面构建和项目结构 |
+| [DeepWiki](https://deepwiki.com/vsymbol/onebis) | 让 AI 检索仓库代码与文档 |
+| [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和项目结构 |
 
 ## 联系方式
 
