@@ -3,23 +3,11 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ApiError, generateLlm, getJson, postJson } from '../../web/src/lib/http.ts'
 import { getLocale } from '../../web/src/lib/locale.tsx'
 import { apiText } from '../../src/locale/apiCopy.ts'
+import { sse } from './helpers/sse.ts'
 
-const encoder = new TextEncoder()
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-
-function sse(chunks: string[], init?: ResponseInit): Response {
-  return new Response(
-    new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
-        controller.close()
-      },
-    }),
-    { headers: { 'content-type': 'text/event-stream' }, ...init },
-  )
-}
 
 describe('generateLlm 流解析', () => {
   test('跨分片的事件行拼回后按序回调，并返回用量与截断方案', async () => {
