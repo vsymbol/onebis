@@ -22,7 +22,9 @@
   </p>
 </div>
 
-<img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">
+<p align="center">
+  <img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">
+</p>
 
 Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工作台。
 
@@ -59,7 +61,7 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 | npm 启动 <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a> | 已安装 Node.js 22.12 或更新版本 | 完整工作台和 MCP，命令行启动并打开浏览器 |
 | [源码运行](#从源码运行) | 开发者 | 完整工作台、测试和构建脚本 |
 
-桌面安装包是否已签名、公证，以对应版本的 Release 说明为准：未签名的 macOS 版本可能提示“无法验证开发者”，未签名的 Windows 版本可能显示 SmartScreen 提示。请只从本仓库 Releases 下载，并核对同版本的 `SHA256SUMS`（macOS 用 `shasum -a 256 -c`，Linux 用 `sha256sum -c`）；校验只能确认文件与发布时一致，不能替代签名和公证。
+> 桌面安装包是否已签名、公证，以对应版本的 Release 说明为准：未签名的 macOS 版本可能提示“无法验证开发者”，未签名的 Windows 版本可能显示 SmartScreen 提示。请只从本仓库 Releases 下载，并核对同版本的 `SHA256SUMS`（macOS 用 `shasum -a 256 -c`，Linux 用 `sha256sum -c`）；校验只能确认文件与发布时一致，不能替代签名和公证。
 
 ### 一行命令启动
 
@@ -75,7 +77,9 @@ npx onebis --port 8800 --content-root "$HOME/Documents/onebis"
 
 Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径。显式指定的稿件目录必须已经存在；不传 `--content-root` 且没有已保存目录时，Onebis 会使用 `~/Onebis`：目录不存在就创建，目录为空才复制虚构示例，随后保存这个稿件目录。
 
-启动成功后，终端会输出带 `#access_token=…` 的完整本机地址，并用默认浏览器直接打开已解锁的工作台。页面用这个字符串换取 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除地址栏中的片段。访问令牌在首次启动时生成并存入系统钥匙串，之后每次启动复用同一条，书签、刷新和重启都不用再输入；需要让脚本或自动化使用另一条令牌时，可以在启动前设置 `ONEBIS_DESK_TOKEN`。Desk API 使用 `Authorization: Bearer <令牌>`，它与 MCP 的 `ONEBIS_MCP_TOKEN` 相互独立。
+启动成功后，终端会输出带 `#access_token=…` 的完整本机地址，并用默认浏览器直接打开已解锁的工作台。页面用这个字符串换取 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除地址栏中的片段。
+
+访问令牌在首次启动时生成并存入系统钥匙串，之后每次启动复用同一条，书签、刷新和重启都不用再输入；需要让脚本或自动化使用另一条令牌时，可以在启动前设置 `ONEBIS_DESK_TOKEN`。Desk API 使用 `Authorization: Bearer <令牌>`，它与 MCP 的 `ONEBIS_MCP_TOKEN` 相互独立。
 
 只需要 MCP、不需要网页工作台时：
 
@@ -126,11 +130,13 @@ npm run studio
 
 每个平台的必填字段、素材限制和导出格式以编辑器及 `get_pipeline` 返回的规范为准。完整的[平台能力与数据边界](./docs/平台能力.md)逐项列出了导出、发布记录和直接发布的区别。
 
-<img src="./docs/稿件台.png" width="900" alt="公众号稿件台，中间编辑标题、摘要、封面和正文，右侧显示手机端预览。">
+<p align="center">
+  <img src="./docs/稿件台.png" width="900" alt="公众号稿件台，中间编辑标题、摘要、封面和正文，右侧显示手机端预览。">
+</p>
 
 ## 功能现状与路线图
 
-**当前可用**
+### 当前可用
 
 - 16 个平台的稿纸、字段校验与预览
 - 起草、审校、发布三阶段与版本历史
@@ -138,13 +144,13 @@ npm run studio
 - MCP 接入与应用内模型
 - 源码运行；桌面安装包与 `npx onebis` 已发布
 
-**开发中**
+### 开发中
 
 - 平台账号登录
 - 平台直接发布
 - 发布排期
 
-**规划中**
+### 规划中
 
 - 导入已有文章
 - 多人协作与权限
@@ -176,7 +182,9 @@ http://127.0.0.1:8790/mcp
 }
 ```
 
-Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`，再在 `~/.codex/config.toml` 的 Onebis 项中加入 `bearer_token_env_var = "ONEBIS_MCP_TOKEN"`，并让 Codex 进程持有同一个环境变量。其他 HTTP 客户端可直接复制 MCP 页面生成的 `headers` 片段。
+Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`，再在 `~/.codex/config.toml` 的 Onebis 项中加入 `bearer_token_env_var = "ONEBIS_MCP_TOKEN"`，并让 Codex 进程持有同一个环境变量。
+
+其他 HTTP 客户端可直接复制 MCP 页面生成的 `headers` 片段。
 
 连接后先让 AI 调用 `health`，确认稿件目录；调用顺序、stdio 桥接、参数示例和 `ship` 发布记录见 [MCP 接入](./docs/MCP接入.md)。写入必须携带最新 `expectedRevision`；遇到 `conflict` 时重新读取，不能沿用旧修订号覆盖。
 
@@ -230,7 +238,9 @@ npm ci
 npm run studio
 ```
 
-The desk opens the complete local URL with an `#access_token=` fragment in your default browser at startup. The token is created once, kept in the system keychain and reused on later launches, so bookmarks and refreshes stay unlocked; `--no-open` only prints the URL. The development server defaults to port `8800`, while the MCP endpoint stays at `http://127.0.0.1:8790/mcp` and requires its own bearer token. Manuscripts live in a plain content directory without a database; Onebis has no telemetry. Detailed user and MCP documentation is currently in Chinese.
+The desk opens the complete local URL with an `#access_token=` fragment in your default browser at startup. The token is created once, kept in the system keychain and reused on later launches, so bookmarks and refreshes stay unlocked; `--no-open` only prints the URL. The development server defaults to port `8800`, while the MCP endpoint stays at `http://127.0.0.1:8790/mcp` and requires its own bearer token.
+
+Manuscripts live in a plain content directory without a database; Onebis has no telemetry. Detailed user and MCP documentation is currently in Chinese.
 
 ## 许可证
 
