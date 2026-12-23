@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { http, HttpResponse } from 'msw'
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ArticleDetail, ArticlePatch } from '../../web/src/lib/http.ts'
@@ -128,13 +128,10 @@ async function editAndLeavePending(user: ReturnType<typeof userEvent.setup>, art
 }
 
 beforeEach(() => {
-  localStorage.clear()
   resetRevisionStoreForTests()
 })
 
 afterEach(() => {
-  cleanup()
-  localStorage.clear()
   resetRevisionStoreForTests()
 })
 

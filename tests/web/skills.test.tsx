@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import type { SkillDoc, SkillsOverviewPayload } from '../../src/core/skills.ts'
 import { SkillsPage } from '../../web/src/pages/Skills.tsx'
 import { renderWithProviders } from './helpers/render.tsx'
@@ -45,13 +45,11 @@ function overview(skills: SkillDoc[]): SkillsOverviewPayload {
   return { skills, totalLines: 16, coveredLines: [...covered] }
 }
 
-let currentSkills: SkillDoc[] = []
-
 function serveSkills(initial: SkillDoc[]) {
-  currentSkills = initial
+  let skills = initial
   const requests: Array<{ url: string; body?: Record<string, unknown> }> = []
   server.use(
-    http.get('/api/skills', () => HttpResponse.json(overview(currentSkills))),
+    http.get('/api/skills', () => HttpResponse.json(overview(skills))),
     http.get('/api/skills/file', ({ request }) => {
       const url = new URL(request.url)
       const rel = url.searchParams.get('path') ?? ''
@@ -61,15 +59,15 @@ function serveSkills(initial: SkillDoc[]) {
     http.post('/api/skills/toggle', async ({ request }) => {
       const body = (await request.json()) as { dir: string; enabled: boolean }
       requests.push({ url: '/api/skills/toggle', body })
-      currentSkills = currentSkills.map((skill) =>
+      skills = skills.map((skill) =>
         skill.dir === body.dir ? { ...skill, enabled: body.enabled } : skill,
       )
-      return HttpResponse.json(overview(currentSkills))
+      return HttpResponse.json(overview(skills))
     }),
     http.post('/api/skills/link', async ({ request }) => {
       const body = (await request.json()) as { dir: string; agent: string; linked: boolean }
       requests.push({ url: '/api/skills/link', body })
-      currentSkills = currentSkills.map((skill) =>
+      skills = skills.map((skill) =>
         skill.dir === body.dir
           ? {
               ...skill,
@@ -79,7 +77,7 @@ function serveSkills(initial: SkillDoc[]) {
             }
           : skill,
       )
-      return HttpResponse.json(overview(currentSkills))
+      return HttpResponse.json(overview(skills))
     }),
     http.get('/api/platform-kit/:line', () =>
       HttpResponse.json({ positioning: { base: null, aims: [], layers: [], text: '' }, templates: [], standards: [], standardSkills: [] }),
@@ -87,16 +85,6 @@ function serveSkills(initial: SkillDoc[]) {
   )
   return { requests }
 }
-
-beforeEach(() => {
-  localStorage.clear()
-  localStorage.setItem('studio-locale', 'zh')
-})
-
-afterEach(() => {
-  cleanup()
-  localStorage.clear()
-})
 
 test('技能检视台支持搜索筛选、外部代理接入、启停切换与正文/文件/历史页签', async () => {
   const user = userEvent.setup()

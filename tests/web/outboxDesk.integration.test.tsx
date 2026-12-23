@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -120,13 +120,10 @@ function renderLine(line: 'xiaohongshu' | 'jike', id: string) {
 }
 
 beforeEach(() => {
-  localStorage.clear()
   resetRevisionStoreForTests()
 })
 
 afterEach(() => {
-  cleanup()
-  localStorage.clear()
   resetRevisionStoreForTests()
 })
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -22,19 +22,11 @@ function settingsFixture(overrides: Partial<SettingsPayload> = {}): SettingsPayl
 
 const emptyQueue: QueuePayload = { draft: [], review: [], published: [], readErrors: [] }
 
-function renderSettings() {
-  renderWithProviders(<SettingsPage />)
-}
-
 beforeEach(() => {
-  localStorage.clear()
-  localStorage.setItem('studio-locale', 'zh')
   setColorSchemePreference('system')
 })
 
 afterEach(() => {
-  cleanup()
-  localStorage.clear()
   setColorSchemePreference('system')
 })
 
@@ -77,7 +69,7 @@ test('内容目录可编辑、可通过目录弹窗选择并保存，侧栏平�
       })
     }),
   )
-  renderSettings()
+  renderWithProviders(<SettingsPage />)
 
   expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeTruthy()
   const input = screen.getByRole('textbox', { name: '稿件目录' }) as HTMLInputElement
@@ -132,7 +124,7 @@ test('环境变量锁定时目录只读；侧栏保存失败会回滚并提示�
     }),
     http.get('/api/queue', () => HttpResponse.json(emptyQueue)),
   )
-  renderSettings()
+  renderWithProviders(<SettingsPage />)
 
   const input = (await screen.findByRole('textbox', { name: '稿件目录' })) as HTMLInputElement
   expect(input.disabled).toBe(true)

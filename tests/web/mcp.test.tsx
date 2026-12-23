@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import type { McpToolCatalogEntry } from '../../web/src/lib/http.ts'
 import { McpPage } from '../../web/src/pages/Mcp.tsx'
 import { renderWithProviders } from './helpers/render.tsx'
@@ -142,16 +142,6 @@ function serveMcp() {
   )
   return { requests, state: () => state }
 }
-
-beforeEach(() => {
-  localStorage.clear()
-  localStorage.setItem('studio-locale', 'zh')
-})
-
-afterEach(() => {
-  cleanup()
-  localStorage.clear()
-})
 
 test('MCP 控制台加载服务、筛选工具、切换宿主配置、启停服务与四项自检', async () => {
   const user = userEvent.setup()

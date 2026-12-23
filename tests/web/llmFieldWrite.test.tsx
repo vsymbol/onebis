@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { LlmFieldWrite } from '../../web/src/components/LlmFieldWrite.tsx'
 import { renderWithProviders } from './helpers/render.tsx'
 import { server } from './helpers/server.ts'
@@ -27,10 +27,6 @@ async function openWrite(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '写稿' }))
   return screen.findByRole('dialog', { name: '写稿' })
 }
-
-beforeEach(() => {
-  localStorage.clear()
-})
 
 test('流式写稿后进入差异审阅，采用把结果写回字段', async () => {
   const bodies: unknown[] = []

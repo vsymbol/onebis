@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import type { LlmPayload } from '../../web/src/lib/http.ts'
 import { LlmPage } from '../../web/src/pages/Llm.tsx'
 import { renderWithProviders } from './helpers/render.tsx'
 import { server } from './helpers/server.ts'
+
+// happy-dom 不会因点击 submit 按钮触发隐式表单提交，直接派发 submit 事件走真实 onSubmit。
+function submit(button: HTMLButtonElement) {
+  if (!button.form) throw new Error('Button is not inside a form')
+  fireEvent.submit(button.form)
+}
 
 const pluginChoices: LlmPayload['plugins'] = [
   { id: 'a', label: '轻量模型', model: 'Qwen3-4B', quant: 'Q4_K_M', diskGb: 2.2 },
@@ -194,16 +200,6 @@ function serveLlm(initial = llmFixture()) {
   return { requests, current: () => current }
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  localStorage.setItem('studio-locale', 'zh')
-})
-
-afterEach(() => {
-  cleanup()
-  localStorage.clear()
-})
-
 test('模型页支持连接测试、写稿参数与空闲释放保存、启停本机模型并切换本机模型', async () => {
   const user = userEvent.setup()
   const api = serveLlm()
@@ -229,7 +225,7 @@ test('模型页支持连接测试、写稿参数与空闲释放保存、启停�
   await user.type(maxTokens, '2048')
   const saveBtn = within(connection).getByRole('button', { name: '保存' }) as HTMLButtonElement
   expect(saveBtn.disabled).toBe(false)
-  fireEvent.submit(saveBtn.form!)
+  submit(saveBtn)
   await waitFor(() =>
     expect(api.requests).toContainEqual({
       method: 'POST',
@@ -243,7 +239,7 @@ test('模型页支持连接测试、写稿参数与空闲释放保存、启停�
   await user.type(idle, '30')
   const idleSave = within(screen.getByRole('region', { name: '当前接口' })).getByRole('button', { name: '保存' }) as HTMLButtonElement
   expect(idleSave.disabled).toBe(false)
-  fireEvent.submit(idleSave.form!)
+  submit(idleSave)
   await waitFor(() =>
     expect(api.requests).toContainEqual({
       method: 'POST',

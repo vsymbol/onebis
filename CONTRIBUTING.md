@@ -9,15 +9,22 @@ npm test
 npm run studio
 ```
 
-`npm test` 会先执行完整构建，再运行单元测试。生产服务和 MCP 伴随进程的测试会启动真实入口，因此干净检出后也能直接运行，不依赖上一次留下的 `dist/`。
+`npm test` 会先执行完整构建，再运行单元测试与网页功能/集成测试。生产服务和 MCP 伴随进程的测试会启动真实入口，因此干净检出后也能直接运行，不依赖上一次留下的 `dist/`。
 
-在独立的 Onebis 仓库中，`npm run verify` 会依次检查类型、ESLint、内容路径、中文标点、单元测试、模块边界、未使用代码和依赖漏洞。`npm run check:package` 会重新构建、生成 tarball，把它安装到临时目录，并通过真实 MCP HTTP 与 stdio 连接检查工具列表。这两条命令都不读取你的正式稿件或模型密钥。
+在独立的 Onebis 仓库中，`npm run verify` 会依次检查类型、ESLint、内容路径、中文标点、单元与功能/集成测试、模块边界、未使用代码和依赖漏洞。`npm run check:package` 会重新构建、生成 tarball，把它安装到临时目录，并通过真实 MCP HTTP 与 stdio 连接检查工具列表。这两条命令都不读取你的正式稿件或模型密钥。
 
 图像接缝检查（`tests/core/figureSeams.test.ts`）与桌面图标脚本共用仓库根目录的 `.venv`，依赖版本固定在 `requirements-dev.txt`（Pillow 11.3）。`npm run setup:python` 会创建虚拟环境并安装依赖，已就绪时直接跳过；`npm test` 的 `pretest` 和 `ci` 工作流执行的是同一条命令。测试与 `icons:desktop`、`check:icons:desktop` 优先使用 `.venv` 里的解释器，也可以用环境变量 `ONEBIS_PYTHON` 指定已有的 Python 3.9+。
 
 验证新手 MCP 全流程时，运行 `npm run verify:onboarding`。该命令会创建临时空稿件目录，启动随机端口的本机服务，通过真实 MCP 协议完成新建、保存、审校、导出和发布记录登记，再读取 Desk API 核对同一篇稿件；结束后清理进程和临时目录，不读写正式稿件。
 
 首次运行浏览器用例前，执行 `npx playwright install chromium` 安装浏览器。测试服务会先构建网页和 MCP 服务，再用 `bin/onebis-studio.mjs` 启动真实生产入口，不需要在每次运行前手动执行 `npm run build`。网页使用 `e2e` 构建模式，只额外保留内部 `/__ui` 组件页；其余代码与正式发布包一样经过生产构建。Playwright 会为网页和 MCP 分别申请空闲回环端口，测试请求统一从 `baseURL` 派生，不要求固定的 `8802`、`8803` 端口空闲。
+
+## 测试分层
+
+- 核心规则、服务端接口和真实进程测试放在 `tests/`（`tests/web` 之外），由 Vitest 的 Node 项目运行。
+- `tests/web/**/*.test.{ts,tsx}` 是网页功能与集成测试：使用 Vitest + happy-dom + React Testing Library + MSW + user-event，渲染真实组件和 provider，只通过 MSW 模拟 HTTP 边界，不替换业务模块。稳定且排查成本高的页面流程优先下沉到这里，不要继续堆到 Playwright e2e。
+- `tests/e2e` 只保留跨浏览器/视觉、真实服务进程联动和输入性能这类必须走真实浏览器的链路。Codecov 只汇总 Vitest 覆盖率，不合并 Playwright e2e 覆盖率。
+- 共享测试设施在 `tests/web/setup.ts` 与 `tests/web/helpers/`：setup 统一 cleanup、重置 MSW handlers、恢复中文 locale 并清理 localStorage，测试文件不要再重复注册 `cleanup()` 或重置 locale。页面统一用 `renderWithProviders` 渲染，接口用 `server.use(...)` 补充 handler，SSE 用 `helpers/sse.ts`。
 
 开发服务器默认监听回环地址 `127.0.0.1`，端口为 `8800`。如果需要更换端口，可以把端口号作为参数传给启动脚本；启动后会用默认浏览器打开带 `#access_token=…` 的完整地址，`--no-open` 只打印不打开。页面用该片段兑换 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除片段。Desk 令牌优先取 `ONEBIS_DESK_TOKEN`，未设置时由系统钥匙串中的 `desk:access-token` 提供，首次启动生成后复用。不要在源码中增加跳过认证的开关，也不要把令牌写入 `localStorage`、日志或稿件目录。
 
