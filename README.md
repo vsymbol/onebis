@@ -15,8 +15,7 @@
 <p align="center">
   <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
-  <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis?include_prereleases" alt="GitHub Release"></a>
-  <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a>
+  <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
   <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a>
   <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
   <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
@@ -58,7 +57,7 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 | [macOS Intel 安装包](https://github.com/vsymbol/onebis/releases) | Intel 芯片的 Mac | 完整桌面工作台，无需安装 Node.js |
 | [Windows 安装包](https://github.com/vsymbol/onebis/releases) | Windows x64 | 完整桌面工作台，无需安装 Node.js |
 | [Linux AppImage](https://github.com/vsymbol/onebis/releases) | Linux x64 | 完整桌面工作台，无需安装 Node.js |
-| npm 启动 | 已安装 Node.js 22.12 或更新版本 | 完整工作台和 MCP，命令行启动并打开浏览器 |
+| npm 启动 <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a> | 已安装 Node.js 22.12 或更新版本 | 完整工作台和 MCP，命令行启动并打开浏览器 |
 | [源码运行](#从源码运行) | 开发者 | 完整工作台、测试和构建脚本 |
 
 桌面安装包是否已签名、公证，以对应版本的 Release 说明为准：未签名的 macOS 版本可能提示“无法验证开发者”，未签名的 Windows 版本可能显示 SmartScreen 提示。请只从本仓库 Releases 下载，并核对同版本的 `SHA256SUMS`（macOS 用 `shasum -a 256 -c`，Linux 用 `sha256sum -c`）；校验只能确认文件与发布时一致，不能替代签名和公证。
