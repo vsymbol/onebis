@@ -32,7 +32,7 @@ export const KEYMAP: readonly KeyBinding[] = [
   { id: 'moveDown', keys: '⌃⇧↓', group: 'edit' },
   { id: 'undo', keys: '⌘Z / ⇧⌘Z', group: 'edit' },
   { id: 'focus', keys: '⌘K Z', group: 'view' },
-  { id: 'exitFocus', keys: 'Esc Esc', group: 'view' },
+  { id: 'exitFocus', keys: 'Esc', group: 'view' },
 ]
 
 export function keyFor(id: KeymapId): string {

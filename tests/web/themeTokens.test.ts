@@ -100,7 +100,6 @@ test('Onebis 样式只在主题里写色值，组件里的间距走 Tailwind 刻
   expect(theme).toContain('--backdrop-bar: blur(20px) saturate(1.6)')
   expect(theme).toContain('--backdrop-panel: blur(18px) saturate(1.5)')
   expect(theme).toContain('--backdrop-side: none')
-  expect(theme).toContain('--color-edge-shadow: light-dark(rgb(25 32 42 / 16%), rgb(0 0 0 / 50%))')
   expect(theme).toContain('--color-scrollbar:')
   expect(theme).toContain('prefers-color-scheme: dark')
   expect(theme).toContain('light-dark(')
@@ -177,16 +176,38 @@ test('暗色文字和输入框边界达到对比度底线', () => {
   expect(contrast('color-line-strong', 'color-card')).toBeGreaterThanOrEqual(3)
 })
 
-test('界面、预览与等宽字体栈统一优先使用 Hiragino Sans GB', () => {
+test('字体栈令牌集中在主题，按 HTML lang 标记切换中英文引号字体', () => {
   const theme = readFileSync(join(styles, 'theme.css'), 'utf8')
+  const base = readFileSync(join(styles, 'base.css'), 'utf8')
   const components = readFileSync(join(styles, 'components.css'), 'utf8')
   const preview = readFileSync(join(styles, 'preview-web-platforms.css'), 'utf8')
 
-  expect(theme).toMatch(/--font-sans:[^;]*"Hiragino Sans GB", "PingFang SC"/)
+  // 字体栈只在 theme.css 定义一份，其他样式只引用令牌。
+  expect(theme).toMatch(/--font-latin-sans:[^;]*"Hiragino Sans GB", "PingFang SC"/)
+  expect(theme).toMatch(/--font-latin-serif:[^;]*"Songti SC", "STSong"/)
+  expect(theme).toMatch(/--font-sans:\s*var\(--font-latin-sans\)/)
+  expect(theme).toMatch(/--font-serif:\s*var\(--font-latin-serif\)/)
+  expect(theme).toMatch(/--font-sans-zh:\s*"Onebis CJK Punctuation",\s*var\(--font-latin-sans\)/)
+  expect(theme).toMatch(/--font-serif-zh:\s*"Onebis CJK Punctuation",\s*var\(--font-latin-serif\)/)
   expect(theme).toMatch(/--font-mono:[^;]*"Hiragino Sans GB", "PingFang SC"/)
-  expect(components).toMatch(/--preview-title-font:\s*"Hiragino Sans GB", "PingFang SC"/)
-  expect(components).toMatch(/--preview-body-font:\s*"mp-quote", "Hiragino Sans GB", "PingFang SC"/)
-  expect(preview).toContain('"Hiragino Sans GB", "PingFang SC"')
+  expect(theme).toMatch(/--font-preview-title-zh:\s*"Hiragino Sans GB", "PingFang SC"/)
+  expect(theme).toMatch(/--font-preview-title-en:\s*system-ui, -apple-system/)
+  expect(theme).toMatch(/--font-preview-body-zh:\s*"mp-quote", "Hiragino Sans GB", "PingFang SC"/)
+  expect(theme).toMatch(/--font-preview-body-en:\s*"mp-quote", system-ui, -apple-system/)
+  expect(base).not.toMatch(/"(?:Hiragino Sans GB|PingFang SC|Songti SC)"/)
+  expect(components).not.toMatch(/"(?:Hiragino Sans GB|PingFang SC|Songti SC)"/)
+
+  // 中文标记把弯引号交给只覆盖引号的字体别名，英文标记（包括页面里的英文片段）回到西文优先栈。
+  expect(theme).toMatch(/@font-face\s*\{\s*font-family:\s*"Onebis CJK Punctuation";[\s\S]*?unicode-range:\s*U\+2018-2019, U\+201C-201D;/)
+  expect(base).toMatch(/\[lang\|="zh" i\]\s*\{\s*--font-sans:\s*var\(--font-sans-zh\);\s*--font-serif:\s*var\(--font-serif-zh\);\s*font-family:\s*var\(--font-sans-zh\);/)
+  expect(base).toMatch(/\[lang\|="en" i\]\s*\{\s*--font-sans:\s*var\(--font-latin-sans\);\s*--font-serif:\s*var\(--font-latin-serif\);\s*font-family:\s*var\(--font-latin-sans\);/)
+
+  expect(components).toMatch(/--preview-title-font:\s*var\(--font-preview-title-zh\)/)
+  expect(components).toMatch(/--preview-body-font:\s*var\(--font-preview-body-zh\)/)
+  expect(components).toMatch(/\.preview-article:lang\(en\)\s*\{\s*--preview-title-font:\s*var\(--font-preview-title-en\);\s*--preview-body-font:\s*var\(--font-preview-body-en\);/)
+  expect(components).toMatch(/\.outbox-platform-preview\s*\{\s*--preview-body-font:\s*var\(--font-preview-body-zh\);/)
+  expect(components).toMatch(/\.outbox-platform-preview:lang\(en\)\s*\{\s*--preview-body-font:\s*var\(--font-preview-body-en\);/)
+  expect(preview).toContain('font-family: var(--font-sans)')
 })
 
 test('Onebis 组件不再写死像素动效和查询宽度', () => {
@@ -198,8 +219,8 @@ test('Onebis 组件不再写死像素动效和查询宽度', () => {
   expect(sources).toContain('--breakpoint-lg')
   expect(sources).not.toContain('--breakpoint-narrow')
   expect(sources).not.toContain('68.75rem')
-  expect(sources).toContain('duration-(--duration-spring)')
-  expect(sources).toContain('ease-spring')
+  expect(sources).toContain('duration-(--duration-exp-fast)')
+  expect(sources).toContain('ease-(--ease-exp-fast)')
   expect(sources).toContain('max-w-dialog')
   expect(sources).not.toMatch(/\b(?:24|28|36|44)rem\b/)
   expect(sources).not.toMatch(/bg-ink\/(?:5|8)/)

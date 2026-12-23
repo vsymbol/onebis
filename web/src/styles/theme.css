@@ -3,6 +3,16 @@
 @import "./components.css" layer(components);
 @import "./preview-web-platforms.css";
 
+/* 中文界面的弯引号按 W3C《中文排版需求》占一个汉字大小：U+201C/U+201D 与西文共用码位，
+   直接写中文字体名会连西文字母一起换掉；这里按 MDN 的单字符 @font-face + unicode-range 用法，
+   让这个别名只覆盖四个弯口号位，再由 HTML 的 lang 标记决定是否启用。 */
+@font-face {
+  font-family: "Onebis CJK Punctuation";
+  src: local("Hiragino Sans GB W3"), local("Hiragino Sans GB W6"), local("HiraginoSansGB-W3"), local("HiraginoSansGB-W6"),
+    local("Microsoft YaHei"), local("SimSun");
+  unicode-range: U+2018-2019, U+201C-201D;
+}
+
 @property --fade-start {
   syntax: "<length>";
   inherits: false;
@@ -58,9 +68,21 @@
 }
 
 @theme {
-  --font-sans: system-ui, -apple-system, "Hiragino Sans GB", "PingFang SC", "Noto Sans SC", sans-serif;
+  /* 所有字体栈只在这里定义；base.css 按 HTML 的 lang 标记选用对应令牌，不在别处复制字体列表。
+     默认栈西文优先；中文标记启用只覆盖 U+2018–U+2019、U+201C–U+201D 的引号字体别名，
+     让弯引号按 W3C《中文排版需求》占一个汉字大小，同时不换掉西文字母。 */
+  --font-latin-sans: system-ui, -apple-system, "Hiragino Sans GB", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-latin-serif: "Songti SC", "STSong", "Noto Serif SC", serif;
+  --font-sans: var(--font-latin-sans);
+  --font-serif: var(--font-latin-serif);
+  --font-sans-zh: "Onebis CJK Punctuation", var(--font-latin-sans);
+  --font-serif-zh: "Onebis CJK Punctuation", var(--font-latin-serif);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Hiragino Sans GB", "PingFang SC", monospace;
-  --font-serif: "Songti SC", "STSong", "Noto Serif SC", serif;
+  /* 公众号正文与社交短稿共用同一组预览字体，按语言标记在中文栈和英文栈之间切换。 */
+  --font-preview-title-zh: "Hiragino Sans GB", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Microsoft YaHei UI", sans-serif;
+  --font-preview-title-en: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-preview-body-zh: "mp-quote", "Hiragino Sans GB", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif;
+  --font-preview-body-en: "mp-quote", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif;
 
   /* MCP 能力拓扑三列需要 860 像素；低于此宽度改为能力、服务、客户端纵排。 */
   --breakpoint-flow: 53.75rem;
@@ -244,6 +266,7 @@
     color-mix(in oklch, var(--color-card) 85%, transparent)
   );
   --backdrop-side: blur(28px) saturate(1.7);
+  --backdrop-edge: blur(6px) saturate(1.4);
   --backdrop-bar: blur(20px) saturate(1.6);
   --backdrop-panel: blur(18px) saturate(1.5);
   --shadow-glass:
@@ -276,7 +299,6 @@
   --shadow-dialog: 0 1px 3px rgb(25 32 42 / 8%), 0 24px 64px -16px rgb(25 32 42 / 22%);
   --shadow-toast: inset 0 1px 0 rgb(255 255 255 / 80%), 0 8px 24px -4px rgb(25 32 42 / 14%);
 
-  --color-edge-shadow: light-dark(rgb(25 32 42 / 16%), rgb(0 0 0 / 50%));
   --color-scrollbar: light-dark(rgb(25 32 42 / 32%), rgb(255 255 255 / 30%));
   /* 遮罩不跟正文色走。深色里正文接近白，遮罩若再用正文色，会铺成一层亮雾。 */
   --color-scrim: light-dark(rgb(25 32 42), rgb(0 0 0));
@@ -290,8 +312,55 @@
   --duration-sync: 180ms;
   --duration-progress: 1.15s;
   --ease-progress: cubic-bezier(0.4, 0, 0.2, 1);
-  --duration-fast: 150ms;
+--duration-fast: 150ms;
   --duration-panel: 240ms;
+  /* M3 Expressive 分档：空间（expressive 有回弹、standard 几乎无超调）与效果（零超调）。
+     新代码按事件级别引用分档 token；--ease-spring / --duration-spring 只留作旧调用兼容。 */
+  --ease-exp-fast: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --ease-exp-default: cubic-bezier(0.38, 1.21, 0.22, 1);
+  --ease-exp-slow: cubic-bezier(0.39, 1.29, 0.35, 0.98);
+  --ease-std-spatial: cubic-bezier(0.27, 1.06, 0.18, 1);
+  --ease-eff-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --ease-eff-default: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --duration-exp-fast: 350ms;
+  --duration-exp-default: 500ms;
+  --duration-exp-slow: 650ms;
+  --duration-std-fast: 350ms;
+  --duration-std-default: 500ms;
+  --duration-std-slow: 750ms;
+  --duration-eff-fast: 150ms;
+  --duration-eff-default: 200ms;
+  --duration-eff-slow: 300ms;
+  /* 预览反馈气泡的停留时长；样式表的退场延迟与脚本卸载共用这一组值。 */
+  --duration-toast: 1800ms;
+  --duration-toast-exit: 160ms;
+  --duration-toast-stay: calc(var(--duration-toast) - var(--duration-toast-exit));
+  /* 受阻轻推、复制失败轻摇、里程碑收成常驻徽章。 */
+  --duration-nudge: 160ms;
+  --duration-shake: 220ms;
+  --duration-collapse: 2400ms;
+  --duration-allclear-pop: 420ms;
+  --duration-celebration-ring: 520ms;
+  --duration-celebration-flake: 700ms;
+  --duration-confetti-rain: 1700ms;
+  /* 专注模式淡化非当前卡片时的景深模糊；像素值只留在主题层。 */
+  --blur-dim: blur(4px) saturate(0.7);
+  /* 呼吸与流动：进行中的等待状态共用一个 1.2s 呼吸节拍；拓扑连线流动略慢。 */  --duration-pulse: 1.2s;
+  --duration-flow: 1.35s;
+  /* 预览场景过渡：根快照原地淡入淡出（不缩放、不位移），具名角色空间变形与内容计时分开，近距轻快、远距更缓，全部零超调。 */
+  --duration-morph: 320ms;
+  --duration-morph-far: 440ms;
+  --duration-exit: 110ms;
+  --delay-enter: 80ms;
+  --duration-enter: 220ms;
+  --delay-enter-far: 120ms;
+  --duration-enter-far: 240ms;
+  --ease-morph-far: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --preview-title-blur: 1.1px;
+  --preview-author-blur: 0.8px;
+  --preview-surface-radius: 8px;
+  --preview-surface-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 10px 26px -22px rgb(0 0 0 / 28%);
   --shift-menu: -5px;
   --default-transition-duration: var(--duration-fast);
 
@@ -379,6 +448,7 @@
     --color-glass: var(--color-surface);
     --color-glass-strong: var(--color-surface);
     --backdrop-side: none;
+    --backdrop-edge: none;
     --backdrop-bar: none;
     --backdrop-panel: none;
     --canvas-wash: none;

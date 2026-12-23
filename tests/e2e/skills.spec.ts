@@ -7,9 +7,12 @@ test('侧栏 AI 能力以无标题分组直接列出模型、技能与 MCP，技
   const nav = page.getByRole('navigation', { name: '导航' })
   const group = nav.locator('.ai-nav-group')
   await expect(group).toHaveAttribute('aria-label', 'AI 能力')
-  // 现行设计用上方滚动区的渐隐分组，不再重复画 AI 分组顶边线。
+  // AI 能力与底部工具固定在侧栏底栏里，不再另画分组顶边线。
+  const dock = nav.locator('.desk-side-dock')
+  await expect(dock.locator('.ai-nav-group')).toHaveCount(1)
+  await expect(dock.getByRole('link', { name: '设置' })).toBeVisible()
   await expect(group).toHaveCSS('border-top-width', '0px')
-  await expect(group).toHaveCSS('margin-top', '8px')
+  await expect(group).toHaveCSS('margin-top', '0px')
   await expect(group.getByText('AI 能力', { exact: true })).toHaveCount(0)
   await expect(group.getByRole('link', { name: /^模型/ })).toBeVisible()
   const skills = group.getByRole('link', { name: /^技能/ })

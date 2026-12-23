@@ -32,6 +32,7 @@ if (!validPort(env.ONEBIS_MCP_PORT) || Number(env.ONEBIS_MCP_PORT) === Number(en
   while (Number(env.ONEBIS_MCP_PORT) === Number(env.ONEBIS_E2E_PORT))
 }
 
+if (process.argv.includes('--headed')) env.ONEBIS_E2E_HEADED = '1'
 const { status } = spawnSync('npx', ['playwright', 'test', ...process.argv.slice(2)], {
   stdio: 'inherit',
   shell: process.platform === 'win32',

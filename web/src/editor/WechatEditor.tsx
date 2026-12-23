@@ -179,7 +179,6 @@ export function WechatEditor({
             paneRef={previewRef}
             focus={focus}
             flash={flash}
-            onZoom={setZoomSrc}
             onPick={pickFromPreview}
           />
         }

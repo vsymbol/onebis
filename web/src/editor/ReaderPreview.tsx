@@ -1,11 +1,11 @@
 import { memo, useLayoutEffect, useState } from 'react'
-import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import type { PreviewScene } from '../../../src/core/platformContent.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { PreviewPane } from '../components/PreviewToggle.tsx'
 import { ZoomImg } from '../components/ImageLightbox.tsx'
 import { paintPreviewSelection, previewHitFromTarget, previewHits } from './previewSync.ts'
-import { PreviewSceneContent, usePreviewScene } from './PreviewScenes.tsx'
+import { PreviewSceneContent, previewOpenClick, usePreviewScene } from './PreviewScenes.tsx'
 import { PreviewArticle, type PreviewBodyBlock } from './PreviewArticle.tsx'
 import { calendarDay } from '../lib/labels.ts'
 import { getLocale } from '../lib/locale.tsx'
@@ -40,7 +40,6 @@ export const ReaderPreview = memo(function ReaderPreview({
   paneRef,
   focus,
   flash,
-  onZoom,
   onPick,
 }: {
   title: string
@@ -54,7 +53,6 @@ export const ReaderPreview = memo(function ReaderPreview({
   paneRef: React.RefObject<HTMLDivElement | null>
   focus: string
   flash: { anchor: string; token: number }
-  onZoom: (src: string) => void
   onPick: (anchor: string, hit?: HTMLElement | null) => void
 }) {
   const copy = useCopy()
@@ -75,13 +73,6 @@ export const ReaderPreview = memo(function ReaderPreview({
       const anchor = hit?.getAttribute('data-preview') ?? ''
       if (anchor) onPick(anchor, hit)
     }}
-    onDoubleClick={(e) => {
-      const img = e.target
-      if (!(img instanceof HTMLImageElement)) return
-      e.preventDefault()
-      const src = img.currentSrc || img.src
-      if (src) onZoom(src)
-    }}
   >
     <ReaderScene
       title={title}
@@ -99,7 +90,6 @@ export const ReaderPreview = memo(function ReaderPreview({
       paneRef={paneRef}
       focus={focus}
       flash={flash}
-      onZoom={onZoom}
     />
   </PreviewPane>
 })
@@ -120,7 +110,6 @@ function ReaderScene({
   paneRef,
   focus,
   flash,
-  onZoom,
 }: {
   title: string
   digest: string
@@ -137,12 +126,13 @@ function ReaderScene({
   paneRef: React.RefObject<HTMLDivElement | null>
   focus: string
   flash: { anchor: string; token: number }
-  onZoom: (src: string) => void
 }) {
   const copy = useCopy()
   const { scene, setScene } = usePreviewScene()
   const navTitle = scene === 'messages' || scene === 'home' ? copy.platformPreview.wechatMessagesTitle : ''
   const [homeTab, setHomeTab] = useState<'all' | 'articles'>('all')
+  const openBody = () => setScene('body')
+  const openBodyClick = previewOpenClick(openBody)
   useLayoutEffect(() => {
     const root = paneRef.current
     if (!root) return
@@ -164,11 +154,12 @@ function ReaderScene({
       </header> : null}
       {scene === 'messages' ? (
         <section className="preview-stage feed-stack wechat-messages-scene">
-          <article className="feed-card wechat-message-card" data-platform="wechat" data-preview-scene="messages">
+          <article className="feed-card wechat-message-card preview-surface-host preview-open" data-platform="wechat" data-preview-scene="messages" onClick={openBodyClick}>
+            <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
             <div className="wechat-message-open">
-            <PreviewAuthor name={accountName} avatarUrl={identityAvatar} time={messageTime} />
-            {coverUrl ? <ZoomImg className="feed-cover" src={coverUrl} data-preview={HEAD_COVER} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} onZoom={onZoom} /> : null}
-            <button type="button" className="feed-card-title wechat-message-title" data-preview={HEAD_TITLE} onClick={() => setScene('body')}>
+            <PreviewAuthor name={accountName} avatarUrl={identityAvatar} time={messageTime} previewRole />
+            {coverUrl ? <ZoomImg className="feed-cover" src={coverUrl} data-preview={HEAD_COVER} data-preview-role={PREVIEW_ROLE.cover} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} /> : null}
+            <button type="button" className="feed-card-title wechat-message-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title} onClick={() => setScene('body')}>
               {title}
             </button>
             </div>
@@ -179,7 +170,7 @@ function ReaderScene({
       {scene === 'home' ? (
         <section className="preview-stage wechat-home-scene" data-platform="wechat" data-preview-scene="home">
           <header className="wechat-home-profile">
-            <PreviewAuthor name={accountName} avatarUrl={identityAvatar} />
+            <PreviewAuthor name={accountName} avatarUrl={identityAvatar} previewRole />
             <div className="wechat-home-actions">
               <PreviewFollowButton className="wechat-home-follow" />
               <PreviewActionButton className="wechat-home-message" label={copy.platformPreview.privateMessage} action="wechat-home-message" feedback="preview" showLabel />
@@ -190,11 +181,12 @@ function ReaderScene({
               <PreviewActionButton label={copy.platformPreview.homeArticles} action="wechat-home-articles" active={homeTab === 'articles'} onActivate={() => setHomeTab('articles')} />
             </nav>
           </header>
-          <div className="home-card wechat-home-card">
-            {homeDate ? <time className="home-row-date">{homeDate}</time> : null}
-            {homeTab === 'all' && coverUrl ? <ZoomImg className="home-hero-cover" src={coverUrl} data-preview={HEAD_COVER} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} onZoom={onZoom} /> : null}
+          <div className="home-card wechat-home-card preview-surface-host preview-open" onClick={openBodyClick}>
+            <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
+            {homeDate ? <time className="home-row-date" data-preview-role={PREVIEW_ROLE.meta}>{homeDate}</time> : null}
+            {homeTab === 'all' && coverUrl ? <ZoomImg className="home-hero-cover" src={coverUrl} data-preview={HEAD_COVER} data-preview-role={PREVIEW_ROLE.cover} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} /> : null}
             <div className="home-hero-copy">
-              <button type="button" className="home-row-title" data-preview={HEAD_TITLE} onClick={() => setScene('body')}>
+              <button type="button" className="home-row-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title} onClick={() => setScene('body')}>
                 {title}
               </button>
             </div>
@@ -203,19 +195,21 @@ function ReaderScene({
       ) : null}
 
       {scene === 'body' ? (
-        <section className="preview-stage wechat-article-scene">
+        <section className="preview-stage wechat-article-scene preview-surface-host" data-platform="wechat" data-preview-scene="body">
+          <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
           <PreviewArticle
             title={title}
+            cover={coverUrl ? <ZoomImg className="phone-cover" src={coverUrl} data-preview={HEAD_COVER} data-preview-role={PREVIEW_ROLE.cover} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} /> : undefined}
             meta={accountName || publishedDate ? <span className="wechat-article-meta">
-              {accountName ? <strong>{accountName}</strong> : null}
-              {publishedDate ? <time>{publishedDate}</time> : null}
+              {accountName ? <strong data-preview-role={PREVIEW_ROLE.author}>{accountName}</strong> : null}
+              {publishedDate ? <time data-preview-role={PREVIEW_ROLE.meta}>{publishedDate}</time> : null}
             </span> : undefined}
             bodyBlocks={bodyBlocks}
             sourceUrl={sourceUrl}
             sourceLabel={copy.preview.readOriginal}
           />
           <footer className="wechat-article-actions preview-dock">
-            <PreviewAuthor name={accountName} avatarUrl={identityAvatar} />
+            <PreviewAuthor name={accountName || copy.channel.wechat} avatarUrl={identityAvatar} />
             <span className="wechat-article-action-group">
               <PreviewActionButton label={copy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wechat-like" fillActive />
               <PreviewActionButton label={copy.platformPreview.shareAction} icon={<Share2 size={21} aria-hidden />} action="wechat-share" feedback="share" />
@@ -227,13 +221,14 @@ function ReaderScene({
 
       {scene === 'share' ? (
         <section className="preview-stage">
-          <div className="share-card" data-platform="wechat" data-preview-scene="share">
-            <p className="share-title" data-preview={HEAD_TITLE}>
+          <div className="share-card preview-surface-host preview-open" data-platform="wechat" data-preview-scene="share" onClick={openBodyClick}>
+            <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
+            <p className="share-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>
               {title}
             </p>
-            {digest ? <p className="share-digest" data-preview={HEAD_DIGEST}>{digest}</p> : null}
-            {coverUrl ? <ZoomImg className="share-thumb" src={coverUrl} data-preview={HEAD_COVER} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} onZoom={onZoom} /> : null}
-            {accountName ? <p className="share-from"><BookOpen className="channel-mark wechat-share-glyph" data-channel="wechat" aria-hidden />{accountName}</p> : null}
+            {digest ? <p className="share-digest" data-preview={HEAD_DIGEST} data-preview-role={PREVIEW_ROLE.digest}>{digest}</p> : null}
+            {coverUrl ? <ZoomImg className="share-thumb" src={coverUrl} data-preview={HEAD_COVER} data-preview-role={PREVIEW_ROLE.cover} fetchPriority="high" decoding="async" width={coverWidth} height={coverHeight} /> : null}
+            {accountName ? <p className="share-from"><BookOpen className="channel-mark wechat-share-glyph" data-channel="wechat" aria-hidden /><span data-preview-role={PREVIEW_ROLE.author}>{accountName}</span></p> : null}
           </div>
         </section>
       ) : null}

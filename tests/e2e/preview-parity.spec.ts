@@ -35,6 +35,8 @@ const FEEDBACK_COPY = {
 const VIDEO_PATH = path.resolve(import.meta.dirname, '../fixtures/preview-video.webm')
 const LANDSCAPE_VIDEO_PATH = path.resolve(import.meta.dirname, '../fixtures/preview-video-landscape.webm')
 
+type WebBlockMetric = { fontSize: number; lineHeight: number; marginTop?: number; marginBottom?: number; paddingTop?: number; paddingBottom?: number }
+
 const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, {
   rootWidth: number
   titleWidth?: number
@@ -44,21 +46,68 @@ const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, {
   bodyLineHeight?: number
   coverWidth?: number
   coverHeight?: number
+  typography?: { p?: WebBlockMetric; h3?: WebBlockMetric; caption?: WebBlockMetric }
 }>>> = {
   sspai: {
-    detail: { rootWidth: 728, titleWidth: 680, titleFontSize: 38, titleLineHeight: 53.2, bodyFontSize: 17, bodyLineHeight: 30.6 },
+    detail: {
+      rootWidth: 728,
+      titleWidth: 680,
+      titleFontSize: 38,
+      titleLineHeight: 53.2,
+      bodyFontSize: 17,
+      bodyLineHeight: 30.6,
+      typography: {
+        p: { fontSize: 17, lineHeight: 30.6, marginBottom: 32 },
+        h3: { fontSize: 24, lineHeight: 33.6, paddingTop: 16, marginBottom: 32 },
+        caption: { fontSize: 13, lineHeight: 23.4, marginTop: 8 },
+      },
+    },
     feed: { rootWidth: 520, titleFontSize: 20, titleLineHeight: 34, coverWidth: 166, coverHeight: 124 },
   },
   v2ex: {
-    detail: { rootWidth: 770, titleWidth: 750, titleFontSize: 24, titleLineHeight: 36, bodyFontSize: 14, bodyLineHeight: 22.4 },
+    detail: {
+      rootWidth: 770,
+      titleWidth: 750,
+      titleFontSize: 24,
+      titleLineHeight: 36,
+      bodyFontSize: 15,
+      bodyLineHeight: 22.5,
+      typography: {
+        p: { fontSize: 15, lineHeight: 22.5, marginBottom: 14 },
+        h3: { fontSize: 15, lineHeight: 21.75, marginTop: 0, marginBottom: 8 },
+        caption: { fontSize: 13, lineHeight: 18.85, marginTop: 8 },
+      },
+    },
     'node-list': { rootWidth: 770, titleFontSize: 16, titleLineHeight: 20.8 },
   },
   juejin: {
-    detail: { rootWidth: 820, titleWidth: 756, titleFontSize: 32, titleLineHeight: 41.92, bodyFontSize: 16, bodyLineHeight: 28 },
+    detail: {
+      rootWidth: 820,
+      titleWidth: 756,
+      titleFontSize: 32,
+      titleLineHeight: 41.92,
+      bodyFontSize: 16,
+      bodyLineHeight: 28,
+      typography: {
+        p: { fontSize: 16, lineHeight: 28, marginBottom: 22 },
+        h3: { fontSize: 20, lineHeight: 28, marginBottom: 10, paddingBottom: 5 },
+      },
+    },
     feed: { rootWidth: 720, titleFontSize: 16, titleLineHeight: 24, coverWidth: 110, coverHeight: 74 },
   },
   appinn: {
-    detail: { rootWidth: 806, titleWidth: 806, titleFontSize: 35, titleLineHeight: 49, bodyFontSize: 18, bodyLineHeight: 27 },
+    detail: {
+      rootWidth: 806,
+      titleWidth: 806,
+      titleFontSize: 35,
+      titleLineHeight: 49,
+      bodyFontSize: 18,
+      bodyLineHeight: 27,
+      typography: {
+        p: { fontSize: 18, lineHeight: 27, marginBottom: 25 },
+        h3: { fontSize: 20, lineHeight: 28, marginBottom: 15 },
+      },
+    },
     feed: { rootWidth: 806, titleFontSize: 22, titleLineHeight: 30.8, coverWidth: 300, coverHeight: 200 },
   },
 }
@@ -471,7 +520,7 @@ async function selectScene(page: Page, line: Line, scene: PreviewScene): Promise
   await expect(button).toBeVisible({ timeout: 15_000 })
   if (await button.getAttribute('aria-current') !== 'page') await button.click()
   await expect(button).toHaveAttribute('aria-current', 'page')
-  await expect(page.locator('html.is-preview-morph')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('.is-preview-morph')).toHaveCount(0, { timeout: 15_000 })
   const root = sceneRoot(page, line, scene).first()
   await expect(root).toBeVisible({ timeout: 15_000 })
   return root
@@ -969,7 +1018,7 @@ async function expectPhoneActionsWithinScreen(page: Page, line: Line): Promise<v
         const rect = button.getBoundingClientRect()
         if (rect.width <= 0 || rect.height <= 0) continue
         if (rect.left < screen.left - 1 || rect.right > screen.right + 1) {
-          bad.push(`${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '未命名按钮'}:${Math.round(rect.left - screen.left)}/${Math.round(rect.right - screen.left)}`)
+          bad.push(`${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '未命名按钮'}:${Math.round(rect.left - screen.left)}/${Math.round(rect.right - screen.left)} screen=${screen.left.toFixed(1)}..${screen.right.toFixed(1)} btn=${rect.left.toFixed(1)}..${rect.right.toFixed(1)} phone=${phone.className} scene=${phone.querySelector('.preview-scene')?.children[0]?.getAttribute('class')}`)
         }
       }
     }
@@ -1621,8 +1670,7 @@ for (const [line, profile] of platformEntries) {
             if (scene === 'detail') {
               const firstImage = root.locator('.preview-segments .post-image-grid button').first()
               await firstImage.click()
-              await expect(page.locator('.lightbox [role="dialog"], .lightbox img')).toBeVisible()
-              await page.keyboard.press('Escape')
+              // 预览区是成稿效果，点图只切换当前图，不打开编辑器的放大层。
               await expect(page.locator('.lightbox')).toHaveCount(0)
             }
           }
@@ -1819,6 +1867,46 @@ for (const [line, profile] of platformEntries) {
           })
         }
 
+        if (line === 'zhihu' && scene === 'detail') {
+          const zhihuTypography = await root.evaluate((element) => {
+            const read = (node: Element | null) => {
+              if (!node) return null
+              const style = getComputedStyle(node)
+              return {
+                fontSize: Number.parseFloat(style.fontSize),
+                lineHeight: Number.parseFloat(style.lineHeight),
+                fontWeight: Number(style.fontWeight),
+                marginTop: Number.parseFloat(style.marginTop),
+                marginBottom: Number.parseFloat(style.marginBottom),
+                color: style.color,
+              }
+            }
+            const body = element.querySelector('.outbox-block-body')
+            return {
+              title: read(element.querySelector('.platform-title')),
+              body: read(body),
+              p: read(body?.querySelector(':scope > p') ?? null),
+              h3: read(body?.querySelector('h3') ?? null),
+            }
+          })
+          const expectClose = (actual: number | undefined, target: number, label: string) => {
+            expect(actual, `知乎详情 ${label}`).toBeDefined()
+            expect(Math.abs((actual ?? 0) - target), `知乎详情 ${label}：实际 ${actual}，目标 ${target}`).toBeLessThanOrEqual(0.5)
+          }
+          expectClose(zhihuTypography.title?.fontSize, 20, '标题字号')
+          expectClose(zhihuTypography.title?.lineHeight, 33.4, '标题行高')
+          expectClose(zhihuTypography.title?.fontWeight, 500, '标题字重')
+          expectClose(zhihuTypography.body?.fontSize, 17, '正文字号')
+          expectClose(zhihuTypography.body?.lineHeight, 27.2, '正文行高')
+          expectClose(zhihuTypography.p?.marginTop, 23.8, '段落上间距')
+          expectClose(zhihuTypography.p?.marginBottom, 23.8, '段落下间距')
+          expectClose(zhihuTypography.h3?.fontSize, 18.7, '三级标题字号')
+          expectClose(zhihuTypography.h3?.lineHeight, 28.05, '三级标题行高')
+          expectClose(zhihuTypography.h3?.marginTop, 0, '首个子标题上间距')
+          expectClose(zhihuTypography.h3?.marginBottom, 23.8, '三级标题下间距')
+          expect(zhihuTypography.h3?.fontWeight, '知乎详情 三级标题字重').toBe(600)
+        }
+
         if (scene === 'detail' && ['zhihu', 'sspai', 'v2ex', 'juejin', 'appinn'].includes(line)) {
           const codeBlock = root.locator('.code-block').first()
           await expect(codeBlock).toBeVisible()
@@ -1892,7 +1980,7 @@ for (const [line, profile] of platformEntries) {
           expect(Math.abs(deviceGeometry!.bottom - deviceGeometry!.bodyTop)).toBeLessThanOrEqual(1)
           expect(Math.abs(deviceGeometry!.width - deviceGeometry!.bodyWidth)).toBeLessThanOrEqual(1)
           expect(deviceGeometry!.height).toBeGreaterThan(28)
-          expect(Math.abs(deviceGeometry!.height / deviceGeometry!.width - 44 / 390)).toBeLessThanOrEqual(0.006)
+          expect(Math.abs(deviceGeometry!.height / deviceGeometry!.width - 66 / 402)).toBeLessThanOrEqual(0.006)
         }
       } catch (error) {
         failure = error
@@ -2038,7 +2126,28 @@ for (const [line, profile] of platformEntries) {
             const rect = node.getBoundingClientRect()
             return { width: rect.width, height: rect.height, fontSize: Number.parseFloat(style.fontSize), lineHeight: Number.parseFloat(style.lineHeight) }
           }
-          return { rootWidth: element.getBoundingClientRect().width, title: read(title), body: read(body), cover: read(cover) }
+          const readBlock = (selector: string) => {
+            const node = element.querySelector<HTMLElement>(selector)
+            if (!node) return undefined
+            const style = getComputedStyle(node)
+            return {
+              fontSize: Number.parseFloat(style.fontSize),
+              lineHeight: Number.parseFloat(style.lineHeight),
+              marginTop: Number.parseFloat(style.marginTop),
+              marginBottom: Number.parseFloat(style.marginBottom),
+              paddingTop: Number.parseFloat(style.paddingTop),
+              paddingBottom: Number.parseFloat(style.paddingBottom),
+            }
+          }
+          return {
+            rootWidth: element.getBoundingClientRect().width,
+            title: read(title),
+            body: read(body),
+            cover: read(cover),
+            p: readBlock('.outbox-block-body > p'),
+            h3: readBlock('.outbox-block-body h3'),
+            caption: readBlock('.outbox-block-body figcaption'),
+          }
         })
         evidenceByScene(report, scene).webGeometry = webGeometry
         const expected = WEB_GEOMETRY[line]?.[scene]
@@ -2056,6 +2165,18 @@ for (const [line, profile] of platformEntries) {
           if (expected.bodyLineHeight !== undefined) assertMetric(webGeometry.body?.lineHeight, expected.bodyLineHeight, '正文行高')
           if (expected.coverWidth !== undefined) assertMetric(webGeometry.cover?.width, expected.coverWidth, '封面宽度')
           if (expected.coverHeight !== undefined) assertMetric(webGeometry.cover?.height, expected.coverHeight, '封面高度')
+          const assertBlock = (actual: typeof webGeometry.p, target: WebBlockMetric | undefined, label: string) => {
+            if (!target) return
+            assertMetric(actual?.fontSize, target.fontSize, `${label}字号`)
+            assertMetric(actual?.lineHeight, target.lineHeight, `${label}行高`)
+            if (target.marginTop !== undefined) assertMetric(actual?.marginTop, target.marginTop, `${label}上间距`)
+            if (target.marginBottom !== undefined) assertMetric(actual?.marginBottom, target.marginBottom, `${label}下间距`)
+            if (target.paddingTop !== undefined) assertMetric(actual?.paddingTop, target.paddingTop, `${label}上内边距`)
+            if (target.paddingBottom !== undefined) assertMetric(actual?.paddingBottom, target.paddingBottom, `${label}下内边距`)
+          }
+          assertBlock(webGeometry.p, expected.typography?.p, '段落')
+          assertBlock(webGeometry.h3, expected.typography?.h3, '三级标题')
+          assertBlock(webGeometry.caption, expected.typography?.caption, '图注')
         }
         if (CAPTURE_SCREENSHOTS) {
           const screenshot = path.join(EVIDENCE_ROOT, line, `${scene}-desktop.png`)

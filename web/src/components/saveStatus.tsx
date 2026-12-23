@@ -1,4 +1,4 @@
-import { LoaderCircle } from 'lucide-react'
+import { Check, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { apiText } from '../../../src/locale/apiCopy.ts'
@@ -6,6 +6,7 @@ import { ApiError } from '../lib/http.ts'
 import { copyOf } from '../lib/copy/index.ts'
 import { savePhase, savePhaseClass, saveStatusTitle, saveToastText } from '../lib/labels.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
+import { playSound } from '../lib/sound.ts'
 import { Button } from '../ui/Button.tsx'
 import { notify } from '../ui/Toast'
 import { RemoteDiff, type RemoteShot } from '../editor/RemoteDiff.tsx'
@@ -173,6 +174,17 @@ export function SaveStatusLine({
         : copy.save.saved
   const failure = failed && note.text && note.text !== copy.save.failed ? note.text : ''
   const canResolve = Boolean(conflict && remote && local && onLoadRemote && onKeepMine)
+  // 保存中 → 已保存的落定只重播一次“盖章”入场；首帧与失败/冲突都不播，避免误导成“存好了”。
+  const settled = !saving && !failed && !conflict
+  const [settle, setSettle] = useState(0)
+  const prevSaving = useRef(saving)
+  useEffect(() => {
+    if (prevSaving.current && !saving && settled) {
+      setSettle((n) => n + 1)
+      playSound('settle')
+    }
+    prevSaving.current = saving
+  }, [saving, settled])
 
   useLayoutEffect(() => {
     if (!open) {
@@ -226,9 +238,18 @@ export function SaveStatusLine({
         aria-haspopup="dialog"
         onClick={() => setOpen((value) => !value)}
       >
-        {failed ? <span className="ship-save-icon" aria-hidden>!</span> : null}
-        {!failed && phase === 'saving' ? <LoaderCircle className="ship-save-icon animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-        <span className="ship-save-chip">{chip}</span>
+        <span className="ship-save-icon" aria-hidden>
+          {failed ? (
+            '!'
+          ) : phase === 'saving' ? (
+            <LoaderCircle className="ship-save-spin animate-spin motion-reduce:animate-none" />
+          ) : settled ? (
+            <Check key={`save-check-${settle}`} className={settle > 0 ? 'ship-save-check is-drawn' : 'ship-save-check'} />
+          ) : null}
+        </span>
+        <span key={`${chip}-${settle}`} className="ship-save-chip">
+          {chip}
+        </span>
       </button>
       {failed && onRetry ? (
         <button type="button" className="ship-save-retry" onClick={onRetry}>
@@ -264,7 +285,7 @@ export function SaveStatusLine({
             </div>
           ) : null}
           {showDiff && remote && local ? (
-            <div className="ship-save-diff">
+            <div className="ship-save-diff scroll-fade-y">
               <RemoteDiff remote={remote} local={local} />
             </div>
           ) : null}

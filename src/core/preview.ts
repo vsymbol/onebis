@@ -5,6 +5,63 @@ export const HEAD_TITLE = 'head.title'
 export const HEAD_DIGEST = 'head.digest'
 export const HEAD_COVER = 'head.cover'
 
+/** 预览场景切换时跨场景共享的角色；组件用 data-preview-role 标记，过渡时同名变形。 */
+export const PREVIEW_ROLE = {
+  surface: 'surface',
+  cover: 'cover',
+  title: 'title',
+  avatar: 'avatar',
+  author: 'author',
+  meta: 'meta',
+  digest: 'digest',
+  body: 'body',
+} as const
+
+export type PreviewRole = (typeof PREVIEW_ROLE)[keyof typeof PREVIEW_ROLE]
+
+/** 微信四个场景的配对表：账号名和日期在主页↔正文会反向横穿，保留为单侧淡入淡出。 */
+export const WECHAT_PAIR_ROLES: Record<string, readonly PreviewRole[]> = {
+  'home|messages': ['surface', 'avatar', 'author', 'cover', 'title'],
+  'body|home': ['surface', 'cover', 'title'],
+  'body|messages': ['surface', 'cover', 'title'],
+  'body|share': ['surface', 'cover', 'title', 'author', 'digest'],
+  'messages|share': ['surface', 'cover', 'title', 'digest'],
+  'home|share': ['surface', 'cover', 'title', 'digest'],
+}
+
+/** 其余平台按形态分组，每组 4–5 个共享角色：容器、媒体/正文、标题、身份、元信息。 */
+export const PLATFORM_ROLE_SETS: Record<string, readonly PreviewRole[]> = {
+  xiaohongshu: ['surface', 'cover', 'title', 'avatar', 'author'],
+  'wechat-pic': ['surface', 'cover', 'title', 'avatar', 'author'],
+  x: ['surface', 'body', 'avatar', 'author', 'meta'],
+  weibo: ['surface', 'body', 'avatar', 'author', 'meta'],
+  threads: ['surface', 'body', 'avatar', 'author', 'meta'],
+  bluesky: ['surface', 'body', 'avatar', 'author', 'meta'],
+  mastodon: ['surface', 'body', 'avatar', 'author', 'meta'],
+  jike: ['surface', 'body', 'avatar', 'author', 'meta'],
+  zhihu: ['surface', 'cover', 'title', 'avatar', 'author'],
+  sspai: ['surface', 'cover', 'title', 'avatar', 'author'],
+  juejin: ['surface', 'cover', 'title', 'digest', 'author'],
+  appinn: ['surface', 'cover', 'title', 'digest', 'meta'],
+  v2ex: ['surface', 'title', 'avatar', 'author', 'meta'],
+  douyin: ['surface', 'title', 'avatar', 'author', 'body'],
+  'wechat-channels': ['surface', 'title', 'avatar', 'author', 'body'],
+}
+
+const DEFAULT_ROLES: readonly PreviewRole[] = ['surface', 'cover', 'title', 'avatar', 'author']
+
+function pairKey(a: string, b: string): string {
+  return [a, b].sort().join('|')
+}
+
+export function previewRolesFor(platform: string, from = '', to = ''): readonly PreviewRole[] {
+  if (platform === 'wechat') return WECHAT_PAIR_ROLES[pairKey(from, to)] ?? ['surface', 'cover', 'title']
+  return PLATFORM_ROLE_SETS[platform] ?? DEFAULT_ROLES
+}
+
+/** 共享角色中心位移超过该像素值时，过渡切到远距档。 */
+export const PREVIEW_FAR_DISTANCE = 180
+
 export const LAYOUT_LABEL = {
   paragraph: '段落',
   section: '章节',

@@ -1,7 +1,7 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType, MouseEvent, ReactNode } from 'react'
 import { BadgeCheck, BarChart3, Bell, Bookmark, Camera, ChevronDown, ChevronLeft, ChevronRight, Forward, Hash, Headphones, Heart, Home, LayoutGrid, Mail, Menu, MessageCircle, MessageCircleMore, MessageSquare, MoreHorizontal, Pencil, Plus, Repeat2, Search, Send, Settings, Share2, SquarePen, Star, ThumbsUp, Tv, UserRound, Users } from 'lucide-react'
 import { ChannelMark } from '../components/channelMark.tsx'
-import { HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import { renderPreviewText } from '../../../src/core/blocks.ts'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
 import { hasPublishField, platformContent, type PreviewScene } from '../../../src/core/platformContent.ts'
@@ -9,7 +9,7 @@ import { ImageCarousel, FeedCover, PreviewAuthor, PreviewAvatar, PreviewTopics, 
 import { useCopy, getLocale } from '../lib/locale.tsx'
 import { publishedTimeLabel } from '../lib/activityView.ts'
 import type { PostSegment } from '../../../src/core/postSegments.ts'
-import { PreviewSceneContent, usePreviewScene } from './PreviewScenes.tsx'
+import { PreviewSceneContent, previewOpenClick, usePreviewScene } from './PreviewScenes.tsx'
 import { usePreviewIdentity } from './usePreviewIdentity.ts'
 import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton, type PreviewFeedbackKind } from './PreviewControls.tsx'
 
@@ -38,16 +38,25 @@ export type OutboxPreviewProps = {
   images: PreviewImage[]
   imageSelection: ImageSelection
   onRevealImage: (index: number) => void
-  onZoom: (src: string) => void
   noTitle: string
   emptyBody: string
   noteImagesLabel: string
   publishedAt?: string | null
 }
 
-function PostShell({ line, scene = 'detail', children }: { line: string; scene?: PreviewScene; children: ReactNode }) {
+function PostShell({ line, scene = 'detail', surface = true, className = '', onClick, children }: {
+  line: string
+  scene?: PreviewScene
+  surface?: boolean
+  className?: string
+  onClick?: (event: MouseEvent<HTMLElement>) => void
+  children: ReactNode
+}) {
   const timeline = platformContent(line)?.shape === 'post'
-  return <article className={`outbox-platform-preview platform-${line} is-${scene}${timeline ? ' is-timeline' : ''}`} data-platform={line} data-preview-scene={scene}>{children}</article>
+  return <article className={`outbox-platform-preview platform-${line} is-${scene}${timeline ? ' is-timeline' : ''}${surface ? ' preview-surface-host' : ''} ${className}`.trim()} data-platform={line} data-preview-scene={scene} onClick={onClick}>
+    {surface ? <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" /> : null}
+    {children}
+  </article>
 }
 
 /** 各平台主操作行只放该入口真实存在的动作，不显示虚构计数。 */
@@ -306,7 +315,7 @@ function XhsMainTabs() {
 
 /** 短帖与图片稿的详情、发现页和列表。不同入口只组合真实出现的内容，不复制整份编辑表单。 */
 export function OutboxPreview(props: OutboxPreviewProps) {
-  const { line, title, body, topics, images, imageSelection, onRevealImage, onZoom, publishedAt } = props
+  const { line, title, body, topics, images, imageSelection, onRevealImage, publishedAt } = props
   const allCopy = useCopy()
   const hasSegments = hasPublishField(line, 'segments')
   const { scene, setScene } = usePreviewScene()
@@ -315,6 +324,8 @@ export function OutboxPreview(props: OutboxPreviewProps) {
     imageSelection.setIndex(0)
     setScene(next)
   }
+  const openDetail = () => changeScene('detail')
+  const openDetailClick = previewOpenClick(openDetail)
   const identity = usePreviewIdentity(line)
   const accountName = identity?.name
   const avatarUrl = identity?.avatarUrl
@@ -322,9 +333,9 @@ export function OutboxPreview(props: OutboxPreviewProps) {
   const timeFormat = isDetail ? DETAIL_TIME_FORMATS[line] ?? 'calendar' : 'relative'
   const time = publishedTimeLabel(publishedAt, timeFormat, allCopy, getLocale())
   const bodyHtml = renderPreviewText(body || props.emptyBody, FIELD_ANCHOR.body)
-  const titleNode = <h2 data-preview={HEAD_TITLE}>{title || props.noTitle}</h2>
+  const titleNode = <h2 data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title || props.noTitle}</h2>
   const bodyNode = <div className="outbox-preview-text" data-preview={FIELD_ANCHOR.body} dangerouslySetInnerHTML={{ __html: bodyHtml }} />
-  const carousel = <ImageCarousel key={scene} images={images} selection={imageSelection} onRevealEditor={onRevealImage} onZoom={onZoom} label={props.noteImagesLabel} dots={line === 'wechat-pic'} />
+  const carousel = <ImageCarousel key={scene} images={images} selection={imageSelection} onRevealEditor={onRevealImage} onOpen={isDetail ? undefined : openDetail} label={props.noteImagesLabel} dots={line === 'wechat-pic'} />
   const timelineMedia = images.length > 0 ? (
     line === 'threads' ? carousel : (
       <div className={`post-image-grid count-${Math.min(images.length, 4)}`} data-preview={FIELD_ANCHOR.images}>
@@ -334,7 +345,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
             key={`${image.file}-${index}`}
             data-image-index={index}
             aria-label={`${props.noteImagesLabel} ${index + 1}`}
-            onClick={() => { imageSelection.setIndex(index); onRevealImage(index); onZoom(image.url) }}
+            onClick={() => { imageSelection.setIndex(index); onRevealImage(index); if (!isDetail) openDetail() }}
           >
             <img src={image.url} alt={`${props.noteImagesLabel} ${index + 1}`} draggable={false} />
           </button>
@@ -358,7 +369,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                 data-image-index={image.index}
                 aria-label={`${props.noteImagesLabel} ${image.index + 1}`}
                 data-preview={`${FIELD_ANCHOR.images}.${image.index}`}
-                onClick={() => { imageSelection.setIndex(image.index); onZoom(image.url) }}
+                onClick={() => { imageSelection.setIndex(image.index); if (!isDetail) openDetail() }}
               >
                 <img src={image.url} alt={image.file} draggable={false} />
               </button>
@@ -386,7 +397,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
   }
   const isTimeline = platformContent(line)?.shape === 'post'
   const timeBelowBody = isDetail && (line === 'x' || line === 'bluesky')
-  const detailTime = timeBelowBody && time ? <div className="timeline-detail-meta"><time>{time}</time></div> : null
+  const detailTime = timeBelowBody && time ? <div className="timeline-detail-meta"><time data-preview-role={PREVIEW_ROLE.meta}>{time}</time></div> : null
 
   if (platformContent(line)?.shape === 'note') {
     const isXhs = line === 'xiaohongshu'
@@ -398,18 +409,19 @@ export function OutboxPreview(props: OutboxPreviewProps) {
           <div className={!isDetail ? `note-screen${isXhs ? ' xhs-feed-screen' : ' wechat-pic-feed-screen'}` : 'note-screen'}>
             {isXhs && !isDetail ? <XhsFeedTabs /> : null}
             {!isXhs && !isDetail ? <WechatPicFeedTabs /> : null}
-            <PostShell line={line} scene={scene}>
+            <PostShell line={line} scene={scene} surface={isDetail}>
               {!isDetail ? <div className="note-feed-grid">
-                {feedCards.map((image, index) => <article className="note-feed-card" key={image.file || 'empty'}>
+                {feedCards.map((image, index) => <article className={`note-feed-card preview-open${index === 0 ? ' preview-surface-host' : ''}`} key={image.file || 'empty'} onClick={openDetailClick}>
+                  {index === 0 ? <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" /> : null}
                   <FeedCover src={image.url} alt={title} anchor={`${FIELD_ANCHOR.images}.${index}`} />
-                  <div className="note-preview-copy"><h2 data-preview={HEAD_TITLE}>{title || props.noTitle}</h2>{!isXhs ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} /> : null}</div>
-                  {isXhs ? <div className="note-feed-author"><PreviewAuthor name={accountName} avatarUrl={avatarUrl} /><PreviewActionButton className="note-feed-like" label={allCopy.platformPreview.like} icon={<Heart size={15} aria-hidden />} action={`xhs-feed-like-${index}`} fillActive /></div> : null}
+                  <div className="note-preview-copy"><h2 data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title || props.noTitle}</h2>{!isXhs ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole={index === 0} /> : null}</div>
+                  {isXhs ? <div className="note-feed-author"><PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole={index === 0} /><PreviewActionButton className="note-feed-like" label={allCopy.platformPreview.like} icon={<Heart size={15} aria-hidden />} action={`xhs-feed-like-${index}`} fillActive /></div> : null}
                 </article>)}
               </div> : <>
                 {isXhs ? (
                   <header className="note-detail-bar">
                     <PreviewActionButton className="note-back" label={allCopy.platformPreview.backToFeed} icon={<ChevronLeft size={22} aria-hidden />} action="xhs-back" onActivate={() => changeScene('feed')} />
-                    <PreviewAuthor name={accountName} avatarUrl={avatarUrl} />
+                    <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
                     <PreviewFollowButton className="note-follow" />
                     <PreviewActionButton
                       className="note-share"
@@ -441,7 +453,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                 ) : (
                   <footer className="wechat-pic-actions preview-dock" aria-label={allCopy.platformPreview.actions}>
                     <div className="wechat-pic-account">
-                      <PreviewAuthor name={accountName} avatarUrl={avatarUrl} />
+                      <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
                       <PreviewFollowButton className="wechat-pic-follow" />
                     </div>
                     <div className="wechat-pic-action-group">
@@ -477,19 +489,19 @@ export function OutboxPreview(props: OutboxPreviewProps) {
     return (
       <section className="preview-stage">
         <PreviewSceneContent>
-          <PostShell line={line} scene={scene}>
+          <PostShell line={line} scene={scene} className={isDetail ? '' : 'preview-open'} onClick={isDetail ? undefined : openDetailClick}>
             <SocialNativeNav line={line} detail={isDetail} onBack={() => changeScene('feed')} accountName={accountName} avatarUrl={avatarUrl} />
             {line === 'threads' && !isDetail ? <div className="threads-compose-row">
               <PreviewAuthor name={accountName} avatarUrl={avatarUrl} avatarOnly />
               <PreviewActionButton className="threads-compose-prompt" label={allCopy.platformPreview.threadsPrompt} action="threads-compose-prompt" feedback="preview" showLabel />
             </div> : null}
             {isDetail && (line === 'bluesky' || line === 'mastodon') ? <header className="social-detail-author">
-              <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={line === 'mastodon' ? time : undefined} timeline={line === 'mastodon'} />
+              <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={line === 'mastodon' ? time : undefined} timeline={line === 'mastodon'} previewRole />
               {line === 'mastodon' ? <PreviewActionButton className="mastodon-author-more" label={allCopy.platformPreview.more} icon={<MoreHorizontal size={20} aria-hidden />} action="mastodon-author-more" feedback="preview" /> : null}
               {line === 'bluesky' ? <PreviewFollowButton className="bluesky-follow" /> : null}
             </header> : null}
-            {!(isDetail && (line === 'bluesky' || line === 'mastodon')) ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={timeBelowBody ? undefined : time} timeline trailing={line === 'jike' && isDetail ? <PreviewActionButton className="jike-author-more" label={allCopy.platformPreview.more} icon={<MoreHorizontal size={20} aria-hidden />} action="jike-author-more" feedback="preview" /> : authorTrailing} /> : null}
-            <div className="preview-post-content">
+            {!(isDetail && (line === 'bluesky' || line === 'mastodon')) ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={timeBelowBody ? undefined : time} timeline trailing={line === 'jike' && isDetail ? <PreviewActionButton className="jike-author-more" label={allCopy.platformPreview.more} icon={<MoreHorizontal size={20} aria-hidden />} action="jike-author-more" feedback="preview" /> : authorTrailing} previewRole /> : null}
+            <div className="preview-post-content" data-preview-role={PREVIEW_ROLE.body}>
               {hasSegments ? <div className="preview-segments">{orderedSegments}</div> : (
                 <>
                   {bodyNode}

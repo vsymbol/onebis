@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { deskNavKind, withDocumentTransition, useDeskLeave } from '../components/LeaveDirty.tsx'
 import { ApiError, deskClientId, postJson } from '../lib/http.ts'
 import { keepKit } from '../lib/queueAttention.ts'
+import { markJustCreated } from './justCreated.ts'
 
 function openHref(href: string, search: string): string {
   const url = new URL(keepKit(href, search), 'http://127.0.0.1')
@@ -25,6 +26,7 @@ export function useCreateManuscript(api: string, hrefFor: (id: string) => string
     try {
       await confirmOrRun(async () => {
         const created = await postJson<{ id: string }>(api, { clientId: deskClientId })
+        markJustCreated(created.id)
         const href = openHref(hrefFor(created.id), window.location.search)
         withDocumentTransition(
           () => navigate(href, { state: { focus } }),

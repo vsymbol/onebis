@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import type { PreviewScene as SceneId } from '../../../src/core/platformContent.ts'
 import { platformContent } from '../../../src/core/platformContent.ts'
 import { useCopy } from '../lib/locale.tsx'
@@ -28,13 +28,40 @@ export function PreviewSceneProvider({ line, rootRef, children }: {
   const selected = state.line === line ? state.selected : initial
   const scene = scenes.includes(selected) ? selected : initial
 
-  function setScene(next: SceneId) {
-    if (next === scene || !scenes.includes(next)) return
+  const sceneRef = useRef(scene)
+  sceneRef.current = scene
+  const busyRef = useRef(false)
+  const pendingRef = useRef<SceneId | null>(null)
+
+  function startScene(next: SceneId) {
     const root = rootRef.current
-    const content = root?.querySelector<HTMLElement>('.device-screen-content, .device-screen')
-    morphPreview(content?.querySelector('.preview-scene') ?? content, () => {
+    const content = root?.querySelector<HTMLElement>('.device-screen-content')
+    const from = scenes.indexOf(sceneRef.current)
+    const to = scenes.indexOf(next)
+    busyRef.current = true
+    void morphPreview(content?.querySelector('.preview-scene') ?? content, () => {
+      sceneRef.current = next
       setState({ line, selected: next })
+    }, to < from ? 'back' : 'forward', next).finally(() => {
+      busyRef.current = false
+      const queued = pendingRef.current
+      pendingRef.current = null
+      if (queued && queued !== sceneRef.current && scenes.includes(queued)) startScene(queued)
     })
+  }
+
+  /** 过渡期间连续点按只保留最后一次目标，等当前过渡收尾后接上，不把中途帧当成起点。 */
+  function setScene(next: SceneId) {
+    if (!scenes.includes(next)) return
+    if (next === sceneRef.current) {
+      pendingRef.current = null
+      return
+    }
+    if (busyRef.current) {
+      pendingRef.current = next
+      return
+    }
+    startScene(next)
   }
 
   return <PreviewSceneContext.Provider value={{ options, scene, setScene }}>{children}</PreviewSceneContext.Provider>
@@ -71,6 +98,20 @@ export function PreviewScenes() {
 }
 
 /** 场景正文只有一个过渡根节点；设备导航和平台自己的导航不参加封面、标题变形。 */
+const PREVIEW_CONTROL_SELECTOR = 'button, a, input, textarea, select, label, video, [role="button"], [role="textbox"], [contenteditable="true"]'
+
+/** 点击内容进入另一个预览场景；按钮、输入框、视频等控件仍执行自己的动作。 */
+export function previewOpenClick(open: () => void) {
+  return (event: MouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented) return
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const control = target.closest(PREVIEW_CONTROL_SELECTOR)
+    if (control && !control.hasAttribute('data-preview-open')) return
+    open()
+  }
+}
+
 export function PreviewSceneContent({ children }: { children: ReactNode }) {
   return <div className="preview-scene">{children}</div>
 }

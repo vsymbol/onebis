@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router'
 import { apiText } from '../../src/locale/apiCopy.ts'
 import { App } from './App'
 import { bindColorSchemeStorage } from './lib/colorScheme.ts'
+import { bindSoundPress } from './lib/sound.ts'
 import { getLocale, LocaleProvider, useLocale } from './lib/locale.tsx'
 import { queryClient } from './lib/query.ts'
 import { DeskAuthGate } from './lib/auth.tsx'
@@ -14,6 +15,7 @@ import 'katex/dist/katex.min.css'
 import './styles/theme.css'
 
 bindColorSchemeStorage()
+bindSoundPress()
 
 function LocaleQueries({ children }: { children: ReactNode }) {
   const client = useQueryClient()

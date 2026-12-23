@@ -333,7 +333,7 @@ export function SkillsPage() {
             </div>
           </div>
 
-          <Tabs.Panel value={tab} className="skills-doc-scroll scroll-edge">
+          <Tabs.Panel value={tab} className="skills-doc-scroll scroll-fade-y">
             <div className="skills-sheet">
               <header className="skills-hero">
                 <div className="skills-hero__top">

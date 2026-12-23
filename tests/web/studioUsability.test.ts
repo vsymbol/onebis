@@ -207,7 +207,7 @@ test('模型、技能、MCP 直接列在侧栏 AI 能力分组里，也在命令
   expect(palette).toMatch(/to: '\/llm'/)
   expect(palette).toMatch(/to: '\/mcp'/)
   expect(shell).toMatch(/AiChip/)
-  expect(shell).toMatch(/<NavGroups groups=\{nav\} queue=\{queue\} \/>\s*<\/div>\s*<AiChip collapsed=\{railCollapsed\} \/>/)
+  expect(shell).toMatch(/<div ref=\{listRef\} className="desk-sidebar-list">\s*<div ref=\{scrollRef\} className="desk-sidebar-scroll scrollbar-none">[\s\S]*?<NavGroups groups=\{nav\} queue=\{queue\} \/>[\s\S]*?<\/div>[\s\S]*?<\/div>\s*<div className="desk-side-dock">\s*<AiChip collapsed=\{railCollapsed\} \/>/)
   const chip = readFileSync(join(root, '../../web/src/components/AiChip.tsx'), 'utf8')
   expect(chip).toMatch(/'\/llm'/)
   expect(chip).toMatch(/'\/skills'/)
@@ -562,10 +562,11 @@ test('出站产线对齐徽章和失败句', () => {
   expect(outbox.includes('<select')).toBe(false)
   expect(douyin.includes('<select')).toBe(false)
   expect(outbox).toMatch(/copy\.outbox\.copyBody/)
-  expect(outbox).toMatch(/copy\.outbox\.download/)
+  expect(outbox).toMatch(/copy\.outbox\.openImage/)
+  expect(outbox).toMatch(/revealMedia/)
   expect(outbox).toMatch(/copy\.outbox\.cover/)
   expect(copyZh.outbox.copyBody).toBe('复制正文')
-  expect(copyZh.outbox.download).toBe('下载图片')
+  expect(copyZh.outbox.openImage).toBe('打开')
   expect(copyZh.outbox.cover).toBe('封面')
   expect(outbox).toMatch(/copy\.outbox\.imageN\(i \+ 1\)/)
   expect(outbox.includes('第一张图是信息流封面')).toBe(false)
@@ -599,4 +600,31 @@ test('只读页有页头，失败句统一', () => {
   expect(standards).toMatch(/PageError/)
   expect(standards).toMatch(/MdRead/)
   expect(standards).toMatch(/DocLayout/)
+})
+
+test('导航与列表行悬停只描 2 像素内框，键盘焦点用 accent 内环', () => {
+  const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
+  const hoverRing = css.match(
+    /\.desk-sidebar-link:not\(\[aria-current='page'\]\):not\(:focus-visible\):hover,[\s\S]*?\.queue-row:not\(:has\(a:focus-visible\)\):hover \{\n\s*([^\n]+)\n\s*\}/,
+  )
+  expect(hoverRing?.[0]).toContain(
+    ".pane-list .pick-list > li:not(.pick-create):not(:has(a[aria-current='page'])):hover",
+  )
+  expect(hoverRing?.[0]).toContain('.pick-outline-item:not(.is-current):not(:focus-visible):hover')
+  expect(hoverRing?.[0]).toContain(".channel-kit-item:not([aria-current='page']):not(:focus-visible):hover")
+  expect(hoverRing?.[1]).toBe(
+    'box-shadow: inset 0 0 0 --spacing(0.5) light-dark(var(--color-faint), var(--color-line-strong));',
+  )
+  expect(css).not.toMatch(/\.desk-sidebar-link:hover|\.channel-kit-item:hover|\.queue-row:hover/)
+  const focusRing = css.match(
+    /\.desk-sidebar-link:focus-visible,\n\.pick-list a:focus-visible,\n\.pick-outline-item:focus-visible,\n\.channel-kit-item:focus-visible,\n\.queue-row:has\(a:focus-visible\) \{\n\s*([^\n]+)\n\s*([^\n]+)\n\}/,
+  )
+  expect(focusRing?.[1]).toBe('outline: none;')
+  expect(focusRing?.[2]).toBe('box-shadow: inset 0 0 0 --spacing(0.5) var(--color-accent);')
+  expect(css).not.toMatch(/\.desk-sidebar-link:focus-visible:not\(:hover\)/)
+  expect(css).not.toMatch(/\.channel-kit-item:focus-visible:not\(:hover\)/)
+  expect(css).not.toMatch(/\.queue-row:has\(a:focus-visible\):not\(:hover\)/)
+  const outlineHover = css.match(/\.pick-outline-item:hover:not\(\.is-current\) \{([^}]*)\}/)
+  expect(outlineHover?.[1]).toContain('color: var(--color-ink);')
+  expect(outlineHover?.[1]).not.toContain('background')
 })

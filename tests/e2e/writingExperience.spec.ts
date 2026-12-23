@@ -35,7 +35,7 @@ test('保存状态写在页头，展开能看到上次保存时间与文件位�
   const status = page.locator('.ship-head-center .ship-save-status')
   await expect(status).toBeVisible()
   await expect(status).toContainText('已保存')
-  await expect(status.locator('svg')).toHaveCount(0)
+  await expect(status.locator('svg.ship-save-check')).toHaveCount(1)
   await expect(status.locator('.ship-save-chip')).toHaveText('已保存')
   const undo = page.getByRole('button', { name: '撤销' })
   const undoBox = await undo.boundingBox()
@@ -238,21 +238,103 @@ test('跨稿搜索是独立浮层，命中薄染，Enter 打开稿件并定位',
   await expect(page.locator('.find-bar-input').first()).toHaveValue('规定')
 })
 
-test('⌘K Z 进入专注，Esc Esc 退出并恢复侧栏', async ({ page }) => {
+test('⌘K Z 进入专注：只静态虚化左右两侧，中栏不重绘，按一次 Esc 退出', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.ship-title')).toBeVisible()
+  const previewToggle = page.locator('.ship-head-actions').getByRole('button', { name: '预览' })
+  if ((await previewToggle.getAttribute('aria-expanded')) !== 'true') await previewToggle.click()
+  await expect(page.locator('.pane-preview')).toBeVisible()
+  await expect(page.locator('.pane-list')).toBeVisible()
+  const listWidth = (await page.locator('.pane-list').boundingBox())?.width ?? 0
+  const previewWidth = (await page.locator('.pane-preview').boundingBox())?.width ?? 0
+  const columnBefore = await page.locator('.ship-column').boundingBox()
+
   await page.keyboard.press('Meta+k')
   await page.keyboard.press('z')
   const desk = page.locator('.desk.is-focus')
   await expect(desk).toBeVisible()
-  await expect(page.locator('.desk-sidebar')).toBeHidden()
-  await expect(page.locator('.ship-head-stage')).toBeHidden()
+  // 专注模式只有虚化：没有底部浮层、偏好开关或打字机滚动。
+  await expect(page.locator('.focus-bar')).toHaveCount(0)
+  await expect(page.locator('.desk.is-typewriter')).toHaveCount(0)
+  await expect(page.locator('[data-focus-current]')).toHaveCount(0)
+
+  // 三栏布局原样保留：列表和预览不收拢、不隐藏，只静态虚化淡出。
+  for (const selector of ['.desk-sidebar', '.pane-list', '.pane-preview']) {
+    const panel = page.locator(selector)
+    await expect(panel).toBeVisible()
+    await expect(panel).toHaveCSS('opacity', '0.14')
+    await expect(panel).toHaveCSS('filter', 'blur(4px) saturate(0.7)')
+    await expect(panel).toHaveCSS('pointer-events', 'none')
+  }
+  const masks = await page.evaluate(() => {
+    const mask = (selector: string) => {
+      const el = document.querySelector(selector)
+      return el instanceof HTMLElement ? getComputedStyle(el).maskImage : ''
+    }
+    return { sidebar: mask('.desk-sidebar'), list: mask('.pane-list'), preview: mask('.pane-preview') }
+  })
+  expect(masks.sidebar).toBe('none')
+  expect(masks.list).not.toBe('none')
+  expect(masks.preview).not.toBe('none')
+  expect(masks.list).not.toBe(masks.preview)
+
+  const listAfter = (await page.locator('.pane-list').boundingBox())?.width ?? 0
+  const previewAfter = (await page.locator('.pane-preview').boundingBox())?.width ?? 0
+  expect(Math.abs(listAfter - listWidth)).toBeLessThanOrEqual(1)
+  expect(Math.abs(previewAfter - previewWidth)).toBeLessThanOrEqual(1)
+
+  // 中栏不重绘：不缩放、不位移、不加阴影或动画，正文卡片不淡化也不模糊。
+  const doc = page.locator('.pane-doc-ship')
+  await expect(doc).toHaveCSS('filter', 'none')
+  const columnAfter = await page.locator('.ship-column').boundingBox()
+  expect(Math.abs((columnAfter?.x ?? 0) - (columnBefore?.x ?? 0))).toBeLessThanOrEqual(0.5)
+  expect(Math.abs((columnAfter?.y ?? 0) - (columnBefore?.y ?? 0))).toBeLessThanOrEqual(0.5)
+  expect(Math.abs((columnAfter?.width ?? 0) - (columnBefore?.width ?? 0))).toBeLessThanOrEqual(0.5)
+  expect(Math.abs((columnAfter?.height ?? 0) - (columnBefore?.height ?? 0))).toBeLessThanOrEqual(0.5)
+  const docStyle = await doc.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const animations = el.getAnimations().filter((animation) => animation.timeline === document.timeline && animation.playState === 'running').length
+    return { transform: style.transform, scale: style.scale, boxShadow: style.boxShadow, animations }
+  })
+  expect(docStyle.transform).toBe('none')
+  expect(docStyle.scale).toBe('none')
+  expect(docStyle.boxShadow).toBe('none')
+  expect(docStyle.animations).toBe(0)
+  // 正文列不新增时间轴动画；滚动渐隐绑定滚动时间轴，顶栏保存图标的入场不属于正文列。
+  const columnAnimations = await page.locator('.ship-column').evaluate((el) => el.getAnimations({ subtree: true }).filter((animation) => animation.timeline === document.timeline && animation.playState === 'running').length)
+  expect(columnAnimations).toBe(0)
+  await expect(page.locator('.ship-scroll .body-card[data-kind]').first()).toHaveCSS('opacity', '1')
+  await expect(page.locator('.ship-scroll .body-card[data-kind]').nth(1)).toHaveCSS('opacity', '1')
+  await expect(page.locator('.ship-head-stage')).toBeVisible()
   await expect(page.locator('.ship-head-center .ship-save-status')).toBeVisible()
-  await expect(page.getByRole('button', { name: '退出专注' })).toBeVisible()
-  await page.keyboard.press('Escape')
+
+  // 顶栏专注按钮在专注态显示为退出。
+  const headerFocus = page.locator('.ship-head-actions').getByRole('button', { name: '退出专注模式' })
+  await expect(headerFocus).toHaveAttribute('aria-pressed', 'true')
+
   await page.keyboard.press('Escape')
   await expect(page.locator('.desk.is-focus')).toHaveCount(0)
-  await expect(page.locator('.desk-sidebar')).toBeVisible()
+  await expect(page.locator('.desk-sidebar')).toHaveCSS('opacity', '1')
+  await expect(page.locator('.desk-sidebar')).toHaveCSS('filter', 'none')
+  await expect(page.locator('.pane-list')).toHaveCSS('filter', 'none')
+  await expect(page.locator('.pane-preview')).toHaveCSS('filter', 'none')
+  expect(await page.locator('.pane-list').evaluate((el) => getComputedStyle(el).maskImage)).toBe('none')
+  expect(await page.locator('.pane-preview').evaluate((el) => getComputedStyle(el).maskImage)).toBe('none')
+})
+
+test('稿纸顶栏的专注按钮进入专注，再点一次退出', async ({ page }) => {
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.ship-title')).toBeVisible()
+  const focusButton = page.locator('.ship-head-actions').getByRole('button', { name: '进入专注模式' })
+  await expect(focusButton).toBeVisible()
+  await focusButton.click()
+  await expect(page.locator('.desk.is-focus')).toBeVisible()
+  await expect(page.locator('.focus-bar')).toHaveCount(0)
+  const exitButton = page.locator('.ship-head-actions').getByRole('button', { name: '退出专注模式' })
+  await expect(exitButton).toHaveAttribute('aria-pressed', 'true')
+  await exitButton.click()
+  await expect(page.locator('.desk.is-focus')).toHaveCount(0)
 })
 
 for (const scenario of [

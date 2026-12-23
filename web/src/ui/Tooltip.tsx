@@ -7,7 +7,7 @@ export function Tip({ trigger, children }: { trigger: ReactElement; children: Re
       <Tooltip.Trigger render={trigger} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6}>
-          <Tooltip.Popup role="tooltip" className="z-50 max-w-64 rounded-md bg-ink px-2 py-1 text-xs text-surface shadow-pop">
+          <Tooltip.Popup role="tooltip" className="tip-popup z-50 max-w-64 rounded-md bg-ink px-2 py-1 text-xs text-surface shadow-pop">
             {children}
           </Tooltip.Popup>
         </Tooltip.Positioner>

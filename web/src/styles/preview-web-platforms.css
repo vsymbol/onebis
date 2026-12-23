@@ -36,7 +36,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--preview-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
   overflow-wrap: anywhere;
 }
 
@@ -88,9 +88,18 @@
   margin-top: 0;
 }
 
-.device-screen .outbox-block-preview .outbox-block-body p {
-  margin: 0 0 1em;
+/* 工作台层（components.css）给 p、标题、引用等元素设了界面字号、颜色和内边距，
+   直接命中预览正文就会压掉目标平台继承下来的正文字号。这里按元素收回全部排版属性，
+   只让正文容器上的字号向下继承；下方各平台的块级规则再逐项按实测值覆写。 */
+.device-screen .outbox-block-preview .outbox-block-body :where(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, li, figure, figcaption, hr) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
 }
+
 
 .device-screen .outbox-block-preview .outbox-block-body img,
 .device-screen .outbox-block-preview .outbox-block-body video,
@@ -168,9 +177,160 @@
 .zhihu-author-row .preview-follow-button { margin-left: auto; }
 .zhihu-author-row > .preview-action-button { flex: none; }
 
+/* 知乎移动端回答正文：ztext 排版规则（字号继承 17px，行高 1.6）。 */
 .device-screen .outbox-block-preview.platform-zhihu .outbox-block-body {
-  font-size: 16px;
-  line-height: 1.75;
+  font-size: 17px;
+  line-height: 1.6;
+  word-break: break-word;
+
+  & > :last-child {
+    margin-bottom: 0;
+  }
+
+  & p {
+    margin: 1.4em 0;
+  }
+
+  & h2 {
+    margin: 2.33333em 0 1.16667em;
+    font-size: 1.2em;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  & h3, & h4 {
+    margin: 1.90909em 0 1.27273em;
+    font-size: 1.1em;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  & blockquote {
+    margin: 1.4em 0;
+    padding-left: 1em;
+    border-left: 3px solid #c4c7ce;
+    color: #535861;
+  }
+
+  & blockquote p {
+    margin: 1.4em 0;
+    color: inherit;
+  }
+
+  & ul, & ol {
+    width: 100%;
+    margin: 1.4em 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & ul > li::before, & ol > li::before {
+    display: table-cell;
+    width: 1em;
+    white-space: pre;
+  }
+
+  & ul > li, & ol > li {
+    display: table;
+    width: 100%;
+  }
+
+  & ul > li::before {
+    content: "• ";
+  }
+
+  & ol {
+    display: table;
+    counter-reset: ol;
+  }
+
+  & ol > li {
+    counter-increment: ol;
+  }
+
+  & ol > li::before {
+    content: counter(ol) ". ";
+    text-align: right;
+  }
+
+  & ul ul, & ul ol, & ol ul, & ol ol {
+    box-sizing: border-box;
+    margin: 0;
+    padding-left: 1em;
+  }
+
+  & hr {
+    width: 240px;
+    max-width: 100%;
+    height: 0;
+    margin: 2em auto;
+    border: 0;
+    border-top: 1px solid #c4c7ce;
+  }
+
+  & figure {
+    margin: 1.4em 0;
+  }
+
+  & img {
+    display: block;
+    max-width: 100%;
+    margin: 1.4em auto;
+  }
+
+  & figure img {
+    margin: 0 auto;
+  }
+
+  & figcaption {
+    margin-top: 0.66667em;
+    padding: 0 1em;
+    color: #9196a1;
+    font-size: 0.9em;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  & strong {
+    font-weight: 600;
+  }
+
+  & a {
+    color: #09408e;
+    text-decoration: none;
+  }
+
+  & code {
+    margin: 0 2px;
+    padding: 3px 4px;
+    border-radius: 3px;
+    background: #f8f8fa;
+    font-family: Menlo, Monaco, Consolas, "Andale Mono", "lucida console", "Courier New", monospace;
+    font-size: 0.9em;
+  }
+
+  & pre {
+    margin: 1.4em 0;
+    padding: 0.88889em;
+    overflow: auto;
+    border-radius: 4px;
+    background: #f8f8fa;
+    font-size: 0.9em;
+    white-space: pre;
+    word-break: normal;
+  }
+
+  & pre code {
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: inherit;
+    font-size: inherit;
+  }
+
+  & > :first-child {
+    margin-top: 0;
+  }
 }
 
 .platform-zhihu .preview-actions-answer {
@@ -189,7 +349,7 @@
 .device-phone .platform-zhihu.is-feed > .preview-author,
 .device-phone .platform-zhihu .zhihu-feed-layout { margin-right: 16px; margin-left: 16px; }
 .device-phone .platform-zhihu .zhihu-question { padding-top: 16px; }
-.device-phone .platform-zhihu .zhihu-question .platform-title { font-size: 21px; }
+.device-phone .platform-zhihu .zhihu-question .platform-title { font-size: 20px; font-weight: 500; line-height: 1.67; }
 .device-phone .platform-zhihu .preview-actions-answer { gap: --spacing(3); margin-top: 0; padding-top: 0; border-top: 0; }
 .device-phone .platform-zhihu.is-feed .preview-actions-answer { width: 55%; justify-content: space-between; }
 .device-phone .platform-zhihu .preview-actions-answer > .preview-action-button { min-width: --spacing(9); min-height: --spacing(9); padding: 0; border-radius: 0; background: transparent; color: var(--color-ink-2); }
@@ -292,8 +452,8 @@
 
 .sspai-publish-date {
   color: #6f7174;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .platform-sspai.is-detail > .platform-title {
@@ -305,8 +465,8 @@
 }
 
 .platform-sspai.is-detail > .preview-author {
-  min-height: 38px;
-  margin-top: 16px;
+  min-height: 36px;
+  margin-top: 32px;
 }
 
 .platform-sspai.is-detail > .preview-author .preview-avatar {
@@ -315,8 +475,8 @@
 }
 
 .platform-sspai.is-detail .article-cover {
-  margin: 32px 0 36px;
-  border-radius: 4px;
+  margin: 32px 0 80px;
+  border-radius: 8px;
   max-height: none;
   aspect-ratio: 4 / 3;
 }
@@ -325,17 +485,143 @@
   color: #000;
   font-size: 17px;
   line-height: 30.6px;
-}
 
-.device-screen .outbox-block-preview.platform-sspai .outbox-block-body p {
-  margin-bottom: 32px;
-}
+  & > :last-child {
+    margin-bottom: 0;
+  }
 
-.device-screen .outbox-block-preview.platform-sspai .outbox-block-body h2 {
-  margin: 32px 0;
-  padding-top: 16px;
-  font-size: 24px;
-  line-height: 33.6px;
+  & p {
+    margin: 0 0 32px;
+  }
+
+  & h2 {
+    margin: 0 0 32px;
+    padding-top: 24px;
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 44.8px;
+  }
+
+  & h3 {
+    margin: 0 0 32px;
+    padding-top: 16px;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 33.6px;
+  }
+
+  & a {
+    color: #0097ff;
+    text-decoration: none;
+  }
+
+  & strong {
+    font-weight: 700;
+  }
+
+  & blockquote {
+    position: relative;
+    margin: 0 0 32px;
+    padding: 52px 0 24px 24px;
+    color: #000;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 32px;
+  }
+
+  & blockquote::before {
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    width: 24px;
+    height: 24px;
+    background: #cdcdce;
+    content: '';
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 17h3l2-4V7H5v6h3l-2 4zm8 0h3l2-4V7h-6v6h3l-2 4z'/%3E%3C/svg%3E");
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-size: contain;
+  }
+
+  & blockquote::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: 2px;
+    padding: 24px 0;
+    background: #cdcdce;
+    background-clip: content-box;
+    content: '';
+  }
+
+  & blockquote p {
+    margin: 0;
+  }
+
+  & blockquote strong {
+    font-weight: inherit;
+  }
+
+  & ul, & ol {
+    margin: 32px 0;
+    padding-left: 20px;
+    list-style-position: outside;
+  }
+
+  & ul {
+    list-style-type: disc;
+  }
+
+  & ol {
+    list-style-type: decimal;
+  }
+
+  & li {
+    margin: 8px 0;
+  }
+
+  & li p {
+    margin: 0;
+  }
+
+  & li::marker {
+    color: #6f7174;
+  }
+
+  & hr {
+    box-sizing: content-box;
+    height: 1px;
+    margin: 0 0 32px;
+    padding: 16px 0;
+    background: #e4e4e5;
+    background-clip: content-box;
+  }
+
+  & figure {
+    margin: 0 0 32px;
+  }
+
+  & figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid rgba(0, 0, 0, 0.051);
+    border-radius: 4px;
+  }
+
+  & figcaption {
+    margin-top: 8px;
+    color: #6f7174;
+    font-size: 13px;
+    line-height: 1.8;
+    text-align: center;
+  }
+
+  & > :first-child {
+    margin-top: 0;
+  }
 }
 
 .platform-sspai .preview-tags {
@@ -344,10 +630,42 @@
   font-size: 15px;
 }
 
-.platform-sspai .preview-declaration {
-  margin: 20px 0;
+.device-screen .outbox-block-preview.platform-sspai .preview-declaration {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 32px;
+  padding: 12px;
+  border-radius: 8px;
   background: #f7f7f9;
+  color: #000;
+  font-size: 15px;
+  line-height: normal;
+}
+
+.device-screen .outbox-block-preview.platform-sspai .preview-declaration::before,
+.device-screen .outbox-block-preview.platform-sspai .preview-declaration::after {
+  flex: none;
+  background: currentColor;
+  content: '';
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+.device-screen .outbox-block-preview.platform-sspai .preview-declaration::before {
+  width: 24px;
+  height: 24px;
+  color: #0097ff;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z'/%3E%3C/svg%3E");
+}
+
+.device-screen .outbox-block-preview.platform-sspai .preview-declaration::after {
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
   color: #6f7174;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm.1 15.2a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm1.9-6.3-.9.6c-.7.5-1.1 1-1.1 2.1h-2c0-1.6.6-2.4 1.6-3.2l.8-.6c.6-.5.9-.9.9-1.6 0-1.1-.9-2-2-2s-2 .9-2 2H7c0-2.8 2.2-5 5-5s5 2.2 5 5c0 1.2-.5 2-1 2.7z'/%3E%3C/svg%3E");
 }
 
 .platform-sspai .preview-actions {
@@ -486,14 +804,88 @@
   font-weight: 400;
 }
 
-.device-screen .outbox-block-preview.platform-v2ex.is-detail .outbox-block-body {
+/* V2EX 的正文样式可由用户在“设置 > 自定义 CSS”里整套改写，没有统一的文章版式；
+   因此正文不跟随任何第三方主题，沿用 Onebis 自己的正文基线，只保留白色主题卡的论坛外壳。 */
+.device-screen .outbox-block-preview.platform-v2ex .outbox-block-body {
   padding: 10px;
-  font-size: 14px;
-  line-height: 22.4px;
-}
+  font-size: var(--text-platform-body);
+  line-height: var(--text-platform-body--line-height);
 
-.device-screen .outbox-block-preview.platform-v2ex .outbox-block-body p {
-  margin-bottom: 14px;
+  & p {
+    margin: 0 0 calc(var(--spacing) * 3.5);
+  }
+
+  & h2 {
+    margin: calc(var(--spacing) * 5) 0 calc(var(--spacing) * 3);
+    font-size: var(--text-md);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-ui);
+  }
+
+  & h3 {
+    margin: calc(var(--spacing) * 4) 0 calc(var(--spacing) * 2);
+    font-size: var(--text-platform-body);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-ui);
+  }
+
+  & blockquote {
+    margin: 0 0 calc(var(--spacing) * 3.5);
+    padding-left: calc(var(--spacing) * 3.5);
+    border-left: calc(var(--spacing) * 1) solid var(--preview-line);
+    color: #666;
+  }
+
+  & blockquote > :last-child {
+    margin-bottom: 0;
+  }
+
+  & ul, & ol {
+    margin: 0 0 calc(var(--spacing) * 3.5);
+    padding-left: calc(var(--spacing) * 5.5);
+  }
+
+  & ul {
+    list-style: disc;
+  }
+
+  & ol {
+    list-style: decimal;
+  }
+
+  & li {
+    margin-bottom: calc(var(--spacing) * 1);
+  }
+
+  & li:last-child {
+    margin-bottom: 0;
+  }
+
+  & hr {
+    margin: calc(var(--spacing) * 5) 0;
+    border: 0;
+    border-top: 1px solid var(--preview-line);
+  }
+
+  & figure {
+    margin: 0 0 calc(var(--spacing) * 3.5);
+  }
+
+  & figcaption {
+    margin-top: calc(var(--spacing) * 2);
+    color: var(--preview-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    text-align: center;
+  }
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & > :last-child {
+    margin-bottom: 0;
+  }
 }
 
 .platform-v2ex .v2ex-reply-entry {
@@ -645,12 +1037,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .juejin-byline .preview-avatar {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
 }
 
 .juejin-byline .preview-author-name {
@@ -661,10 +1053,100 @@
 .device-screen .outbox-block-preview.platform-juejin .outbox-block-body {
   font-size: 16px;
   line-height: 28px;
-}
 
-.device-screen .outbox-block-preview.platform-juejin .outbox-block-body p {
-  margin: 22px 0;
+  & p {
+    margin: 22px 0;
+  }
+
+  & h2 {
+    margin: 35px 0 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #ececec;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 34px;
+  }
+
+  & h3 {
+    margin: 35px 0 10px;
+    padding-bottom: 5px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 28px;
+  }
+
+  & a {
+    border-bottom: 1px solid #d1e9ff;
+    color: #0269c8;
+    text-decoration: none;
+  }
+
+  & blockquote {
+    margin: 22px 0;
+    padding: 1px 23px;
+    border-left: 4px solid #cbcbcb;
+    background: #f8f8f8;
+    color: #666;
+  }
+
+  & blockquote::after {
+    display: block;
+    content: '';
+  }
+
+  & blockquote p {
+    margin: 10px 0;
+  }
+
+  & ul, & ol {
+    padding-left: 28px;
+    list-style-position: outside;
+  }
+
+  & ul {
+    list-style-type: disc;
+  }
+
+  & ol {
+    margin: 16px 0;
+    list-style-type: decimal;
+  }
+
+  & li {
+    margin-bottom: 0;
+  }
+
+  & ol li {
+    padding-left: 6px;
+  }
+
+  & li p {
+    margin: 0;
+  }
+
+  & hr {
+    height: 0;
+    margin: 32px 0;
+    border-top: 1px solid #ddd;
+  }
+
+  & figure {
+    margin: 22px 0;
+  }
+
+  & img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  & :not(pre) > code {
+    padding: 0.065em 0.4em;
+    border-radius: 2px;
+    background: #fff5f5;
+    color: #ff502c;
+    font-size: 0.87em;
+    word-break: break-word;
+  }
 }
 
 .platform-juejin.is-detail .juejin-tag-list {
@@ -860,21 +1342,99 @@
   color: #444;
   font-size: 18px;
   line-height: 27px;
+
+  & p {
+    margin-bottom: 25px;
+  }
+
+  & h2 {
+    margin: 0 0 30px;
+    color: #444;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 33.6px;
+  }
+
+  & h3 {
+    margin: 0 0 15px;
+    color: #444;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 28px;
+  }
+
+  & h4 {
+    margin: 0 0 15px;
+    color: #444;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 25.2px;
+  }
+
+  & blockquote {
+    margin: 0 0 25px 15px;
+    padding: 21.6px 25px 21.6px 24px;
+    border-left: 8px solid #d3d3d3;
+    background: #ededed;
+    color: #555;
+    font-size: 18px;
+    line-height: 28.8px;
+  }
+
+  & blockquote p {
+    margin: 0 0 10px;
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  & ul, & ol {
+    margin: 27px 0 28px 34.2px;
+    padding-left: 0;
+  }
+
+  & ul {
+    list-style: square outside;
+  }
+
+  & ol {
+    list-style: decimal outside;
+  }
+
+  & li {
+    margin: 0;
+  }
+
+  & ol li {
+    margin-top: 10px;
+  }
+
+  & hr {
+    width: 300px;
+    height: 0;
+    margin: 35px auto;
+    border: 0;
+    border-top: 2px solid #808080;
+  }
+
+  & figure {
+    margin: 10px 0 20px;
+  }
+
+  & img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & a {
+    color: #007a9c;
+  }
 }
 
-.device-screen .outbox-block-preview.platform-appinn .outbox-block-body p {
-  margin-bottom: 25px;
-}
-
-.device-screen .outbox-block-preview.platform-appinn .outbox-block-body h2 {
-  margin: 30px 0;
-  color: #444;
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 33.6px;
-}
-
-.device-screen .outbox-block-preview.platform-appinn .outbox-block-body a,
 .platform-appinn .preview-submission a {
   color: #007a9c;
 }
@@ -1063,4 +1623,14 @@
 .md-read .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* 预览过渡：网页列表靠边框/分隔线成立的卡片，过渡期间让容器快照带着同一条线一起变形，
+   避免清理时边框突然补上。与 base.css 的预览变形规则配合，只作用于浏览器预览。 */
+.is-preview-morph .outbox-block-preview.platform-sspai.is-feed > .preview-surface-layer {
+  border: 1px solid #f0f0f3;
+}
+
+.is-preview-morph .outbox-block-preview.platform-appinn.is-feed > .preview-surface-layer {
+  border-bottom: 1px solid #e5e5e5;
 }

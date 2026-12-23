@@ -203,12 +203,14 @@ export function RevisionPanel({ revisions, now = Date.now() }: { revisions: Revi
           </div>
           {showOfferDiff ? (
             offer.hunks.length ? (
-              <HunkList
-                hunks={offer.hunks}
-                label={copy.revisions.diffLabel}
-                beforeLabel={copy.revisions.savedBase}
-                afterLabel={copy.revisions.draftTarget}
-              />
+              <div className="revision-banner-diff scroll-fade-y">
+                <HunkList
+                  hunks={offer.hunks}
+                  label={copy.revisions.diffLabel}
+                  beforeLabel={copy.revisions.savedBase}
+                  afterLabel={copy.revisions.draftTarget}
+                />
+              </div>
             ) : (
               <p className="revision-same">{copy.revisions.structuredOnly}</p>
             )
@@ -294,7 +296,7 @@ export function RevisionPanel({ revisions, now = Date.now() }: { revisions: Revi
             </p>
           ) : null}
           {revisions.history.length ? (
-            <ul className="revision-list scroll-edge" ref={listRef}>
+            <ul className="revision-list scroll-fade-y" ref={listRef}>
               {revisions.history.map((row) => {
                 const expandable = row.kind !== 'same'
                 const on = expandable && row.id === revisions.selectedId

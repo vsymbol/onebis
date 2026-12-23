@@ -9,6 +9,7 @@ import {
 import { saveSettings, type SettingsPayload } from '../lib/http.ts'
 import { useCopy, useLocale, type LocalePreference } from '../lib/locale.tsx'
 import { queueQuery, settingsQuery } from '../lib/query.ts'
+import { playSound, setSoundEnabled, useSoundEnabled } from '../lib/sound.ts'
 import { notify } from '../ui/Toast.tsx'
 import { PageError, PageLoading } from '../components/PageState.tsx'
 import { DirectoryPicker } from '../components/DirectoryPicker.tsx'
@@ -62,10 +63,34 @@ function SettingRow({
   )
 }
 
+function SettingSwitch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className="setting-switch"
+      onClick={() => onChange(!checked)}
+    >
+      <span className="setting-switch-thumb" aria-hidden />
+    </button>
+  )
+}
+
 export function SettingsPage() {
   const copy = useCopy()
   const { locale, preference: localePreference, setPreference: setLocalePreference } = useLocale()
   const themePreference = useColorSchemePreference()
+  const soundOn = useSoundEnabled()
   const settings = useQuery(settingsQuery)
   const queue = useQuery(queueQuery)
   const queryClient = useQueryClient()
@@ -282,6 +307,24 @@ export function SettingsPage() {
                     { value: 'dark', label: copy.settings.appearance.themeDark },
                   ]}
                 />
+              </SettingRow>
+              <SettingRow
+                title={copy.settings.appearance.sound}
+                description={copy.settings.appearance.soundDescription}
+              >
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => playSound('allclear')}>
+                    {copy.settings.appearance.soundTest}
+                  </Button>
+                  <SettingSwitch
+                    label={copy.settings.appearance.sound}
+                    checked={soundOn}
+                    onChange={(next) => {
+                      setSoundEnabled(next)
+                      if (next) playSound('settle')
+                    }}
+                  />
+                </div>
               </SettingRow>
               <SettingRow
                 title={copy.settings.appearance.language}

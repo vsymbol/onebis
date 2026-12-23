@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
-import { HEAD_COVER } from '../../../src/core/preview.ts'
+import { HEAD_COVER, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import { formatXhsTopics } from '../../../src/core/xhsTopics.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { PreviewActionButton, type PreviewFeedbackKind } from './PreviewControls.tsx'
@@ -51,13 +51,14 @@ export function useImageSelected(selection: ImageSelection, index: number): bool
   return useSyncExternalStore(selection.subscribe, selected, selected)
 }
 
-export function PreviewAvatar({ name, avatarUrl }: { name?: string; avatarUrl?: string }) {
+export function PreviewAvatar({ name, avatarUrl, previewRole = false }: { name?: string; avatarUrl?: string; previewRole?: boolean }) {
   const [failedAvatar, setFailedAvatar] = useState('')
   if (!name) return null
+  const role = previewRole ? PREVIEW_ROLE.avatar : undefined
   const showAvatarImage = avatarUrl && failedAvatar !== avatarUrl
   return showAvatarImage
-    ? <img className="preview-avatar" src={avatarUrl} alt="" onError={() => setFailedAvatar(avatarUrl ?? '')} />
-    : <span className="preview-avatar" aria-hidden>{name.slice(0, 1)}</span>
+    ? <img className="preview-avatar" src={avatarUrl} alt="" data-preview-role={role} onError={() => setFailedAvatar(avatarUrl ?? '')} />
+    : <span className="preview-avatar" aria-hidden data-preview-role={role}>{name.slice(0, 1)}</span>
 }
 
 export function PreviewAuthor({
@@ -67,6 +68,7 @@ export function PreviewAuthor({
   timeline = false,
   trailing,
   avatarOnly = false,
+  previewRole = false,
 }: {
   name?: string
   avatarUrl?: string
@@ -75,17 +77,19 @@ export function PreviewAuthor({
   timeline?: boolean
   trailing?: ReactNode
   avatarOnly?: boolean
+  /** 主作者才标记共享角色，避免导航和底栏里的次要头像抢同名。 */
+  previewRole?: boolean
 }) {
   if (!name && !time) return null
   const identity = avatarOnly ? null : (
     <>
-      {name ? <span className="preview-author-name">{name}</span> : null}
-      {time ? <time className="preview-time">{time}</time> : null}
+      {name ? <span className="preview-author-name" data-preview-role={previewRole ? PREVIEW_ROLE.author : undefined}>{name}</span> : null}
+      {time ? <time className="preview-time" data-preview-role={previewRole ? PREVIEW_ROLE.meta : undefined}>{time}</time> : null}
     </>
   )
   return (
     <div className="preview-author">
-      <PreviewAvatar name={name} avatarUrl={avatarUrl} />
+      <PreviewAvatar name={name} avatarUrl={avatarUrl} previewRole={previewRole} />
       {!avatarOnly && (timeline ? <div className="preview-author-meta">{identity}{trailing}</div> : <>{identity}{trailing}</>)}
     </div>
   )
@@ -162,14 +166,15 @@ export function ImageCarousel({
   images,
   selection,
   onRevealEditor,
-  onZoom,
+  onOpen,
   label,
   dots = false,
 }: {
   images: PreviewImage[]
   selection: ImageSelection
   onRevealEditor?: (index: number) => void
-  onZoom?: (src: string) => void
+  /** 列表/发现页里点图进入详情；详情页不传，只切换当前图。 */
+  onOpen?: () => void
   label: string
   dots?: boolean
 }) {
@@ -227,9 +232,9 @@ export function ImageCarousel({
             data-image-index={imageIndex}
             key={`${image.file}-${imageIndex}`}
             aria-label={`${label} ${imageIndex + 1}`}
-            onClick={() => { selection.setIndex(imageIndex); onRevealEditor?.(imageIndex); if (imageIndex === current) onZoom?.(image.url) }}
+            onClick={() => { selection.setIndex(imageIndex); onRevealEditor?.(imageIndex); onOpen?.() }}
           >
-            <img src={image.url} alt={`${label} ${imageIndex + 1}`} draggable={false} />
+            <img src={image.url} alt={`${label} ${imageIndex + 1}`} draggable={false} data-preview-role={imageIndex === 0 ? PREVIEW_ROLE.cover : undefined} />
           </button>
         ))}
       </div>
@@ -251,11 +256,11 @@ export function LocationLine({ location }: { location: string }) {
 
 export function CoverImage({ src, alt, anchor = 'head.cover' }: { src: string; alt: string; anchor?: string }) {
   if (!src) return null
-  return <img className="article-cover" src={src} alt={alt} data-preview={anchor} />
+  return <img className="article-cover" src={src} alt={alt} data-preview={anchor} data-preview-role={PREVIEW_ROLE.cover} />
 }
 
 /** 列表封面与正文头图共用资源地址和定位锚点，只保留各自的样式类。 */
 export function FeedCover({ src, alt, anchor = HEAD_COVER }: { src: string; alt: string; anchor?: string }) {
   if (!src) return null
-  return <img className="platform-feed-cover" src={src} alt={alt} data-preview={anchor} />
+  return <img className="platform-feed-cover" src={src} alt={alt} data-preview={anchor} data-preview-role={PREVIEW_ROLE.cover} />
 }

@@ -103,7 +103,7 @@ export function WritePopover({
   const decisionTitle = copy.write.decisionTitle
   return (
     <form
-      className="llm-ask"
+      className="llm-ask scroll-fade-y"
       onSubmit={(event) => {
         event.preventDefault()
         onSubmit()

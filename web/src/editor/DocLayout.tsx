@@ -78,19 +78,21 @@ export function DocLayout({
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[15rem_minmax(0,1fr)]">
-      <nav aria-label={copy.toc} className="toc-scroll scroll-edge flex flex-col gap-0.5 overflow-auto bg-grouped p-3">
-        <p className="eyebrow sticky top-0 m-0 bg-grouped px-2 pb-1.5 pt-1">
+      <nav aria-label={copy.toc} className="flex min-h-0 flex-col gap-0.5 bg-grouped p-3">
+        <p className="eyebrow m-0 shrink-0 px-2 pb-1.5 pt-1">
           {copy.toc}
         </p>
-        <DocOutline
-          label={copy.toc}
-          sections={sections.map((section) => ({ anchor: section.id, title: section.title }))}
-          current={sections[active]?.id ?? ''}
-          onPick={(anchor) => {
-            const i = sections.findIndex((section) => section.id === anchor)
-            if (i >= 0) jumpTo(i)
-          }}
-        />
+        <div className="toc-scroll scroll-fade-y min-h-0 flex-1 overflow-auto">
+          <DocOutline
+            label={copy.toc}
+            sections={sections.map((section) => ({ anchor: section.id, title: section.title }))}
+            current={sections[active]?.id ?? ''}
+            onPick={(anchor) => {
+              const i = sections.findIndex((section) => section.id === anchor)
+              if (i >= 0) jumpTo(i)
+            }}
+          />
+        </div>
       </nav>
       <div className={cn('min-w-0', scrollSpy ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-auto')}>
         <PageHeader title={title} description={description} />

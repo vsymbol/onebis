@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { ChannelMark } from './channelMark.tsx'
 import { emitDeskCommand } from '../lib/deskCommand.ts'
+import { useFocusMode } from '../lib/focusMode.ts'
 import { useDeskLeave } from './LeaveDirty.tsx'
 import type { QueuePayload } from '../lib/http.ts'
 import type { StudioCopy } from '../lib/copy/index.ts'
@@ -58,7 +59,7 @@ function pageEntries(copy: StudioCopy, locale: StudioLocale): PaletteEntry[] {
   ]
 }
 
-function articleActions(copy: StudioCopy, pathname: string): PaletteEntry[] {
+function articleActions(copy: StudioCopy, pathname: string, focusActive: boolean): PaletteEntry[] {
   const channel = pathChannel(pathname)
   const copyLabel =
     channel === 'douyin' || channel === 'wechat-channels'
@@ -76,7 +77,7 @@ function articleActions(copy: StudioCopy, pathname: string): PaletteEntry[] {
     { value: 'preview', label: copy.palette.preview, hint: copy.palette.current, keys: keyFor('preview'), run: () => emitDeskCommand('preview') },
     { value: 'find', label: copy.search.findPlaceholder, hint: copy.palette.current, keys: keyFor('find'), run: () => emitDeskCommand('find') },
     { value: 'versions', label: copy.revisions.versions, hint: copy.palette.current, keys: keyFor('versions'), run: () => emitDeskCommand('versions') },
-    { value: 'focus', label: copy.focus.enter, hint: copy.palette.current, keys: keyFor('focus'), run: () => emitDeskCommand('focus') },
+    { value: 'focus', label: focusActive ? copy.focus.exit : copy.focus.enter, hint: copy.palette.current, keys: keyFor('focus'), run: () => emitDeskCommand('focus') },
   ]
 }
 
@@ -91,6 +92,7 @@ function filterGroups(groups: PaletteGroup[], query: string): PaletteGroup[] {
 
 export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
   const copy = useCopy()
+  const focusActive = useFocusMode()
   const { locale } = useLocale()
   const { goOrConfirm } = useDeskLeave()
   const location = useLocation()
@@ -109,7 +111,7 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
   }, [q])
 
   const groups = useMemo(() => {
-    const actions = onPiece ? articleActions(copy, location.pathname) : []
+    const actions = onPiece ? articleActions(copy, location.pathname, focusActive) : []
     const work: PaletteEntry[] = [...(queue?.draft ?? []), ...(queue?.review ?? [])].map((row) => ({
       value: `${row.collection}:${row.id}`,
       label: row.title,
@@ -121,7 +123,7 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
     if (work.length > 0) next.push({ value: copy.palette.pieces, items: work })
     next.push({ value: copy.palette.pages, items: pageEntries(copy, locale) })
     return next
-  }, [onPiece, location.pathname, queue, copy, locale])
+  }, [onPiece, location.pathname, queue, copy, locale, focusActive])
 
   const filtered = useMemo(() => filterGroups(groups, q), [groups, q])
 
@@ -196,7 +198,7 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
               aria-label={copy.palette.placeholder}
               className="mb-2 h-10 w-full rounded-track border border-line-strong bg-surface px-2.5 text-base"
             />
-            <Autocomplete.List className="scroll-edge max-h-[50vh] overflow-auto">
+            <Autocomplete.List className="scroll-fade-y max-h-[50vh] overflow-auto">
               {(group: PaletteGroup) => (
                 <Autocomplete.Group key={group.value} items={group.items}>
                   <Autocomplete.GroupLabel className="cmd-palette-group px-2 py-1 text-xs text-muted">

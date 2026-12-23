@@ -4,6 +4,21 @@
     --breakpoint-lg: theme(--breakpoint-lg);
   }
 
+  /* HTML 的 lang 标记决定字体栈：zh 开头启用只覆盖四个弯引号的字体别名，
+     en 开头或页面里显式标成英文的片段使用西文优先栈；同时覆盖 --font-sans 与 --font-serif，
+     让正文和其他通过 var(--font-*) 取字体的组件都跟随语言标记。 */
+  [lang|="zh" i] {
+    --font-sans: var(--font-sans-zh);
+    --font-serif: var(--font-serif-zh);
+    font-family: var(--font-sans-zh);
+  }
+
+  [lang|="en" i] {
+    --font-sans: var(--font-latin-sans);
+    --font-serif: var(--font-latin-serif);
+    font-family: var(--font-latin-sans);
+  }
+
   html:has(> head > meta[name='color-scheme'][content='dark']) {
     color-scheme: dark;
   }
@@ -149,17 +164,6 @@
     transition: none;
   }
 
-  /* 封面和标题只在屏幕内容换场景时具名。信息流里有两处封面，只取第一条，避免同名把过渡作废。 */
-  .preview-scene.is-scene-morph .feed-stack > :first-child [data-preview='head.cover'],
-  .preview-scene.is-scene-morph .preview-stage:not(.feed-stack) [data-preview='head.cover'] {
-    view-transition-name: preview-cover;
-  }
-
-  .preview-scene.is-scene-morph .feed-stack > :first-child [data-preview='head.title'],
-  .preview-scene.is-scene-morph .preview-stage:not(.feed-stack) [data-preview='head.title'] {
-    view-transition-name: preview-title;
-  }
-
   /* 根快照不插值尺寸和位移，页面骨架随新内容即时落位；只有具名节点在上层做过渡。 */
   ::view-transition-group(root),
   ::view-transition-group-children(root) {
@@ -176,38 +180,48 @@
     opacity: 1;
   }
 
+  /* 明暗切换：旧画面垫底，新画面从点击点沿圆形径向揭示到最远角（圆点与半径由 colorScheme.ts 写入）。
+     500ms expressive default，减弱动态或浏览器不支持 View Transition 时由脚本直接落定。 */
+  @keyframes theme-circle-reveal {
+    from {
+      clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 50%));
+    }
+    to {
+      clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 50%));
+    }
+  }
+
+  html[data-theme-switch='true']::view-transition-old(root) {
+    animation: none;
+    opacity: 1;
+  }
+
+  html[data-theme-switch='true']::view-transition-new(root) {
+    animation: theme-circle-reveal var(--duration-exp-default) var(--ease-exp-default) both;
+  }
+
   ::view-transition-group(desk-doc),
   ::view-transition-group(desk-doc-body),
   ::view-transition-group(seg-list),
-  ::view-transition-group(seg-preview),
-  ::view-transition-group(preview-cover),
-  ::view-transition-group(preview-title) {
+  ::view-transition-group(seg-preview) {
     animation-duration: var(--duration-panel);
     animation-timing-function: var(--ease-spring);
   }
 
   ::view-transition-old(desk-doc),
-  ::view-transition-old(desk-doc-body),
-  ::view-transition-old(preview-cover),
-  ::view-transition-old(preview-title) {
+  ::view-transition-old(desk-doc-body) {
     animation-name: -ua-view-transition-fade-out;
   }
 
   ::view-transition-new(desk-doc),
-  ::view-transition-new(desk-doc-body),
-  ::view-transition-new(preview-cover),
-  ::view-transition-new(preview-title) {
+  ::view-transition-new(desk-doc-body) {
     animation-name: -ua-view-transition-fade-in;
   }
 
   ::view-transition-old(desk-doc),
   ::view-transition-new(desk-doc),
   ::view-transition-old(desk-doc-body),
-  ::view-transition-new(desk-doc-body),
-  ::view-transition-old(preview-cover),
-  ::view-transition-new(preview-cover),
-  ::view-transition-old(preview-title),
-  ::view-transition-new(preview-title) {
+  ::view-transition-new(desk-doc-body) {
     animation-duration: var(--duration-fast);
     animation-timing-function: var(--ease-effect);
     mix-blend-mode: normal;
@@ -227,52 +241,341 @@
     animation-fill-mode: both;
   }
 
-  /* 手机屏幕内的场景切换：设备外框不动，旧场景整片立即撤下，只让封面与标题连续归位。
-     设计稿的变形时长 250ms、曲线 cubic-bezier(0.2, 1.06, 0.32, 1)。 */
-  html.is-preview-morph ::view-transition-group(root),
-  html.is-preview-morph ::view-transition-group-children(root) {
+  /* 预览场景切换：设备外框和顶部切换条不动；滚动容器负责内容淡出/入场，
+     容器、标题、封面、头像、账号名、日期、摘要和正文由 JS 按平台配对表同名变形。
+     共享角色位移超过 180 像素时切到远距档（440ms 缓入缓出），所有曲线零超调。 */
+  .is-preview-morph {
+    --preview-morph-duration: var(--duration-morph);
+    --preview-morph-ease: var(--ease-effect);
+    --preview-enter-delay: var(--delay-enter);
+    --preview-enter-duration: var(--duration-enter);
+  }
+
+  .is-preview-morph[data-preview-tier='far'] {
+    --preview-morph-duration: var(--duration-morph-far);
+    --preview-morph-ease: var(--ease-morph-far);
+    --preview-enter-delay: var(--delay-enter-far);
+    --preview-enter-duration: var(--duration-enter-far);
+  }
+
+  /* 宿主容器在过渡期间把底色、描边和阴影交给独立的容器层，避免静态背景残影。 */
+  .is-preview-morph .preview-surface-host {
+    overflow: visible !important;
+    border-color: transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .is-preview-morph .preview-surface-host > .preview-surface-layer {
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .is-preview-morph .wechat-message-card > .preview-surface-layer,
+  .is-preview-morph .wechat-home-card > .preview-surface-layer,
+  .is-preview-morph .share-card > .preview-surface-layer {
+    border: 0;
+    box-shadow: var(--shadow-card);
+  }
+
+  .is-preview-morph .wechat-article-scene > .preview-surface-layer {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .is-preview-morph .wechat-article-scene .preview-article {
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .is-preview-morph .note-feed-card > .preview-surface-layer {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .is-preview-morph .outbox-platform-preview > .preview-surface-layer {
+    border: 1px solid var(--preview-line);
+    border-radius: var(--radius-md);
+  }
+
+  .is-preview-morph .outbox-platform-preview.is-timeline > .preview-surface-layer {
+    border: 0;
+    border-bottom: 1px solid var(--preview-line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .is-preview-morph .outbox-block-preview > .preview-surface-layer {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+
+  .is-preview-morph .film-phone > .preview-surface-layer {
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-black);
+    box-shadow: none;
+  }
+
+  /* 元素级过渡的根节点就是预览滚动容器：根快照只做原地透明度交叉淡化，
+     不加缩放、位移，避免整片内容缩小再弹大。作用域底色由新场景的滚动容器底色承接，
+     使深色平台的不透明底不会进入根快照。作用域自带 overflow 裁切，切换条和外框在作用域之外。 */
+  .is-preview-morph.is-preview-vt-scope::view-transition {
+    /* 抵消 Chromium 把设备外框 CSS zoom 再乘进元素级视图过渡伪树：快照与真实内容等大，清理时不跳变。 */
+    zoom: var(--preview-vt-zoom, 1);
+    background-color: var(--preview-vt-bg, transparent);
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(root) {
+    animation: none;
+    z-index: 0;
+  }
+
+  /* children 容器不设 z-index、不单独创建合成层：容器层(0) → 根内容(1) → 标题/封面等角色(2)
+     按层级交错，根快照里的正文不会被容器层盖住，也不会在过渡结束时整块弹出。 */
+  .is-preview-morph.is-preview-vt-scope::view-transition-group-children(root) {
     animation: none;
   }
 
-  html.is-preview-morph ::view-transition-old(root) {
+  .is-preview-morph.is-preview-vt-scope::view-transition-image-pair(root) {
+    z-index: 1;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-surface) {
+    z-index: 0;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-title),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-cover),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-avatar),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-author),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-meta),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-digest),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-body) {
+    z-index: 2;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-surface),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-title),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-cover),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-avatar),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-author),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-meta),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-digest),
+  .is-preview-morph.is-preview-vt-scope::view-transition-group(preview-body) {
+    animation-duration: var(--preview-morph-duration);
+    animation-timing-function: var(--preview-morph-ease);
+  }
+
+  /* 同一预览容器内换场景属于“原地换内容”：根快照只淡出/淡入，不移动也不缩放。 */
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(root) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: normal;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(root) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--ease-effect) var(--preview-enter-delay) both;
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: normal;
+  }
+
+  /* 标题与账号名保持清晰单快照，中途用极轻模糊遮住像素插值。 */
+  .is-preview-morph.is-preview-vt-scope::view-transition-image-pair(preview-title) {
+    animation: preview-via-blur var(--preview-morph-duration) linear both;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-image-pair(preview-author) {
+    animation: preview-via-blur-soft var(--preview-morph-duration) linear both;
+  }
+
+  @keyframes preview-via-blur {
+    0%, 100% { filter: blur(0); }
+    32% { filter: blur(var(--preview-title-blur)); }
+  }
+
+  @keyframes preview-via-blur-soft {
+    0%, 100% { filter: blur(0); }
+    32% { filter: blur(var(--preview-author-blur)); }
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-title),
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-meta),
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-author),
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-avatar),
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-cover),
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-surface) {
     animation: none;
     opacity: 0;
   }
 
-  html.is-preview-morph ::view-transition-new(root) {
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-title),
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-meta),
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-author),
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-avatar) {
     animation: none;
     opacity: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: left top;
+    mix-blend-mode: normal;
   }
 
-  html.is-preview-morph ::view-transition-group(preview-cover),
-  html.is-preview-morph ::view-transition-group(preview-title) {
-    animation-duration: 250ms;
-    animation-timing-function: cubic-bezier(0.2, 1.06, 0.32, 1);
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-avatar) {
+    object-position: left center;
   }
 
-  html.is-preview-morph ::view-transition-old(preview-cover),
-  html.is-preview-morph ::view-transition-old(preview-title) {
-    animation: none;
-    opacity: 0;
-  }
-
-  html.is-preview-morph ::view-transition-new(preview-cover),
-  html.is-preview-morph ::view-transition-new(preview-title) {
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-cover) {
     animation: none;
     opacity: 1;
-  }
-
-  ::view-transition-old(preview-cover),
-  ::view-transition-new(preview-cover) {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center;
+    mix-blend-mode: normal;
   }
 
-  ::view-transition-old(preview-title),
-  ::view-transition-new(preview-title) {
+  /* 正文封面展开为转发卡片的小缩略图时，旧封面先退场，新缩略图等卡片落位后才淡入。 */
+  .is-preview-morph[data-preview-cover-to='thumb'].is-preview-vt-scope::view-transition-old(preview-cover) {
+    animation: preview-fade-out calc(var(--preview-morph-duration) * .7) linear both;
+  }
+
+  .is-preview-morph[data-preview-cover-to='thumb'].is-preview-vt-scope::view-transition-new(preview-cover) {
+    animation: preview-fade-in calc(var(--preview-morph-duration) * .5) linear calc(var(--preview-morph-duration) * .5) both;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-surface) {
+    animation: none;
+    opacity: 1;
+    width: 100%;
     height: 100%;
-    overflow: clip;
+    mix-blend-mode: normal;
+  }
+
+  /* 容器层：圆角卡片展开为页面时从卡片圆角收成直角，反向切换倒放。 */
+  .is-preview-morph.is-preview-vt-scope::view-transition-image-pair(preview-surface) {
+    animation: preview-surface-shape var(--preview-morph-duration) var(--preview-morph-ease) both;
+  }
+
+  .is-preview-morph[data-preview-dir='back'].is-preview-vt-scope::view-transition-image-pair(preview-surface) {
+    animation-direction: reverse;
+  }
+
+  @keyframes preview-surface-shape {
+    0% {
+      border-radius: var(--preview-surface-radius);
+      box-shadow: var(--preview-surface-shadow);
+    }
+    to {
+      border-radius: 0;
+      box-shadow: 0 0 0 0 transparent;
+    }
+  }
+
+  /* 正文与摘要允许旧新快照在移动中交叉淡化，避免整段文字的纵向缩放。 */
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-digest),
+  .is-preview-morph.is-preview-vt-scope::view-transition-old(preview-body) {
+    animation: preview-fade-out var(--preview-morph-duration) var(--preview-morph-ease) both;
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: normal;
+  }
+
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-digest),
+  .is-preview-morph.is-preview-vt-scope::view-transition-new(preview-body) {
+    animation: preview-fade-in var(--preview-morph-duration) var(--preview-morph-ease) both;
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: normal;
+  }
+
+  /* 角色只在一端出现时单独淡入或淡出，不从内容快照里硬切。 */
+
+  .is-preview-morph[data-preview-exit~='preview-surface'].is-preview-vt-scope::view-transition-old(preview-surface) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-surface'].is-preview-vt-scope::view-transition-new(preview-surface) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-title'].is-preview-vt-scope::view-transition-old(preview-title) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-title'].is-preview-vt-scope::view-transition-new(preview-title) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-cover'].is-preview-vt-scope::view-transition-old(preview-cover) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-cover'].is-preview-vt-scope::view-transition-new(preview-cover) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-avatar'].is-preview-vt-scope::view-transition-old(preview-avatar) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-avatar'].is-preview-vt-scope::view-transition-new(preview-avatar) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-author'].is-preview-vt-scope::view-transition-old(preview-author) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-author'].is-preview-vt-scope::view-transition-new(preview-author) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-meta'].is-preview-vt-scope::view-transition-old(preview-meta) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-meta'].is-preview-vt-scope::view-transition-new(preview-meta) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-digest'].is-preview-vt-scope::view-transition-old(preview-digest) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-digest'].is-preview-vt-scope::view-transition-new(preview-digest) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  /* 转发卡片的摘要等标题基本落位后再淡入，避免远距切换时与移动中的标题叠字。 */
+  .is-preview-morph[data-preview-cover-to='thumb'][data-preview-enter~='preview-digest'].is-preview-vt-scope::view-transition-new(preview-digest) {
+    animation: preview-fade-in calc(var(--preview-morph-duration) * .35) var(--preview-morph-ease) calc(var(--preview-morph-duration) * .6) both;
+  }
+
+  .is-preview-morph[data-preview-exit~='preview-body'].is-preview-vt-scope::view-transition-old(preview-body) {
+    animation: preview-fade-out var(--duration-exit) var(--ease-exit) both;
+  }
+
+  .is-preview-morph[data-preview-enter~='preview-body'].is-preview-vt-scope::view-transition-new(preview-body) {
+    animation: preview-fade-in var(--preview-enter-duration) var(--preview-morph-ease) var(--preview-enter-delay) both;
+  }
+
+  @keyframes preview-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+
+  @keyframes preview-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 
   ::view-transition-old(seg-list),
@@ -316,6 +619,7 @@
   .menu-popup,
   .status-picker-menu,
   .pop-panel,
+  .llm-write-pop,
   .studio-toast-viewport > .glass-panel {
     transform-origin: var(--transform-origin, top center);
     transition:
@@ -329,7 +633,9 @@
   .status-picker-menu[data-starting-style],
   .status-picker-menu[data-ending-style],
   .pop-panel[data-starting-style],
-  .pop-panel[data-ending-style] {
+  .pop-panel[data-ending-style],
+  .llm-write-pop[data-starting-style],
+  .llm-write-pop[data-ending-style] {
     opacity: 0;
     scale: 0.96;
     translate: 0 var(--shift-menu);
@@ -344,7 +650,8 @@
 
   .cmd-palette,
   .leave-dialog,
-  .desk-pop {
+  .desk-pop,
+  .directory-picker {
     transform-origin: center top;
     transition:
       opacity var(--duration-fast) var(--ease-effect),
@@ -356,7 +663,9 @@
   .leave-dialog[data-starting-style],
   .leave-dialog[data-ending-style],
   .desk-pop[data-starting-style],
-  .desk-pop[data-ending-style] {
+  .desk-pop[data-ending-style],
+  .directory-picker[data-starting-style],
+  .directory-picker[data-ending-style] {
     opacity: 0;
     scale: 0.96;
   }
@@ -385,6 +694,42 @@
     opacity: 0;
   }
 
+  /* 提示气泡：从锚点一侧轻弹入（origin 由 Base UI 的 --transform-origin 给出），
+     出场比入场快；只做一档间距位移与 0.96 缩放，不抢正文注意力。 */
+  .tip-popup {
+    transform-origin: var(--transform-origin, top center);
+    transition:
+      opacity var(--duration-fast) var(--ease-effect),
+      scale var(--duration-sync) var(--ease-effect),
+      translate var(--duration-sync) var(--ease-effect);
+  }
+
+  .tip-popup[data-starting-style],
+  .tip-popup[data-ending-style] {
+    opacity: 0;
+    scale: 0.96;
+  }
+
+  .tip-popup[data-side='top'][data-starting-style],
+  .tip-popup[data-side='top'][data-ending-style] {
+    translate: 0 --spacing(1);
+  }
+
+  .tip-popup[data-side='bottom'][data-starting-style],
+  .tip-popup[data-side='bottom'][data-ending-style] {
+    translate: 0 calc(-1 * --spacing(1));
+  }
+
+  .tip-popup[data-side='left'][data-starting-style],
+  .tip-popup[data-side='left'][data-ending-style] {
+    translate: --spacing(1) 0;
+  }
+
+  .tip-popup[data-side='right'][data-starting-style],
+  .tip-popup[data-side='right'][data-ending-style] {
+    translate: calc(-1 * --spacing(1)) 0;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -397,7 +742,8 @@
 
     ::view-transition-group(*),
     ::view-transition-old(*),
-    ::view-transition-new(*) {
+    ::view-transition-new(*),
+    html[data-theme-switch='true']::view-transition-new(root) {
       animation: none;
     }
   }

@@ -41,7 +41,7 @@ export function ChannelKitPanel({
   ]
 
   return (
-    <div className="channel-kit-scroll" role="region" aria-label={copy.channelKit.panelLabel(label)}>
+    <div className="channel-kit-scroll scroll-fade-y" role="region" aria-label={copy.channelKit.panelLabel(label)}>
       <button type="button" className="channel-kit-back" onClick={onBack}>
         <ChevronLeft className="size-3.5" aria-hidden />
         {copy.channelKit.back}

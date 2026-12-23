@@ -102,32 +102,34 @@ export function DirectoryPicker({ open, onOpenChange, initialPath, onConfirm }: 
             <code className="browse-path block truncate rounded-md bg-surface-2 px-3 py-1.5 text-xs text-ink-secondary" dir="ltr" title={current}>
               {current}
             </code>
-            <div className="browse-list min-h-0 flex-1 overflow-y-auto rounded-md border border-line">
-              {loading ? (
-                <div className="flex items-center justify-center gap-2 py-8 text-sm text-ink-secondary">
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                </div>
-              ) : error ? (
-                <p className="px-3 py-4 text-sm text-danger">{error}</p>
-              ) : entries.length === 0 ? (
-                <p className="px-3 py-4 text-sm text-ink-secondary">{copy.empty}</p>
-              ) : (
-                <ul className="py-1">
-                  {entries.map((entry) => (
-                    <li key={entry.path}>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-surface-hover"
-                        onClick={() => setCurrent(entry.path)}
-                        title={entry.path}
-                      >
-                        <Folder className="size-4 flex-none text-ink-secondary" aria-hidden />
-                        <span className="truncate">{entry.name}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-line">
+              <div className="browse-list scroll-fade-y min-h-0 flex-1 overflow-y-auto">
+                {loading ? (
+                  <div className="flex items-center justify-center gap-2 py-8 text-sm text-ink-secondary">
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  </div>
+                ) : error ? (
+                  <p className="px-3 py-4 text-sm text-danger">{error}</p>
+                ) : entries.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-ink-secondary">{copy.empty}</p>
+                ) : (
+                  <ul className="py-1">
+                    {entries.map((entry) => (
+                      <li key={entry.path}>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-surface-hover"
+                          onClick={() => setCurrent(entry.path)}
+                          title={entry.path}
+                        >
+                          <Folder className="size-4 flex-none text-ink-secondary" aria-hidden />
+                          <span className="truncate">{entry.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           </div>
           <div className="dialog-foot mt-4 flex flex-none justify-end gap-2">

@@ -11,7 +11,7 @@ import { MarkedField } from '../editor/MarkedField.tsx'
 import { BodyCard, Field } from './ArticleBodyFields'
 import { focusEdit } from '../editor/previewSync.ts'
 import { LocationLine, PreviewTopics } from '../editor/PostPreview.tsx'
-import { PreviewSceneContent, usePreviewScene } from '../editor/PreviewScenes.tsx'
+import { PreviewSceneContent, previewOpenClick, usePreviewScene } from '../editor/PreviewScenes.tsx'
 import { usePreviewIdentity } from '../editor/usePreviewIdentity.ts'
 import type { PreviewScene } from '../../../src/core/platformContent.ts'
 import type { RemoteShot } from '../editor/RemoteDiff.tsx'
@@ -49,7 +49,7 @@ import { deskPaneProps, useChannelDesk, type ChannelFrame } from '../desk/useCha
 import { DocHeader } from '../desk/DocHeader.tsx'
 import { DocOutline } from '../desk/DocOutline.tsx'
 import { FIELD_ANCHOR, filmOutline } from '../desk/outline.ts'
-import { HEAD_COVER, HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_COVER, HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import { useDeskCommands } from '../desk/useDeskCommands.ts'
 import { useDeskPreview } from '../desk/useDeskPreview.ts'
 import { useDeskListNav, useOpenFirstRow } from '../desk/useDeskListNav.ts'
@@ -95,10 +95,10 @@ for (const line of ['douyin', 'wechat-channels'] as const) {
 }
 
 /** 视频头像加载失败时退回账号首字，不把裂图带进读者预览。 */
-function FilmAvatar({ name, url, className }: { name: string; url?: string; className: string }) {
+function FilmAvatar({ name, url, className, previewRole = false }: { name: string; url?: string; className: string; previewRole?: boolean }) {
   const [failedUrl, setFailedUrl] = useState('')
   return (
-    <span className={className}>
+    <span className={className} data-preview-role={previewRole ? PREVIEW_ROLE.avatar : undefined}>
       {url && failedUrl !== url ? <img src={url} alt="" onError={() => setFailedUrl(url)} /> : name.slice(0, 1)}
     </span>
   )
@@ -239,7 +239,8 @@ function FilmPreviewBody(props: {
   return (
       <PreviewSceneContent>
       <div className="film-preview">
-        <div className={`film-phone film-phone-${line}`} data-platform={line} data-preview-scene={currentScene}>
+        <div className={`film-phone film-phone-${line} preview-surface-host${currentScene === 'feed' ? ' preview-open' : ''}`} data-platform={line} data-preview-scene={currentScene} onClick={currentScene === 'feed' ? previewOpenClick(() => setScene('detail')) : undefined}>
+          <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
           {line === 'douyin' && currentScene === 'feed' ? (
             <nav className="film-channel-bar">
               <PreviewActionButton className="film-channel-menu" label={copy.platformPreview.more} icon={<Menu size={21} aria-hidden />} action="douyin-menu" feedback="preview" />
@@ -282,7 +283,7 @@ function FilmPreviewBody(props: {
                 togglePlay()
               }}
             />
-          ) : poster ? <img className="film-video" src={poster} alt={title} data-preview={HEAD_COVER} /> : null}
+          ) : poster ? <img className="film-video" src={poster} alt={title} data-preview={HEAD_COVER} data-preview-role={PREVIEW_ROLE.cover} /> : null}
           {!src ? (
             <div className="film-phone-empty">
               <p>{copy.douyin.noCut}</p>
@@ -291,20 +292,20 @@ function FilmPreviewBody(props: {
           ) : null}
           {line === 'douyin' && currentScene === 'feed' && fullscreenTop !== undefined ? <PreviewActionButton className="film-fullscreen-entry" style={{ top: fullscreenTop }} label={copy.platformPreview.douyinFullscreen} icon={<Maximize2 size={17} aria-hidden />} action="douyin-fullscreen" feedback="preview" showLabel /> : null}
           <div className="film-phone-copy">
-            {line === 'douyin' && accountName ? <p className="film-phone-account">@{accountName}</p> : null}
-            <p className="film-phone-title" data-preview={HEAD_TITLE}>{title.trim() || copy.noTitle}</p>
-            {showCaption ? <p className="film-phone-meta" data-preview={FIELD_ANCHOR.caption}>{captionText}</p> : null}
+            {line === 'douyin' && accountName ? <p className="film-phone-account" data-preview-role={PREVIEW_ROLE.author}>@{accountName}</p> : null}
+            <p className="film-phone-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title.trim() || copy.noTitle}</p>
+            {showCaption ? <p className="film-phone-meta" data-preview={FIELD_ANCHOR.caption} data-preview-role={PREVIEW_ROLE.body}>{captionText}</p> : null}
             <PreviewTopics topics={topics} />
             <LocationLine location={location} />
-            {publishedAt ? <time className="film-phone-time" dateTime={detail.publishedAt ?? undefined}>{publishedAt}</time> : null}
+            {publishedAt ? <time className="film-phone-time" dateTime={detail.publishedAt ?? undefined} data-preview-role={PREVIEW_ROLE.meta}>{publishedAt}</time> : null}
           </div>
           {line === 'wechat-channels' ? (
             <div className="film-phone-bar">
               {accountName ? (
                 <div className="film-phone-author">
-                  <FilmAvatar name={accountName} url={identity?.avatarUrl} className="film-phone-author-avatar" />
+                  <FilmAvatar name={accountName} url={identity?.avatarUrl} className="film-phone-author-avatar" previewRole />
                   <span className="film-phone-author-copy">
-                    <span className="film-phone-author-name">{accountName}</span>
+                    <span className="film-phone-author-name" data-preview-role={PREVIEW_ROLE.author}>{accountName}</span>
                   </span>
                   {currentScene === 'feed' ? <PreviewFollowButton className="film-phone-follow" /> : null}
                 </div>
@@ -320,7 +321,7 @@ function FilmPreviewBody(props: {
             <div className="film-phone-actions">
               {accountName ? (
                 <button type="button" className="film-phone-rail-avatar" aria-label={following ? copy.platformPreview.following : copy.platformPreview.follow} aria-pressed={following} onClick={(event) => { event.stopPropagation(); toggleFollow() }}>
-                  <FilmAvatar name={accountName} url={identity?.avatarUrl} className="film-avatar-inner" />
+                  <FilmAvatar name={accountName} url={identity?.avatarUrl} className="film-avatar-inner" previewRole />
                   {!following ? <span className="film-rail-plus"><Plus size={12} /></span> : null}
                 </button>
               ) : null}

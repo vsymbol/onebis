@@ -86,11 +86,17 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
   const mainPadding = () => page.locator('.desk-main').evaluate((element) => getComputedStyle(element).paddingLeft)
   const settled = () =>
     nav.evaluate((el) =>
-      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.timeline instanceof DocumentTimeline)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
     )
   const geometryAt = (time: number) =>
     nav.evaluate((root, currentTime) => {
-      const animations = root.getAnimations({ subtree: true })
+      // 滚动渐隐挂在滚动时间线上，永远不结束，也不是这里要量的开合过渡。
+      const animations = root.getAnimations({ subtree: true }).filter((a) => a.timeline instanceof DocumentTimeline)
       animations.forEach((animation) => {
         animation.pause()
         animation.currentTime = currentTime
@@ -261,8 +267,14 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
   await nav.getByRole('button', { name: '收起侧栏' }).click()
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
   // 动画可能在中途被新的过渡取消，finished 会以 AbortError 拒绝；取消也代表等待结束。
+  // 滚动渐隐挂在滚动时间线上，不会结束，只等时间线上的开合过渡。
   await nav.evaluate((root) =>
-    Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined))),
+    Promise.all(
+      root
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.timeline instanceof DocumentTimeline)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
   )
   const collapsed = await geometry()
   expect(collapsed.icons).toHaveLength(4)
@@ -421,12 +433,13 @@ test('平台渠道轨保持悬浮轮廓，稿单和平台资料共用画布', as
       return { left: box.left, right: box.right }
     }
     const sidebarStyle = getComputedStyle(sidebar)
+    const sidebarGlass = getComputedStyle(sidebar, '::before')
     const listStyle = getComputedStyle(list)
     return {
       sidebar: rect(sidebar),
       list: rect(list),
-      sidebarBg: sidebarStyle.backgroundColor,
-      sidebarBackdrop: sidebarStyle.backdropFilter,
+      sidebarBg: sidebarGlass.backgroundColor,
+      sidebarBackdrop: sidebarGlass.backdropFilter,
       sidebarShadow: sidebarStyle.boxShadow,
       sidebarRadius: sidebarStyle.borderRadius,
       listBg: listStyle.backgroundColor,
@@ -447,95 +460,189 @@ test('平台渠道轨保持悬浮轮廓，稿单和平台资料共用画布', as
   expect(layers.list.left).toBeGreaterThan(layers.sidebar.right)
 })
 
-test('侧栏放不下时只有平台导航滚动，AI 能力和底部工具保持固定', async ({ page }) => {
+test('侧栏顶栏与底栏固定夹住滚动列表，上下边缘模糊带随可滚方向显隐', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const nav = page.getByRole('navigation', { name: '导航' })
-  const metrics = await nav.evaluate((root) => {
-    const scroller = [...root.querySelectorAll('div')].find((element) => getComputedStyle(element).overflowY === 'auto')
-    if (!scroller) return null
-    const before = scroller.scrollTop
-    scroller.scrollTop = 48
-    const style = getComputedStyle(scroller)
+  const scroller = nav.locator('.desk-sidebar-scroll')
+  await expect(scroller).toBeVisible()
+  const metrics = await scroller.evaluate((element) => {
+    element.scrollTop = 48
+    const style = getComputedStyle(element)
     return {
       scrollbarWidth: style.scrollbarWidth,
-      overflows: scroller.scrollHeight > scroller.clientHeight + 1,
-      gutter: scroller.offsetWidth - scroller.clientWidth,
-      scrolled: scroller.scrollTop > before,
+      rowGap: style.rowGap,
+      scrollPaddingTop: style.scrollPaddingTop,
+      scrollPaddingBottom: style.scrollPaddingBottom,
+      overflows: element.scrollHeight > element.clientHeight + 1,
+      gutter: (element as HTMLElement).offsetWidth - element.clientWidth,
+      scrolled: element.scrollTop > 0,
+      mask: style.maskImage,
+      hasFadeClass: element.classList.contains('scroll-fade-y'),
     }
   })
-  expect(metrics).not.toBeNull()
-  expect(metrics!.scrollbarWidth).toBe('none')
-  expect(metrics!.overflows).toBe(true)
-  expect(metrics!.gutter).toBe(0)
-  expect(metrics!.scrolled).toBe(true)
-  const scroller = nav.locator('.desk-sidebar-scroll')
-  const hint = () =>
-    scroller.evaluate((element) => {
-      const before = getComputedStyle(element, '::before')
-      const after = getComputedStyle(element, '::after')
-      const first = element.firstElementChild
+  expect(metrics.scrollbarWidth).toBe('none')
+  expect(metrics.rowGap).toBe('18px')
+  expect(metrics.scrollPaddingTop).toBe('16px')
+  expect(metrics.scrollPaddingBottom).toBe('16px')
+  expect(metrics.overflows).toBe(true)
+  expect(metrics.gutter).toBe(0)
+  expect(metrics.scrolled).toBe(true)
+  // 侧栏不挂列表遮罩：模糊只交给列表上下边缘两条固定高度的渐进带。
+  expect(metrics.mask).toBe('none')
+  expect(metrics.hasFadeClass).toBe(false)
+
+  const layout = () =>
+    nav.evaluate((root) => {
+      const scroll = root.querySelector<HTMLElement>('.desk-sidebar-scroll')
+      const list = root.querySelector<HTMLElement>('.desk-sidebar-list')
+      const dock = root.querySelector<HTMLElement>('.desk-side-dock')
+      const group = root.querySelector<HTMLElement>('.ai-nav-group')
+      const footer = root.querySelector<HTMLElement>('.desk-side-footer')
+      const first = footer?.querySelector<HTMLElement>('.desk-side-chip')
+      const top = root.querySelector<HTMLElement>('.desk-sidebar-edge--top')
+      const bottom = root.querySelector<HTMLElement>('.desk-sidebar-edge--bottom')
+      if (!scroll || !list || !dock || !group || !footer || !first || !top || !bottom) return null
+      const sidebarGlass = getComputedStyle(root, '::before')
+      const dockStyle = getComputedStyle(dock)
+      const topStyle = getComputedStyle(top)
+      const bottomStyle = getComputedStyle(bottom)
+      const rootBox = root.getBoundingClientRect()
+      const sbox = scroll.getBoundingClientRect()
+      const lbox = list.getBoundingClientRect()
+      const dbox = dock.getBoundingClientRect()
+      const gbox = group.getBoundingClientRect()
+      const tbox = top.getBoundingClientRect()
+      const bbox = bottom.getBoundingClientRect()
       return {
-        before: Number(before.opacity),
-        after: Number(after.opacity),
-        lead: first ? Math.round(first.getBoundingClientRect().top - element.getBoundingClientRect().top) : -1,
-        scrollable: CSS.supports('container-type', 'scroll-state'),
+        sidebar: { left: rootBox.left, right: rootBox.right, bottom: rootBox.bottom },
+        scroller: { top: sbox.top, bottom: sbox.bottom, height: sbox.height },
+        list: { top: lbox.top, bottom: lbox.bottom, left: lbox.left, right: lbox.right, width: lbox.width },
+        dock: {
+          left: dbox.left,
+          right: dbox.right,
+          top: dbox.top,
+          bottom: dbox.bottom,
+          bg: dockStyle.backgroundColor,
+          backdrop: dockStyle.backdropFilter,
+        },
+        sidebarGlassBg: sidebarGlass.backgroundColor,
+        sidebarGlassBackdrop: sidebarGlass.backdropFilter,
+        edgeTopShown: list.hasAttribute('data-edge-top'),
+        edgeBottomShown: list.hasAttribute('data-edge-bottom'),
+        edgeTop: {
+          height: topStyle.height,
+          opacity: topStyle.opacity,
+          backdrop: topStyle.backdropFilter,
+          mask: topStyle.maskImage,
+          top: tbox.top,
+          bottom: tbox.bottom,
+        },
+        edgeBottom: {
+          height: bottomStyle.height,
+          opacity: bottomStyle.opacity,
+          backdrop: bottomStyle.backdropFilter,
+          mask: bottomStyle.maskImage,
+          top: bbox.top,
+          bottom: bbox.bottom,
+        },
+        scrollHeight: scroll.scrollHeight,
+        clientHeight: scroll.clientHeight,
+        groupTop: gbox.top,
+        groupInScroller: scroll.contains(group),
+        dockInScroller: scroll.contains(dock),
+        footerBorderTop: getComputedStyle(footer).borderTopWidth,
+        groupBorderTop: getComputedStyle(group).borderTopWidth,
+        fromGroup: first.getBoundingClientRect().top - gbox.bottom,
       }
     })
+
+  const waitEdges = async (topOpacity: string, bottomOpacity: string) => {
+    await expect.poll(async () => {
+      const current = await layout()
+      return current ? `${current.edgeTop.opacity}/${current.edgeBottom.opacity}` : null
+    }).toBe(`${topOpacity}/${bottomOpacity}`)
+  }
+
   await scroller.evaluate((element) => {
     element.scrollTop = 0
   })
-  await expect.poll(hint).toMatchObject({ scrollable: true, before: 0, after: 1 })
-  expect((await hint()).lead).toBeLessThan(2)
-  const fixedRows = () =>
-    nav.evaluate((root) => {
-      const scroller = root.querySelector('.desk-sidebar-scroll')
-      const group = root.querySelector('.ai-nav-group')
-      const footer = root.querySelector('.desk-side-footer')
-      const first = footer?.querySelector('.desk-side-chip')
-      if (!(scroller instanceof HTMLElement) || !(group instanceof HTMLElement) || !(footer instanceof HTMLElement) || !(first instanceof HTMLElement)) return null
-      const groupBox = group.getBoundingClientRect()
-      const firstTop = first.getBoundingClientRect().top
-      return {
-        borderTop: getComputedStyle(footer).borderTopWidth,
-        groupBorderTop: getComputedStyle(group).borderTopWidth,
-        groupPaddingTop: getComputedStyle(group).paddingTop,
-        groupTop: groupBox.top,
-        groupInScroller: scroller.contains(group),
-        fromEdge: groupBox.top - scroller.getBoundingClientRect().bottom,
-        fromGroup: firstTop - groupBox.bottom,
-      }
-    })
-  const scrolling = await fixedRows()
-  expect(scrolling).not.toBeNull()
-  expect(scrolling!.borderTop).toBe('0px')
-  expect(scrolling!.groupBorderTop).toBe('0px')
-  expect(scrolling!.groupPaddingTop).toBe('0px')
-  expect(scrolling!.groupInScroller).toBe(false)
-  expect(scrolling!.fromEdge).toBeGreaterThan(6)
-  expect(scrolling!.fromEdge).toBeLessThan(24)
+  await waitEdges('0', '1')
+  const atTop = await layout()
+  expect(atTop).not.toBeNull()
+  // 顶栏、列表、底栏三段不重叠：列表夹在固定顶栏和固定底栏之间，底栏不再覆盖列表、也没有独立玻璃材质。
+  expect(atTop!.list.top).toBeCloseTo(atTop!.scroller.top, 0)
+  expect(atTop!.list.bottom).toBeCloseTo(atTop!.scroller.bottom, 0)
+  expect(atTop!.dock.top).toBeCloseTo(atTop!.list.bottom, 0)
+  expect(atTop!.sidebar.bottom - atTop!.dock.bottom).toBeCloseTo(10, 0)
+  expect(atTop!.dock.left).toBeCloseTo(atTop!.list.left, 0)
+  expect(atTop!.dock.right).toBeCloseTo(atTop!.list.right, 0)
+  expect(atTop!.dock.bg).toBe('rgba(0, 0, 0, 0)')
+  expect(atTop!.dock.backdrop).toBe('none')
+  expect(atTop!.dockInScroller).toBe(false)
+  expect(atTop!.groupInScroller).toBe(false)
+  expect(atTop!.groupTop - atTop!.dock.top).toBeCloseTo(8, 0)
+  expect(atTop!.groupBorderTop).toBe('0px')
+  expect(atTop!.footerBorderTop).toBe('0px')
+  expect(atTop!.fromGroup).toBeGreaterThan(6)
+  expect(atTop!.fromGroup).toBeLessThan(10)
+  // 侧栏底层玻璃铺满整栏，模糊带挂在其上采样滚动内容。
+  expect(atTop!.sidebarGlassBg).not.toBe('rgba(0, 0, 0, 0)')
+  expect(atTop!.sidebarGlassBackdrop).toContain('blur(')
+  // 上下模糊带固定 16px、贴在列表两端，模糊向列表内侧渐弱；在顶部只显示下侧带。
+  expect(atTop!.edgeTop.height).toBe('16px')
+  expect(atTop!.edgeBottom.height).toBe('16px')
+  expect(atTop!.edgeTop.backdrop).toContain('blur(')
+  expect(atTop!.edgeBottom.backdrop).toContain('blur(')
+  expect(atTop!.edgeTop.mask).not.toBe('none')
+  expect(atTop!.edgeBottom.mask).not.toBe('none')
+  expect(atTop!.edgeTop.top).toBeCloseTo(atTop!.list.top, 0)
+  expect(atTop!.edgeTop.bottom).toBeCloseTo(atTop!.list.top + 16, 0)
+  expect(atTop!.edgeBottom.bottom).toBeCloseTo(atTop!.list.bottom, 0)
+  expect(atTop!.edgeBottom.top).toBeCloseTo(atTop!.list.bottom - 16, 0)
+  expect(atTop!.edgeTopShown).toBe(false)
+  expect(atTop!.edgeBottomShown).toBe(true)
+
   await scroller.evaluate((element) => {
     element.scrollTop = 40
   })
-  await expect.poll(hint).toMatchObject({ before: 1, after: 1 })
-  const afterScroll = await fixedRows()
-  expect(afterScroll?.groupTop).toBe(scrolling!.groupTop)
+  await waitEdges('1', '1')
+  const mid = await layout()
+  expect(mid!.edgeTopShown).toBe(true)
+  expect(mid!.edgeBottomShown).toBe(true)
+  expect(mid!.groupTop).toBe(atTop!.groupTop)
+  expect(mid!.dock.top).toBe(atTop!.dock.top)
+
   await scroller.evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })
-  await expect.poll(hint).toMatchObject({ before: 1, after: 0 })
-  const settled = await fixedRows()
-  expect(settled).not.toBeNull()
-  expect(settled!.groupTop).toBe(scrolling!.groupTop)
-  expect(settled!.fromEdge).toBe(scrolling!.fromEdge)
-  expect(settled!.fromGroup).toBeGreaterThan(6)
-  expect(settled!.fromGroup).toBeLessThan(10)
+  await waitEdges('1', '0')
+  const settled = await layout()
+  expect(settled!.edgeTopShown).toBe(true)
+  expect(settled!.edgeBottomShown).toBe(false)
+  expect(settled!.groupTop).toBe(atTop!.groupTop)
+  expect(settled!.dock.top).toBe(atTop!.dock.top)
+  const lastRow = await scroller.evaluate((element) => {
+    const rows = [...element.querySelectorAll<HTMLElement>('.desk-sidebar-link')]
+    const last = rows[rows.length - 1]!.getBoundingClientRect()
+    const dock = document.querySelector<HTMLElement>('.desk-side-dock')!.getBoundingClientRect()
+    return { lastBottom: last.bottom, dockTop: dock.top }
+  })
+  expect(lastRow.lastBottom).toBeCloseTo(lastRow.dockTop, 0)
+  expect(settled!.groupTop - lastRow.lastBottom).toBeGreaterThan(6)
+  expect(settled!.groupTop - lastRow.lastBottom).toBeLessThan(10)
+
   await page.setViewportSize({ width: 1280, height: 1600 })
   await expect.poll(async () => {
-    const state = await hint()
-    const fits = await scroller.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)
-    return { ...state, fits }
-  }).toMatchObject({ before: 0, after: 0, fits: true })
+    const current = await layout()
+    if (!current) return null
+    return {
+      fits: current.scrollHeight <= current.clientHeight + 1,
+      top: current.edgeTopShown,
+      bottom: current.edgeBottomShown,
+      opacities: `${current.edgeTop.opacity}/${current.edgeBottom.opacity}`,
+    }
+  }).toEqual({ fits: true, top: false, bottom: false, opacities: '0/0' })
   const gutters = await nav.evaluate((root) => {
     const box = (element: Element) => {
       if (!(element instanceof HTMLElement)) return 0
@@ -552,6 +659,75 @@ test('侧栏放不下时只有平台导航滚动，AI 能力和底部工具保�
   expect(gutters).toEqual([])
   const mainWidth = await page.locator('.desk-main .overflow-auto').first().evaluate((element) => getComputedStyle(element).scrollbarWidth)
   expect(mainWidth).toBe('thin')
+})
+
+test('侧栏收起为窄栏后上下模糊带仍是同样的固定带', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: '导航' })
+  const scroller = nav.locator('.desk-sidebar-scroll')
+  await expect(scroller).toBeVisible()
+  const band = () =>
+    nav.evaluate((root) => {
+      const scroll = root.querySelector<HTMLElement>('.desk-sidebar-scroll')
+      const list = root.querySelector<HTMLElement>('.desk-sidebar-list')
+      const dock = root.querySelector<HTMLElement>('.desk-side-dock')
+      const top = root.querySelector<HTMLElement>('.desk-sidebar-edge--top')
+      const bottom = root.querySelector<HTMLElement>('.desk-sidebar-edge--bottom')
+      if (!scroll || !list || !dock || !top || !bottom) return null
+      const listBox = list.getBoundingClientRect()
+      const dockBox = dock.getBoundingClientRect()
+      const topBox = top.getBoundingClientRect()
+      const bottomBox = bottom.getBoundingClientRect()
+      const topStyle = getComputedStyle(top)
+      const bottomStyle = getComputedStyle(bottom)
+      return {
+        list: { top: listBox.top, bottom: listBox.bottom, width: listBox.width },
+        dockTop: dockBox.top,
+        dockInScroller: scroll.contains(dock),
+        topHeight: topStyle.height,
+        bottomHeight: bottomStyle.height,
+        topOpacity: topStyle.opacity,
+        bottomOpacity: bottomStyle.opacity,
+        topBackdrop: topStyle.backdropFilter,
+        bottomBackdrop: bottomStyle.backdropFilter,
+        topShown: list.hasAttribute('data-edge-top'),
+        bottomShown: list.hasAttribute('data-edge-bottom'),
+        topTop: topBox.top,
+        topBottom: topBox.bottom,
+        bottomTop: bottomBox.top,
+        bottomBottom: bottomBox.bottom,
+      }
+    })
+
+  const expanded = await band()
+  expect(expanded!.topHeight).toBe('16px')
+  expect(expanded!.bottomHeight).toBe('16px')
+  await page.locator('.desk-sidebar-toggle').click()
+  await expect(nav).toHaveAttribute('data-rail-collapsed', '')
+  await expect.poll(async () => (await band())?.list.width ?? 999).toBeLessThan(60)
+  await scroller.evaluate((element) => {
+    element.scrollTop = 120
+  })
+  await expect.poll(async () => {
+    const current = await band()
+    return current ? `${current.topOpacity}/${current.bottomOpacity}` : null
+  }).toBe('1/1')
+  const rail = await band()
+  expect(rail!.width).toBeUndefined()
+  expect(rail!.list.width).toBeLessThan(60)
+  expect(rail!.topHeight).toBe(expanded!.topHeight)
+  expect(rail!.bottomHeight).toBe(expanded!.bottomHeight)
+  expect(rail!.topBackdrop).toContain('blur(')
+  expect(rail!.bottomBackdrop).toContain('blur(')
+  expect(rail!.topShown).toBe(true)
+  expect(rail!.bottomShown).toBe(true)
+  expect(rail!.topTop).toBeCloseTo(rail!.list.top, 0)
+  expect(rail!.topBottom).toBeCloseTo(rail!.list.top + 16, 0)
+  expect(rail!.bottomBottom).toBeCloseTo(rail!.list.bottom, 0)
+  expect(rail!.bottomTop).toBeCloseTo(rail!.list.bottom - 16, 0)
+  expect(rail!.dockTop).toBeCloseTo(rail!.list.bottom, 0)
+  expect(rail!.dockInScroller).toBe(false)
 })
 
 test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async ({ page }) => {
@@ -879,4 +1055,29 @@ test('代码块保留换行、缩进并支持复制与展开', async ({ page }) 
   } finally {
     await cleanupStagedArticle(page, fixture)
   }
+})
+test('减弱动态下滚动边缘渐隐照常保留', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 200 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.pane-list-scroll .pick-outline-list')).toBeVisible()
+  const scroller = page.locator('.pane-list-scroll')
+  await scroller.evaluate((element) => {
+    element.scrollTop = 0
+  })
+  const fade = () =>
+    scroller.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        start: Math.round(parseFloat(style.getPropertyValue('--fade-start')) || 0),
+        end: Math.round(parseFloat(style.getPropertyValue('--fade-end')) || 0),
+      }
+    })
+  await expect.poll(async () => (await fade()).start).toBe(0)
+  expect((await fade()).end).toBeGreaterThan(24)
+  await scroller.evaluate((element) => {
+    element.scrollTop = 56
+  })
+  await expect.poll(async () => (await fade()).start).toBeGreaterThan(24)
+  expect((await fade()).end).toBeGreaterThan(24)
 })

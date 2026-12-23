@@ -72,6 +72,7 @@ export function Sidebar({
   const nav = railNavGroups(visibleRailItems(locale, platformRail), copy.manuscript)
   const sidebarLabel = collapsed ? copy.expandSidebar : copy.collapseSidebar
   const { pathname } = useLocation()
+  const listRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
   const [hoverPreview, setHoverPreview] = useState(false)
@@ -100,6 +101,26 @@ export function Sidebar({
     onToggle()
   }
 
+  // 固定高度的模糊带只在对应一侧还有隐藏内容时出现；列表未溢出时两侧都不显示。
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const scroll = scrollRef.current
+    if (!list || !scroll) return
+    const sync = () => {
+      const remaining = scroll.scrollHeight - scroll.clientHeight
+      list.toggleAttribute('data-edge-top', remaining > 1 && scroll.scrollTop > 1)
+      list.toggleAttribute('data-edge-bottom', remaining > 1 && scroll.scrollTop < remaining - 1)
+    }
+    sync()
+    scroll.addEventListener('scroll', sync, { passive: true })
+    const observer = new ResizeObserver(sync)
+    observer.observe(scroll)
+    return () => {
+      scroll.removeEventListener('scroll', sync)
+      observer.disconnect()
+    }
+  }, [locale, platformRail])
+
   // 当前项的选中底是一块独立填充，只上下移动，导航行本身不动。
   useLayoutEffect(() => {
     const scroll = scrollRef.current
@@ -125,7 +146,7 @@ export function Sidebar({
   return (
     <nav
       aria-label={copy.nav}
-      className="desk-sidebar flex min-h-0 flex-col"
+      className="desk-sidebar min-h-0"
       data-rail-collapsed={railCollapsed ? '' : undefined}
       data-preview-open={previewOpen ? '' : undefined}
       onPointerEnter={(event) => {
@@ -173,37 +194,43 @@ export function Sidebar({
           </button>
         ) : null}
       </div>
-      <div ref={scrollRef} className="desk-sidebar-scroll scroll-edge flex min-h-0 flex-1 flex-col overflow-auto scrollbar-none">
-        <span ref={pillRef} className="desk-rail-pill" data-visible="false" aria-hidden />
-        <NavGroups groups={nav} queue={queue} />
+      <div ref={listRef} className="desk-sidebar-list">
+        <div ref={scrollRef} className="desk-sidebar-scroll scrollbar-none">
+          <span ref={pillRef} className="desk-rail-pill" data-visible="false" aria-hidden />
+          <NavGroups groups={nav} queue={queue} />
+        </div>
+        <span className="desk-sidebar-edge desk-sidebar-edge--top" aria-hidden />
+        <span className="desk-sidebar-edge desk-sidebar-edge--bottom" aria-hidden />
       </div>
-      <AiChip collapsed={railCollapsed} />
-      <div className="desk-side-footer">
-        <div className="desk-side-tools">
-          <LocaleChip onOpenChange={setMenuOpen} />
-          <SchemeChip />
-          <button
-            type="button"
-            className="desk-side-chip shortcuts-chip"
-            title={copy.shortcuts}
-            aria-label={copy.shortcuts}
-            onClick={onShortcuts}
-          >
-            <span className="desk-rail-slot">
-              <Keyboard className="size-4" aria-hidden />
-            </span>
-          </button>
-          <span className="desk-side-tools__divider" aria-hidden />
-          <NavLink
-            to="/settings"
-            className="desk-side-chip settings-chip"
-            title={copy.settings.title}
-            aria-label={copy.settings.title}
-          >
-            <span className="desk-rail-slot">
-              <Settings className="size-4" aria-hidden />
-            </span>
-          </NavLink>
+      <div className="desk-side-dock">
+        <AiChip collapsed={railCollapsed} />
+        <div className="desk-side-footer">
+          <div className="desk-side-tools">
+            <LocaleChip onOpenChange={setMenuOpen} />
+            <SchemeChip />
+            <button
+              type="button"
+              className="desk-side-chip shortcuts-chip"
+              title={copy.shortcuts}
+              aria-label={copy.shortcuts}
+              onClick={onShortcuts}
+            >
+              <span className="desk-rail-slot">
+                <Keyboard className="size-4" aria-hidden />
+              </span>
+            </button>
+            <span className="desk-side-tools__divider" aria-hidden />
+            <NavLink
+              to="/settings"
+              className="desk-side-chip settings-chip"
+              title={copy.settings.title}
+              aria-label={copy.settings.title}
+            >
+              <span className="desk-rail-slot">
+                <Settings className="size-4" aria-hidden />
+              </span>
+            </NavLink>
+          </div>
         </div>
       </div>
     </nav>

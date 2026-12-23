@@ -134,7 +134,9 @@ export function PreviewFrame({
             </p>
             <PreviewScenes />
           </div>
-          <div className="device-screen" id="desk-preview-screen">{screen}</div>
+          <div className="device-screen" id="desk-preview-screen">
+            <div className="device-screen-content">{screen}</div>
+          </div>
           <PreviewFeedback />
         </div>
       ) : null}

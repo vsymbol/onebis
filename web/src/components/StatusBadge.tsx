@@ -1,6 +1,6 @@
 import { Select } from '@base-ui/react/select'
 import { ChevronDown } from 'lucide-react'
-import { startTransition, useOptimistic, useRef, type MouseEvent } from 'react'
+import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { isModifiedClick } from './LeaveDirty.tsx'
 import { STAGES, type Stage } from '../../../src/core/status.ts'
@@ -9,6 +9,7 @@ import { allowsStage } from '../../../src/core/status.ts'
 import { keepKit, listStageHref } from '../lib/queueAttention.ts'
 import { statusBadgeClass, statusLabel, statusPickerClass } from '../lib/labels.ts'
 import { useCopy } from '../lib/locale.tsx'
+import { nudgeElement } from '../lib/motion.ts'
 import { controlMotion } from '../ui/Button'
 import { cn } from '../ui/cn'
 import { AllMark, DraftMark, PublishMark, ReviewMark } from './stageMarks.tsx'
@@ -36,6 +37,15 @@ export function StatusPicker({
   statuses?: readonly Stage[]
 }) {
   const copy = useCopy()
+  const blockedId = useId()
+  // 阶段切换后让标记与文字重播一次入场（图标旋入 + 文字交叉淡入）；首次挂载不播，免得页面一打开就跳。
+  const [stamp, setStamp] = useState(0)
+  const prevValue = useRef(value)
+  useEffect(() => {
+    if (prevValue.current === value) return
+    prevValue.current = value
+    setStamp((n) => n + 1)
+  }, [value])
 
   return (
     <div className="status-picker" data-edit={FIELD_ANCHOR.stage} tabIndex={-1}>
@@ -50,17 +60,27 @@ export function StatusPicker({
           }}
         >
           <Select.Trigger
-            className={cn('status-picker-trigger transition-[background-color,color,border-color,transform]', statusPickerClass(value), controlMotion)}
+            className={cn('status-picker-trigger transition-[background-color,color,border-color,scale]', statusPickerClass(value), controlMotion)}
             aria-label={`${copy.status.label} ${statusLabel(value)}`}
           >
-            <StatusIcon status={value} />
-            <span>{statusLabel(value)}</span>
+            <span key={`${value}-${stamp}`} className={stamp > 0 ? 'status-picker-face is-stamping' : 'status-picker-face'}>
+              <StatusIcon status={value} />
+              <span>{statusLabel(value)}</span>
+            </span>
             <ChevronDown className="status-picker-caret" aria-hidden />
           </Select.Trigger>
           <Select.Portal>
             <Select.Positioner sideOffset={6} align="start" alignItemWithTrigger={false}>
               <Select.Popup className="menu-popup status-picker-menu">
-                <Select.List aria-label={copy.status.label}>
+                <Select.List
+                  aria-label={copy.status.label}
+                  onPointerDown={(event) => {
+                    // 置灰项不派发 click；在列表容器上接住 pointerdown，给被拦下的那一项一次 160ms 轻推。
+                    const target = event.target
+                    if (!(target instanceof Element)) return
+                    nudgeElement(target.closest('[data-disabled], [aria-disabled="true"]'), 'is-blocked')
+                  }}
+                >
                   {statuses.map((status) => {
                     const allowed = allowsStage(value, status)
                     return (
@@ -69,6 +89,7 @@ export function StatusPicker({
                         value={status}
                         disabled={!allowed}
                         title={allowed ? undefined : copy.stage.blocked}
+                        aria-describedby={allowed ? undefined : blockedId}
                         className="status-picker-item menu-hit"
                       >
                         <StatusIcon status={status} />
@@ -82,6 +103,9 @@ export function StatusPicker({
           </Select.Portal>
         </Select.Root>
       )}
+      <span id={blockedId} className="sr-only">
+        {copy.stage.blocked}
+      </span>
     </div>
   )
 }

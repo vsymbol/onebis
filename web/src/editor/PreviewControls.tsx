@@ -1,6 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { useCopy } from '../lib/locale.tsx'
+import { cssTimeMs } from '../lib/motion.ts'
+
+/** 反馈气泡停留多久由主题变量 --duration-toast 决定，样式表与卸载定时器读同一个值。 */
+function toastLifeMs(): number {
+  return cssTimeMs('--duration-toast', 1800)
+}
 
 /** 预览里的模拟互动只存在于当前稿件、当前场景，不写入稿件，也不产生公开计数。 */
 type PreviewNotice = { id: number; message: string }
@@ -35,7 +41,7 @@ export function PreviewInteractionProvider({ children, resetKey = '' }: { childr
     noticeId.current += 1
     setNotice({ id: noticeId.current, message })
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
-    noticeTimer.current = setTimeout(() => setNotice(null), 1800)
+    noticeTimer.current = setTimeout(() => setNotice(null), toastLifeMs())
   }, [])
 
   const toggle = useCallback((action: string, label = action) => {
@@ -174,5 +180,11 @@ export function PreviewCommentEntry({ placeholder }: { placeholder?: string }) {
 
 export function PreviewFeedback() {
   const { notice } = usePreviewInteraction()
-  return notice ? <span className="preview-toast" role="status" data-notice-id={notice.id}><Check size={14} />{notice.message}</span> : null
+  // key 让连续点击同一条反馈也重新播放一次入场，像游戏里的连续命中提示。
+  return notice ? (
+    <span key={notice.id} className="preview-toast" role="status" data-notice-id={notice.id}>
+      <Check size={14} />
+      {notice.message}
+    </span>
+  ) : null
 }

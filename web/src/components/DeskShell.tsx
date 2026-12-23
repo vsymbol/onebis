@@ -12,7 +12,7 @@ import { queueQuery } from '../lib/query.ts'
 import { ShortcutsDialog } from './ShortcutsDialog.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { emitFindOpen } from '../lib/findBar.ts'
-import { useCopy } from '../lib/locale.tsx'
+import { setFocusMode, toggleFocusMode, useFocusMode } from '../lib/focusMode.ts'
 import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { cn } from '../ui/cn'
 
@@ -52,15 +52,11 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient()
   const queue = useQuery(queueQuery)
   const progress = useProgress()
-  const copy = useCopy()
   const narrow = useNarrow()
   const [stored, setStored] = useState(readSidebar)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [focusMode, setFocusMode] = useState(false)
-  const [dimOther, setDimOther] = useState(true)
-  const [typewriter, setTypewriter] = useState(false)
-  const lastEsc = useRef(0)
+  const focusMode = useFocusMode()
   const [paperNarrow, setPaperNarrow] = useState(false)
   const [forcedOpen, setForcedOpen] = useState(false)
   /** 首屏第一次判断稿纸宽度时直接落位，不重放开合动画。 */
@@ -70,28 +66,6 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
   const deskRef = useRef<HTMLDivElement>(null)
   const collapsed = narrow || (paperNarrow ? !forcedOpen : stored === 'collapsed')
   const skipQueueRefresh = useRef(true)
-  const channel = location.pathname.split('/')[1] || 'today'
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(`studio-focus-${channel}`)
-      const parsed = raw ? (JSON.parse(raw) as { dim?: boolean; typewriter?: boolean }) : null
-      setDimOther(parsed?.dim !== false)
-      setTypewriter(parsed?.typewriter === true)
-    } catch {
-      setDimOther(true)
-      setTypewriter(false)
-    }
-  }, [channel])
-
-  useEffect(() => {
-    if (!focusMode) return
-    try {
-      localStorage.setItem(`studio-focus-${channel}`, JSON.stringify({ dim: dimOther, typewriter }))
-    } catch {
-      // 记不住开关不影响写作。
-    }
-  }, [channel, dimOther, focusMode, typewriter])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -110,15 +84,10 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
         return
       }
       if (event.key !== 'Escape' || !focusMode) return
+      // 查找条、对话弹层自己处理 Esc；其余情况按一次 Esc 直接退出专注。
       if (document.querySelector('.find-bar') || isStudioModalOpen()) return
-      const now = Date.now()
-      if (now - lastEsc.current < 700) {
-        event.preventDefault()
-        lastEsc.current = 0
-        setFocusMode(false)
-      } else {
-        lastEsc.current = now
-      }
+      event.preventDefault()
+      setFocusMode(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -127,7 +96,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     function onDesk(event: Event) {
       const action = (event as CustomEvent<string>).detail
-      if (action === 'focus') setFocusMode((value) => !value)
+      if (action === 'focus') toggleFocusMode()
       else if (action === 'find') emitFindOpen()
       else if (action === 'search') setSearchOpen(true)
     }
@@ -136,39 +105,11 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!focusMode || !typewriter) return
-    const desk = deskRef.current
-    if (!desk) return
-    let frame = 0
-    const keep = () => {
-      frame = 0
-      const active = document.activeElement
-      if (!(active instanceof HTMLElement) || !active.closest('.ship-scroll')) return
-      const rect = active.getBoundingClientRect()
-      const height = window.innerHeight
-      if (rect.bottom > height * 0.72 || rect.top < height * 0.28) {
-        active.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      }
-    }
-    const schedule = () => {
-      if (!frame) frame = window.requestAnimationFrame(keep)
-    }
-    const onFocus = (event: FocusEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest('.ship-scroll')) schedule()
-    }
-    desk.addEventListener('focusin', onFocus)
-    document.addEventListener('selectionchange', schedule)
-    return () => {
-      desk.removeEventListener('focusin', onFocus)
-      document.removeEventListener('selectionchange', schedule)
-      if (frame) window.cancelAnimationFrame(frame)
-    }
-  }, [focusMode, typewriter])
-
-  useEffect(() => {
     restoreListWidth()
     restorePreviewWidth()
   }, [])
+
+  useEffect(() => () => setFocusMode(false), [])
 
   useLayoutEffect(() => {
     const desk = deskRef.current
@@ -311,8 +252,6 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
           collapsed && 'is-collapsed',
           insetSnap && 'is-inset-snap',
           focusMode && 'is-focus',
-          focusMode && dimOther && 'is-dim',
-          focusMode && typewriter && 'is-typewriter',
         )}
         ref={deskRef}
       >
@@ -331,31 +270,6 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
         <CommandPalette queue={queue.data ?? null} />
         <SearchOverlay open={searchOpen} onOpenChange={setSearchOpen} />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-        {focusMode ? (
-          <div className="focus-bar" role="toolbar" aria-label={copy.focus.title}>
-            <span className="focus-bar-label">{copy.focus.title}</span>
-            <button
-              type="button"
-              className="focus-bar-toggle"
-              aria-pressed={dimOther}
-              onClick={() => setDimOther((value) => !value)}
-            >
-              {copy.focus.dim}
-            </button>
-            <button
-              type="button"
-              className="focus-bar-toggle"
-              aria-pressed={typewriter}
-              onClick={() => setTypewriter((value) => !value)}
-            >
-              {copy.focus.typewriter}
-            </button>
-            <button type="button" className="focus-bar-exit" onClick={() => setFocusMode(false)}>
-              {copy.focus.exit}
-              <span className="focus-bar-hint">{copy.focus.exitHint}</span>
-            </button>
-          </div>
-        ) : null}
       </div>
     </DeskLeaveGate>
   )

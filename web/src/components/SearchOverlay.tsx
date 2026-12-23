@@ -154,7 +154,7 @@ export function SearchOverlay({ open, onOpenChange }: { open: boolean; onOpenCha
                 {payload ? copy.search.summary(payload.items.length, payload.total) : copy.search.hint}
               </span>
             </div>
-            <div className="search-overlay-results">
+            <div className="search-overlay-results scroll-fade-y">
               {busy && !payload ? <p className="search-overlay-empty">{copy.search.hint}</p> : null}
               {!busy && query.trim() && payload && payload.items.length === 0 ? (
                 <p className="search-overlay-empty">{copy.search.empty}</p>

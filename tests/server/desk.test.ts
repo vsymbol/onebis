@@ -375,7 +375,7 @@ test('改稿栏：文字行与配图行可区分', () => {
   const lightbox = readFileSync(join(root, '../../web/src/components/ImageLightbox.tsx'), 'utf8')
   expect(lightbox).toMatch(/createPortal/)
   expect(lightbox).toMatch(/Escape/)
-  expect(lightbox).toMatch(/onClick=\{onClose\}/)
+  expect(lightbox).toMatch(/onClick=\{requestClose\}/)
   expect(lightbox).toMatch(/function ZoomImg/)
   expect(page).toMatch(/pane-doc-ship/)
   expect(page).toMatch(/ship-scroll/)

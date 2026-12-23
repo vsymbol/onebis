@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { Ellipsis, History, Redo2, Undo2 } from 'lucide-react'
+import { Ellipsis, Focus, History, Redo2, Undo2 } from 'lucide-react'
 import { RevisionPanel } from '../editor/RevisionPanel.tsx'
 import type { RevisionUi } from '../editor/useRevisionBook.ts'
 import { SaveStatusLine } from '../components/saveStatus.tsx'
@@ -9,6 +9,9 @@ import { FindBar } from '../components/FindBar.tsx'
 import { StatusPicker } from '../components/StatusBadge.tsx'
 import { PreviewToggle } from '../components/PreviewToggle.tsx'
 import { useCopy } from '../lib/locale.tsx'
+import { emitDeskCommand } from '../lib/deskCommand.ts'
+import { useFocusMode } from '../lib/focusMode.ts'
+import { nudgeElement } from '../lib/motion.ts'
 import type { Stage } from '../../../src/core/status.ts'
 import { EditorHeader } from '../editor/EditorHeader.tsx'
 import type { Block } from '../../../src/core/blocks.ts'
@@ -16,6 +19,7 @@ import type { Readiness } from '../../../src/core/exportGate.ts'
 import { exportHold } from '../../../src/core/exportHold.ts'
 import { ReadinessPanel } from '../editor/ReadinessPanel.tsx'
 import { Tip } from '../ui/Tooltip.tsx'
+import { Kbd } from '../ui/Kbd.tsx'
 import { DeletePieceDialog, type PieceTarget } from './DeletePieceDialog.tsx'
 
 const MENU_ITEM = 'menu-hit cursor-default px-2 py-1.5 text-sm data-[disabled]:text-disabled'
@@ -111,9 +115,12 @@ export function DocHeader({
   children,
 }: DocHeaderProps) {
   const copy = useCopy()
+  const focusActive = useFocusMode()
   const headRef = useRef<HTMLDivElement>(null)
   const [folded, setFolded] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [checkSignal, setCheckSignal] = useState(0)
+  const blockedRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const head = headRef.current
     const lead = head?.querySelector('.ship-head-lead')
@@ -175,7 +182,25 @@ export function DocHeader({
       {stage?.behind ? <span className="ship-head-note muted">{copy.stage.behind}</span> : null}
       {extra ? (
         <div className="ship-head-primary">
-          {gapHold ? <Tip trigger={<span className="inline-flex">{extra}</span>}>{gapHold}</Tip> : extra}
+          {gapHold ? (
+            <Tip
+              trigger={
+                <span
+                  ref={blockedRef}
+                  className="inline-flex ship-head-hold"
+                  onClick={() => setCheckSignal((n) => n + 1)}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return
+                    nudgeElement(blockedRef.current)
+                  }}
+                >
+                  {extra}
+                </span>
+              }
+            >
+              {gapHold}
+            </Tip>
+          ) : extra}
         </div>
       ) : null}
     </>
@@ -187,6 +212,7 @@ export function DocHeader({
         return (
           <button
             key={tool.key}
+            data-tool={tool.key}
             type="button"
             className="icon-btn"
             disabled={tool.disabled}
@@ -229,9 +255,27 @@ export function DocHeader({
           unsaved={unsaved}
           blocks={blocks}
           onJump={onJump}
+          openSignal={checkSignal}
         />
       ) : null}
       {status}
+      <button
+        type="button"
+        className={focusActive ? 'icon-btn focus-exit-btn' : 'icon-btn'}
+        aria-label={focusActive ? copy.focus.exit : copy.focus.enter}
+        aria-pressed={focusActive}
+        aria-keyshortcuts={focusActive ? 'Escape' : undefined}
+        title={focusActive ? copy.focus.exit : copy.focus.enter}
+        onClick={() => emitDeskCommand('focus')}
+      >
+        <Focus aria-hidden />
+        {focusActive ? (
+          <>
+            <span className="focus-exit-label">{copy.focus.exit}</span>
+            <Kbd>Esc</Kbd>
+          </>
+        ) : null}
+      </button>
       <PreviewToggle open={previewOpen} onToggle={onTogglePreview} />
       <div className="ship-head-more">
         <Menu.Root>

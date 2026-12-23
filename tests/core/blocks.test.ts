@@ -12,6 +12,7 @@ import {
   renderInline,
   renderStudioBlocks,
   renderMarkdownBlocks,
+  renderPreviewText,
   renderZhihuBlocks,
   renderZhihuStudioBlocks,
 } from '../../src/core/blocks.ts'
@@ -187,6 +188,25 @@ test('整篇粘贴把配图嵌进正文，不留本机地址', () => {
   expect(out).toMatch(/data:image\/png;base64,xx/)
   expect(out.includes('/wechat-article-images/')).toBe(false)
   expect(out).toMatch(/电脑关的是这一页/)
+})
+
+test('工作室正文块统一走预览字体变量，粘贴稿保留固定中文字体', () => {
+  const sample = [
+    { type: 'section' as const, no: '01', title: '章节' },
+    { type: 'term' as const, name: '术语', text: '说明' },
+    { type: 'heading' as const, text: '小标题' },
+    { type: 'paragraph' as const, text: '正文含“中文引号”。' },
+    { type: 'paragraph' as const, text: '判断', theme: '黄砖' as const, cost: '代价' },
+    { type: 'steps' as const, items: ['第一步', '第二步'] },
+    { type: 'quote' as const, text: '引用' },
+  ]
+  const studio = renderStudioBlocks(sample)
+  expect(studio).toContain('font-family:var(--preview-body-font, var(--font-sans))')
+  expect(studio).not.toContain("font-family:'Hiragino Sans GB','PingFang SC',sans-serif")
+  const paste = renderBlocks(sample)
+  expect(paste).toContain("font-family:'Hiragino Sans GB','PingFang SC',sans-serif")
+  expect(paste).not.toContain('var(--preview-body-font')
+  expect(renderPreviewText('“社交短稿”')).toContain('font-family:var(--preview-body-font, var(--font-sans))')
 })
 
 test('开篇不印职责词，章节做成黑砖', () => {
@@ -581,4 +601,32 @@ test('知乎渲染器带预览锚点，正文转义不吃字', () => {
   const html = renderZhihuStudioBlocks([{ type: 'paragraph', text: '一段 <说明>。' }])
   expect(html).toContain('data-preview="0"')
   expect(html).toContain('&lt;说明&gt;')
+})
+
+
+test('工作室首段段落可按需标记共享摘要角色', () => {
+  const input = [
+    { type: 'heading' as const, text: '引言' },
+    { type: 'paragraph' as const, text: '第一段。' },
+    { type: 'paragraph' as const, text: '第二段。' },
+  ]
+  const html = renderZhihuStudioBlocks(input, '01', undefined, { leadRole: 'digest' })
+  expect(html.match(/data-preview-role="digest"/g)).toHaveLength(1)
+  expect(html).toContain('<p data-preview="1" data-preview-role="digest">第一段。</p>')
+  expect(html).toContain('<p data-preview="2">第二段。</p>')
+  expect(renderZhihuStudioBlocks(input, '01')).not.toContain('data-preview-role')
+})
+
+test('工作室首张可用配图可按需标记共享封面角色', () => {
+  const input = [
+    { type: 'paragraph' as const, text: '开场。' },
+    { type: 'figure' as const, file: '', title: '', script: '', caption: '占位图' },
+    { type: 'figure' as const, file: 'first.png', title: '', script: '', caption: '首图' },
+    { type: 'figure' as const, file: 'second.png', title: '', script: '', caption: '第二张' },
+  ]
+  const html = renderZhihuStudioBlocks(input, '01', undefined, { figureRole: 'cover' })
+  expect(html.match(/data-preview-role="cover"/g)).toHaveLength(1)
+  expect(html).toContain('<img loading="lazy" decoding="async" data-preview-role="cover" src="/wechat-article-images/01/first.png"')
+  expect(html).toContain('<img loading="lazy" decoding="async" src="/wechat-article-images/01/second.png"')
+  expect(renderZhihuStudioBlocks(input, '01')).not.toContain('data-preview-role')
 })

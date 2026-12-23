@@ -9,6 +9,7 @@ import { calendarDay } from '../lib/labels.ts'
 import { firstWorkRow, keepKit, matchesListStage } from '../lib/queueAttention.ts'
 import { STAGES, type Stage } from '../../../src/core/status.ts'
 import type { DeskRow } from './useDeskListNav.ts'
+import { takeJustCreated } from './justCreated.ts'
 
 const pathOnly = (value: string) => value.split(/[?#]/)[0] ?? ''
 
@@ -64,6 +65,19 @@ export function DeskList<T extends DeskRow>({
   )
   const activeId = id ?? ''
   const activeRow = id ? rows?.find((row) => row.id === id) : undefined
+  // 新建稿件后第一份取回的列表里，把刚创建的那一行展开一次（350ms standard spatial）。
+  const [justCreated, setJustCreated] = useState<string | null>(null)
+  const justTimer = useRef<number | null>(null)
+  useEffect(() => {
+    const created = takeJustCreated()
+    if (!created) return
+    setJustCreated(created)
+    if (justTimer.current) window.clearTimeout(justTimer.current)
+    justTimer.current = window.setTimeout(() => setJustCreated(null), 1200)
+  }, [rows])
+  useEffect(() => () => {
+    if (justTimer.current) window.clearTimeout(justTimer.current)
+  }, [])
   // 换筛选时维持当前稿件不变：只换 query 里的 stage，不换 pathname 里的 id。
   // 当前稿件即便不属于新筛选，中栏和右栏仍留在原地；左栏变成只显示新筛选的稿件。
   // 没有选中稿时用列表路径，由 useOpenFirstRow 负责后续自动打开第一篇。
@@ -135,7 +149,7 @@ export function DeskList<T extends DeskRow>({
   const listEmpty = loaded && visible.length === 0
 
   return (
-    <div className="pane-list-scroll" ref={scrollRef} role="region" aria-label={label}>
+    <div className="pane-list-scroll scroll-fade-y" ref={scrollRef} role="region" aria-label={label}>
       {loaded ? (
         <StatusFilter
           pathname={filterPath}
@@ -154,7 +168,14 @@ export function DeskList<T extends DeskRow>({
       {visible.length > 0 ? (
         <ul className="pick-list" aria-label={label}>
           {visible.map((row) => (
-            <li key={row.id} data-list-row={row.id}>
+            <li
+              key={row.id}
+              data-list-row={row.id}
+              className={justCreated === row.id ? 'is-just-created' : undefined}
+              onAnimationEnd={(event) => {
+                if (event.target === event.currentTarget && justCreated === row.id) setJustCreated(null)
+              }}
+            >
               <Link
                 to={keepKit(href(row), search)}
                 data-doc-link=""

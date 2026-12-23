@@ -1,4 +1,4 @@
-import { BookOpen, Plus } from 'lucide-react'
+import { BookOpen, LoaderCircle, Plus } from 'lucide-react'
 import type { Ref } from 'react'
 import { useCopy } from '../lib/locale.tsx'
 
@@ -31,7 +31,11 @@ export function ChannelSpine({
         ) : null}
         {onCreate ? (
           <button type="button" className="channel-spine-new" disabled={creating} aria-busy={creating || undefined} onClick={onCreate}>
-            <Plus className="size-3.5" aria-hidden />
+            {creating ? (
+              <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+            ) : (
+              <Plus className="size-3.5" aria-hidden />
+            )}
             {copy.newManuscript}
           </button>
         ) : null}

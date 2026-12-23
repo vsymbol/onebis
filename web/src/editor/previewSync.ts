@@ -1,6 +1,34 @@
 import { flushSync } from 'react-dom'
+import { PREVIEW_FAR_DISTANCE, PREVIEW_ROLE, previewRolesFor, type PreviewRole } from '../../../src/core/preview.ts'
 
 const PREVIEW_HOST = '.phone-body, .outbox-block-body, .phone, .preview-stage, .pane-preview'
+
+/**
+ * 场景切换时连续变形的共享角色。角色由组件统一用 data-preview-role 标记。
+ * 每个平台按一次配对最多共享 5 个角色，只连接轨迹同向、不会互相横穿的部位。
+ */
+const ROLE_VIEW_NAME: Record<PreviewRole, string> = {
+  surface: 'preview-surface',
+  cover: 'preview-cover',
+  title: 'preview-title',
+  avatar: 'preview-avatar',
+  author: 'preview-author',
+  meta: 'preview-meta',
+  digest: 'preview-digest',
+  body: 'preview-body',
+}
+
+function sceneName(scene: HTMLElement): string {
+  const holder = scene.matches('[data-preview-scene]') ? scene : scene.querySelector<HTMLElement>('[data-preview-scene]')
+  return holder?.dataset.previewScene ?? ''
+}
+
+function platformName(scene: HTMLElement): string {
+  const holder = scene.matches('[data-platform]') ? scene : scene.querySelector<HTMLElement>('[data-platform]')
+  return holder?.dataset.platform ?? ''
+}
+
+let activeMorphCleanup: (() => void) | null = null
 
 let scrollToken = 0
 let scrollClock: HTMLElement | null = null
@@ -80,45 +108,230 @@ function easePreviewScroll(scroller: HTMLElement, target: number) {
   requestAnimationFrame(step)
 }
 
+type PreviewDirection = 'forward' | 'back'
+
+type RoleCandidates = Map<PreviewRole, HTMLElement>
+
+function firstShown(scene: HTMLElement, selector: string): HTMLElement | null {
+  const hits = [...scene.querySelectorAll<HTMLElement>(selector)]
+  return hits.find((el) => shown(el)) ?? null
+}
+
+function roleCandidates(scene: HTMLElement, roles: readonly PreviewRole[]): RoleCandidates {
+  const found: RoleCandidates = new Map()
+  for (const role of roles) {
+    const hit = firstShown(scene, `[data-preview-role="${role}"]`)
+    if (!hit) continue
+    let visual: HTMLElement = hit
+    if (role === 'cover' && !(hit instanceof HTMLImageElement)) {
+      const img = hit.querySelector<HTMLImageElement>('img')
+      if (img && shown(img)) visual = img
+    }
+    found.set(role, visual)
+  }
+  return found
+}
+
+function centerOf(el: HTMLElement): { x: number; y: number } {
+  const box = el.getBoundingClientRect()
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+}
+
 /**
- * 屏幕里的场景切换。外框固定，不参加这次过渡。
- * 四场景的内容高低差很大，元素级过渡在预览这种带滚动区的子树里会因子节点布局变化
- * 被浏览器判为「布局预检失败」并整次跳过；改用整页视图过渡，只给封面和标题具名，
- * 其余节点在根快照里即时落位，视觉上仍然只有这两块在连续变形。
- * 浏览器没有视图过渡时，场景直接换。
+ * 用共享角色的中心位移判断近距/远距：旧场景位置必须在 DOM 换掉之前取，否则会读到脱离文档的零矩形；
+ * 纵向换算回场景内容坐标，避免旧场景滚动位置把本来同向的近距切换误判成远距。
  */
-export function morphPreview(root: Element | null | undefined, update: () => void) {
+function captureCenters(
+  candidates: RoleCandidates,
+  scroller: HTMLElement,
+): Map<PreviewRole, { x: number; y: number }> {
+  const scrollTop = scroller.scrollTop
+  const centers = new Map<PreviewRole, { x: number; y: number }>()
+  for (const [role, el] of candidates) {
+    if (role === 'surface') continue
+    const center = centerOf(el)
+    centers.set(role, { x: center.x, y: center.y + scrollTop })
+  }
+  return centers
+}
+
+function travelDistance(
+  oldCenters: Map<PreviewRole, { x: number; y: number }>,
+  newCandidates: RoleCandidates,
+): number {
+  let max = 0
+  for (const [role, a] of oldCenters) {
+    const newEl = newCandidates.get(role)
+    if (!newEl) continue
+    const b = centerOf(newEl)
+    max = Math.max(max, Math.hypot(a.x - b.x, a.y - b.y))
+  }
+  return max
+}
+
+function playSceneFallback(scene: HTMLElement, direction: PreviewDirection) {
+  if (typeof scene.animate !== 'function') return undefined
+  const offset = direction === 'back' ? -10 : 10
+  return scene.animate(
+    [
+      { opacity: 0.4, transform: `translateX(${offset}px)` },
+      { opacity: 1, transform: 'translateX(0)' },
+    ],
+    {
+      duration: Number.parseFloat(motionToken('--duration-enter')) || 220,
+      easing: motionToken('--ease-effect') || 'cubic-bezier(0.22, 1, 0.36, 1)',
+    },
+  )
+}
+
+/**
+ * 屏幕里的场景切换。过渡作用域挂在屏幕的滚动容器上（Element.startViewTransition）：
+ * 只捕获预览视口内的子树，外框、切换条和编辑器其他区域不拍快照、不暂停渲染。
+ * 作用域根节点负责旧场景淡出、新场景淡入并沿切换方向轻移入位；
+ * 容器、标题、封面、头像、账号名、日期、摘要和正文按平台配对表共享同名，
+ * 由视图过渡连续变形归位；只在一端出现时淡入或淡出。
+ * 共享角色最大位移超过阈值时切换到远距档（440ms 缓入缓出），所有曲线都无超调。
+ * 浏览器没有元素级视图过渡时，新场景在预览区内做一次轻微淡入上移。
+ */
+export function morphPreview(
+  root: Element | null | undefined,
+  update: () => void,
+  direction: PreviewDirection = 'forward',
+  nextScene?: string,
+): Promise<void> {
   const scene = root instanceof HTMLElement ? root : null
-  const scroller = scene?.closest('.device-screen-content') ?? scene?.closest('.pane-preview')?.querySelector('.device-screen-content') ?? scene?.closest('.device-screen')
+  const scroller = scene?.closest('.device-screen-content')
   const resetScroll = () => {
     if (scroller instanceof HTMLElement) scroller.scrollTop = 0
   }
   const releaseFollow = holdPreviewSync()
-  const start = typeof document.startViewTransition === 'function' ? document.startViewTransition : undefined
-  if (!scene || typeof start !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  // 连续切换场景时上一次过渡直接跳过，先把自己加的类名和内联样式清干净。
+  activeMorphCleanup?.()
+  type ScopedViewTransition = { startViewTransition?: (update: () => void) => ViewTransition }
+  const scope = scroller instanceof HTMLElement ? scroller as HTMLElement & ScopedViewTransition : null
+  const start = scope && typeof scope.startViewTransition === 'function' ? scope.startViewTransition : undefined
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!scene || !(scroller instanceof HTMLElement) || !start || reduced) {
     update()
     resetScroll()
     releaseFollow()
-    return
+    if (scene && !start && !reduced) playSceneFallback(scene, direction)
+    return Promise.resolve()
   }
-  scene.classList.add('is-scene-morph')
-  document.documentElement.classList.add('is-preview-morph')
+
+  const styled = new Map<HTMLElement, Map<string, { value: string; priority: string }>>()
+  const styleProp = (el: HTMLElement, prop: string, value: string) => {
+    let props = styled.get(el)
+    if (!props) {
+      props = new Map()
+      styled.set(el, props)
+    }
+    if (!props.has(prop)) props.set(prop, { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) })
+    el.style.setProperty(prop, value)
+  }
+  const restoreStyles = () => {
+    for (const [el, props] of styled) {
+      for (const [prop, previous] of props) {
+        if (previous.value) el.style.setProperty(prop, previous.value, previous.priority)
+        else el.style.removeProperty(prop)
+      }
+    }
+    styled.clear()
+  }
+
+  // 过渡状态只挂在预览滚动容器上，不修改 html/body，页面其他区域不参与样式失效或重绘。
+  const previousAttrs = new Map<string, string | null>()
+  const setAttr = (name: string, value: string) => {
+    if (!previousAttrs.has(name)) previousAttrs.set(name, scroller.getAttribute(name))
+    if (value) scroller.setAttribute(name, value)
+    else scroller.removeAttribute(name)
+  }
+  const restoreAttrs = () => {
+    for (const [name, value] of previousAttrs) {
+      if (value === null) scroller.removeAttribute(name)
+      else scroller.setAttribute(name, value)
+    }
+    previousAttrs.clear()
+  }
+
+  const fromName = sceneName(scene)
+  const toName = nextScene ?? fromName
+  const platform = platformName(scene)
+  // 旧场景已经滚离顶部时，标题/封面等具名角色的快照盒子会落在视口上方（偏移等于 scrollTop），
+  // 而新场景会重置到顶部；继续同名变形会把内容从屏幕外整段拖回来，末段再急促归位。
+  // 这种源状态只对预览视口做原地交叉淡化，不建立共享角色。
+  const scrolledSource = scroller.scrollTop > 4
+  const allowedRoles = scrolledSource ? [] : previewRolesFor(platform, fromName, toName)
+  const oldCandidates = roleCandidates(scene, allowedRoles)
+  const oldCenters = captureCenters(oldCandidates, scroller)
+  // 容器快照限制在预览视口内，不让整篇正文的滚动高度把过渡目标拉出屏幕。
+  const surfaceHeight = `${scroller.clientHeight}px`
+  const capSurface = (candidates: RoleCandidates) => {
+    const surface = candidates.get('surface')
+    if (surface) styleProp(surface, 'max-height', surfaceHeight)
+  }
+  for (const [role, el] of oldCandidates) styleProp(el, 'view-transition-name', ROLE_VIEW_NAME[role])
+  capSurface(oldCandidates)
+  // 容器自身底色不进入根快照：不透明底会压在容器层上方盖住卡片；改由作用域底色承接新场景底色。
+  styleProp(scroller, 'background-color', 'transparent')
+  // 手机外框用 CSS zoom 适配可用空间。Chromium 的元素级过渡伪树会把外框这层 zoom 再乘一次，
+  // 快照整体比真实内容小一圈，过渡清理时跳回真实尺寸；把外框 zoom 交给伪树取倒数抵消。
+  const deviceScale = previewScrollScale(scroller)
+  if (Math.abs(deviceScale - 1) > 0.0001) styleProp(scroller, '--preview-vt-zoom', String(1 / deviceScale))
+  const hadScopeClass = scroller.classList.contains('is-preview-vt-scope')
+  const hadMorphClass = scroller.classList.contains('is-preview-morph')
+  scroller.classList.add('is-preview-vt-scope', 'is-preview-morph')
+  setAttr('data-preview-dir', direction)
+  setAttr('data-preview-mode', scrolledSource ? 'crossfade' : 'morph')
+  setAttr('data-preview-cover-to', toName === 'share' ? 'thumb' : 'banner')
+
+  let settle!: () => void
+  const done = new Promise<void>((resolve) => { settle = resolve })
   let cleared = false
   const clear = () => {
     if (cleared) return
     cleared = true
-    scene.classList.remove('is-scene-morph')
-    document.documentElement.classList.remove('is-preview-morph')
+    if (activeMorphCleanup === clear) activeMorphCleanup = null
+    restoreStyles()
+    restoreAttrs()
+    if (!hadScopeClass) scroller.classList.remove('is-preview-vt-scope')
+    if (!hadMorphClass) scroller.classList.remove('is-preview-morph')
     releaseFollow()
+    settle()
   }
+  activeMorphCleanup = clear
+
   let ran = false
   try {
-    const transition = start.call(document, () => {
+    const transition = start.call(scroller, () => {
       ran = true
       flushSync(update)
       resetScroll()
+      // 新场景切换后的容器底色先按自然样式读取，再压回透明，避免底色进入新快照盖住容器层。
+      scroller.style.removeProperty('background-color')
+      styleProp(scroller, '--preview-vt-bg', getComputedStyle(scroller).backgroundColor)
+      styleProp(scroller, 'background-color', 'transparent')
+      const nextScene = scroller.querySelector<HTMLElement>('.preview-scene') ?? scene
+      const nextName = sceneName(nextScene) || toName
+      const nextRoles = scrolledSource
+        ? []
+        : previewRolesFor(platform || platformName(nextScene), fromName || sceneName(scene), nextName)
+      const newCandidates = roleCandidates(nextScene, nextRoles)
+      for (const [role, el] of newCandidates) styleProp(el, 'view-transition-name', ROLE_VIEW_NAME[role])
+      capSurface(newCandidates)
+      const enter = [...newCandidates.keys()].filter((role) => !oldCandidates.has(role)).map((role) => ROLE_VIEW_NAME[role])
+      const exit = [...oldCandidates.keys()].filter((role) => !newCandidates.has(role)).map((role) => ROLE_VIEW_NAME[role])
+      setAttr('data-preview-enter', enter.join(' '))
+      setAttr('data-preview-exit', exit.join(' '))
+      const travel = travelDistance(oldCenters, newCandidates)
+      setAttr('data-preview-tier', travel > PREVIEW_FAR_DISTANCE ? 'far' : 'near')
     })
-    transition.finished.then(clear, clear)
+    // 元素级视图过渡在个别渲染环境里会被浏览器中止；此时 DOM 已落定，补一次预览区内的轻淡入。
+    const fallback = transition.ready.then(undefined, () => {
+      if (cleared || !ran) return
+      return playSceneFallback(scroller.querySelector<HTMLElement>('.preview-scene') ?? scene, direction)?.finished
+    })
+    Promise.allSettled([fallback, transition.finished]).then(clear)
   } catch {
     clear()
     if (!ran) {
@@ -126,6 +339,7 @@ export function morphPreview(root: Element | null | undefined, update: () => voi
       resetScroll()
     }
   }
+  return done
 }
 
 export function previewHits(root: ParentNode, anchor: string): HTMLElement[] {
@@ -203,7 +417,7 @@ function alignTops(scroller: HTMLElement, source: HTMLElement, target: HTMLEleme
   const sourceBox = source.getBoundingClientRect()
   const targetBox = target.getBoundingClientRect()
   const viewportHeight = scroller.getBoundingClientRect().height
-  const bar = scroller.closest('.device-screen')?.querySelector('.device-switch') ?? scroller.querySelector('.device-switch')
+  const bar = scroller.closest('.device-screen')?.querySelector<HTMLElement>(':scope > .device-switch') ?? null
   const switchBottom = bar instanceof HTMLElement ? bar.getBoundingClientRect().bottom : null
   // 场景切换盖住屏幕顶时，内容停在切换条下面。正文块始终按顶边对齐。
   // 配图这类普通字段高出屏幕、预览里的那一块又放得进画面时，顶边滚出上沿后停在画面上沿。
@@ -427,7 +641,7 @@ function syncPreview(root: HTMLElement, anchor: string, editRoot: ParentNode | n
     const target = useCard ? previewBrick(hits) : hits[0]
     if (!target) return
     const pane = root.closest('.pane-preview')
-    const screen = target.closest('.device-screen-content') ?? target.closest('.device-screen')
+    const screen = target.closest('.device-screen-content')
     const scroller = screen instanceof HTMLElement
       ? screen
       : pane instanceof HTMLElement

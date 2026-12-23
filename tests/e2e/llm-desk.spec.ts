@@ -527,7 +527,7 @@ test('差异编辑按句子展示十处改动，单滚动并可预览部分采�
         })
         .map((element) => element.className)
     })
-    expect(scrollers).toEqual(['llm-write-body scroll-edge'])
+    expect(scrollers).toEqual(['llm-write-body scroll-fade-y'])
     const head = review.locator('.llm-write-head')
     const footer = review.locator('.llm-review-footer')
     const headBefore = await head.boundingBox()

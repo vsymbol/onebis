@@ -18,8 +18,9 @@ const SIZE = {
   md: 'h-7.5 rounded-sm px-3 text-sm',
 } as const
 
+/** 按压与松手分层：底色/描边走 effects fast，scale 松手走 expressive fast、按下走 press；与触感层共用 --press-scale / --press-damp。 */
 export const controlMotion =
-  'duration-(--duration-spring) ease-spring active:scale-97 active:duration-(--duration-press) active:ease-press motion-reduce:active:scale-100'
+  'duration-(--duration-exp-fast) ease-(--ease-exp-fast) active:scale-97 active:duration-(--duration-press) active:ease-press motion-reduce:active:scale-100'
 
 export type ButtonVariant = keyof typeof VARIANT
 export type ButtonSize = keyof typeof SIZE
@@ -40,7 +41,7 @@ function sizeClass(size: ButtonSize, className?: string) {
 
 export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md', className?: string) {
   return cn(
-    'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-[color,background-color,transform] disabled:active:scale-100',
+    'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-[color,background-color,scale] disabled:active:scale-100',
     controlMotion,
     VARIANT[variant],
     sizeClass(size, className),

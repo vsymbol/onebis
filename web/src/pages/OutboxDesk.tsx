@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
-import { ArrowDown, ArrowUp, AtSign, Hash, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, AtSign, FolderOpen, Hash, X } from 'lucide-react'
 import type { Block } from '../../../src/core/blocks.ts'
 import { blocksText, esc, renderMarkdownBlocks, renderZhihuBlocks, renderZhihuStudioBlocks } from '../../../src/core/blocks.ts'
 import { editGroup } from '../../../src/core/editHistory.ts'
 import { labeledText } from '../../../src/core/revisions.ts'
-import { HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_TITLE, PREVIEW_ROLE, previewRolesFor } from '../../../src/core/preview.ts'
 import { blockCopiesMarkdown, isBlockLine, type BlockLine } from '../../../src/core/ship.ts'
 import { OUTBOX_LINES, type OutboxLine, type PlainLine } from '../../../src/core/outboxRoutes.ts'
 import { imageLimits, isImageLine } from '../../../src/core/kindBase.ts'
@@ -40,10 +40,10 @@ import { advanceFieldBaseline, mergeFields } from '../editor/manuscriptMerge.ts'
 import { ManuscriptStatus, imageStatus, postStatus, textStatus } from '../components/ManuscriptStatus.tsx'
 import { copyHtml, copyText, plainFromHtml } from '../lib/shipPng.ts'
 import { Button } from '../ui/Button'
-import { ImageLightbox } from '../components/ImageLightbox.tsx'
+import { notify } from '../ui/Toast'
 import { studioScrollKey, useStudioScrollRestoration } from '../lib/scrollRestoration.ts'
 import { noteCopied } from '../lib/events.tsx'
-import { deskClientId, getJson, mediaAssetUrl, postJson, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
+import { deskClientId, getJson, mediaAssetUrl, postJson, revealMedia, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
 import { lineStandardsQuery, outboxCheckQuery, outboxDocQuery, outboxListQuery, queryClient } from '../lib/query.ts'
 import { registerDeskRoute } from '../lib/deskRouteTarget.ts'
 import { ShipPanel } from '../components/ShipPanel.tsx'
@@ -68,7 +68,7 @@ import { ImageThumb, ImageUploadButton, RemoveImageButton } from '../components/
 import { hasPublishField, platformContent } from '../../../src/core/platformContent.ts'
 import { postSegmentBody, postSegmentImages, postSegmentTopics, type PostSegment } from '../../../src/core/postSegments.ts'
 import { OutboxPreview } from '../editor/OutboxPreview.tsx'
-import { BlockPlatformPreview } from '../editor/BlockPlatformPreview.tsx'
+import { BlockPlatformPreview, previewCoverFromFirstFigure } from '../editor/BlockPlatformPreview.tsx'
 import { createImageSelection } from '../editor/PostPreview.tsx'
 
 type Row = {
@@ -176,12 +176,16 @@ function TopicChips({
           if (draft.trim()) commit(draft)
         }}
       />
-      {max != null ? (
-        <span className={`muted${topics.length > max ? ' ship-count-over' : ''}`}>
-          {topics.length} / {max}
-        </span>
-      ) : null}
     </div>
+  )
+}
+
+/** 字段底部的计数，超限时变红加粗。 */
+function FieldCount({ count, max }: { count: number; max: number }) {
+  return (
+    <span className={`body-stats muted${count > max ? ' ship-count-over' : ''}`}>
+      {count} / {max}
+    </span>
   )
 }
 
@@ -296,7 +300,6 @@ function ItemDoc({
       restorePlain(value)
     },
   })
-  const [zoomSrc, setZoomSrc] = useState('')
   const [currentSection, setCurrentSection] = useState('')
   const bodyInputRef = useRef<HTMLTextAreaElement>(null)
   const file = outboxFile(line, id)
@@ -514,7 +517,11 @@ function ItemDoc({
 
   // 标题与正文和其他产线共用同一张稿纸卡片。平台只换字段内容与限额，不再各写一套字段外壳。
   const titleField = (
-    <BodyCard name={isPost ? copy.outbox.manageName : metaLabel(copy, titleLabel(line))} tone={isPost ? 'gray' : 'head'}>
+    <BodyCard
+      name={isPost ? copy.outbox.manageName : metaLabel(copy, titleLabel(line))}
+      tone={isPost ? 'gray' : 'head'}
+      foot={image ? <FieldCount count={titleCount} max={image.titleMax} /> : undefined}
+    >
       <Field>
         <MarkedField
           generated={detail.generated}
@@ -537,11 +544,6 @@ function ItemDoc({
             if (title.trim() && title !== adopted.current.title) save()
           }}
         />
-        {image ? (
-          <span className={`body-stats muted${titleCount > image.titleMax ? ' ship-count-over' : ''}`}>
-            {titleCount} / {image.titleMax}
-          </span>
-        ) : null}
       </Field>
     </BodyCard>
   )
@@ -620,7 +622,11 @@ function ItemDoc({
   }
 
   const plainBodyField = (
-    <BodyCard name={isPlainPost ? '' : copy.field.body} tone="paragraph">
+    <BodyCard
+      name={isPlainPost ? '' : copy.field.body}
+      tone="paragraph"
+      foot={bodyMax && !isPost ? <FieldCount count={bodyCount} max={bodyMax} /> : undefined}
+    >
       <Field>
         <div className={isPlainPost ? 'post-composer' : undefined} data-edit={isPlainPost ? FIELD_ANCHOR.body : undefined}>
           <MarkedField
@@ -676,11 +682,6 @@ function ItemDoc({
             </>
           ) : null}
         </div>
-        {bodyMax && !isPost ? (
-          <span className={`body-stats muted${bodyCount > bodyMax ? ' ship-count-over' : ''}`}>
-            {bodyCount} / {bodyMax}
-          </span>
-        ) : null}
       </Field>
     </BodyCard>
   )
@@ -762,20 +763,6 @@ function ItemDoc({
     void saveQueue.saveNow()
   }
 
-  function saveNote(name: string) {
-    const a = document.createElement('a')
-    a.href = noteImage(name)
-    a.download = name
-    a.click()
-  }
-
-  function downloadImages(): Promise<void> {
-    for (const name of images) {
-      if (name) saveNote(name)
-    }
-    return Promise.resolve()
-  }
-
   const preview = (
     <OutboxPreview
       line={line}
@@ -786,7 +773,6 @@ function ItemDoc({
       images={previewImages}
       imageSelection={imageSelection}
       onRevealImage={revealImageEditor}
-      onZoom={setZoomSrc}
       noTitle={copy.noTitle}
       emptyBody={copy.emptyParen}
       noteImagesLabel={copy.outbox.images}
@@ -937,60 +923,50 @@ function ItemDoc({
                 <BodyCard name={copy.outbox.images} tone="figure">
                   <Field>
                     <div data-edit={FIELD_ANCHOR.images}>
-                      <div className="mb-2 flex items-center gap-2">
-                        <ImageUploadButton
-                          line={line}
-                          id={id}
-                          onUploaded={uploadImages}
-                        />
-                      </div>
                       {images.length === 0 ? (
                         <div className="body-empty">
+                          <ImageUploadButton appearance="tile" line={line} id={id} onUploaded={uploadImages} />
                           <p className="muted">{copy.outbox.noImages}</p>
                         </div>
                       ) : (
-                        <>
-                          <CopyButton
-                            size="sm"
-                            className="mb-2"
-                            disabled={!exportReady}
-                            idle={images.length > 1 ? copy.outbox.downloadAll : copy.outbox.download}
-                            working={copy.outbox.downloading}
-                            done={copy.outbox.downloaded}
-                            onCopy={downloadImages}
-                          />
-                          <div className="xhs-thumbs">
-                            {images.map((name, i) => (
-                              <ImageThumb
-                                key={name}
-                                index={i}
-                                src={noteImage(name)}
-                                selection={imageSelection}
-                                label={copy.outbox.viewImageN(i + 1)}
-                                coverLabel={i === 0 ? copy.outbox.cover : copy.outbox.imageN(i + 1)}
-                                imageLabel={copy.outbox.imageN(i + 1)}
-                                onSelect={() => selectPreviewImage(i)}
-                              >
+                        <div className="xhs-thumbs">
+                          {images.map((name, i) => (
+                            <ImageThumb
+                              key={name}
+                              index={i}
+                              src={noteImage(name)}
+                              selection={imageSelection}
+                              label={copy.outbox.viewImageN(i + 1)}
+                              coverLabel={i === 0 ? copy.outbox.cover : copy.outbox.imageN(i + 1)}
+                              imageLabel={copy.outbox.imageN(i + 1)}
+                              onSelect={() => selectPreviewImage(i)}
+                            >
+                              <div className="mt-1.5 flex h-8 items-stretch overflow-hidden rounded-mark border border-line-strong bg-surface">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-full min-w-0 flex-1 rounded-none px-1.5"
+                                  title={copy.outbox.openImageHint}
+                                  onClick={() => {
+                                    void revealMedia(line, id, name).catch((error: unknown) => {
+                                      notify(error instanceof Error && error.message ? error.message : copy.outbox.openImageFailed)
+                                    })
+                                  }}
+                                >
+                                  <FolderOpen className="size-3.5" aria-hidden />
+                                  {copy.outbox.openImage}
+                                </Button>
                                 <RemoveImageButton
                                   label={copy.outbox.removeImage}
+                                  className="h-full w-8 shrink-0 rounded-none border-l border-line text-muted transition-colors duration-(--duration-fast) hover:bg-danger/10 hover:text-danger"
                                   onClick={() => changeImages(images.filter((_, index) => index !== i))}
                                 />
-                                <CopyButton
-                                  size="sm"
-                                  className="mt-1.5 w-full"
-                                  disabled={!exportReady}
-                                  idle={copy.outbox.download}
-                                  working={copy.outbox.downloading}
-                                  done={copy.outbox.downloaded}
-                                  onCopy={() => {
-                                    saveNote(name)
-                                    return Promise.resolve()
-                                  }}
-                                />
-                              </ImageThumb>
-                            ))}
-                          </div>
-                        </>
+                              </div>
+                            </ImageThumb>
+                          ))}
+                          <ImageUploadButton appearance="tile" line={line} id={id} onUploaded={uploadImages} />
+                        </div>
                       )}
                     </div>
                   </Field>
@@ -999,7 +975,23 @@ function ItemDoc({
                 {bodyField}
                 {publishMetaFields}
                 {hasPublishField(line, 'topics') ? (
-                  <BodyCard name={copy.field.topics} tone="gray">
+                  <BodyCard
+                    name={copy.field.topics}
+                    tone="gray"
+                    foot={
+                      <>
+                        <CopyButton
+                          size="sm"
+                          disabled={!exportReady || topics.length === 0}
+                          idle={copy.outbox.copyTopics}
+                          onCopy={async () => {
+                            await copyText(formatXhsTopics(topics))
+                          }}
+                        />
+                        {image?.topicsMax != null ? <FieldCount count={topics.length} max={image.topicsMax} /> : null}
+                      </>
+                    }
+                  >
                     <Field>
                       <div data-edit={FIELD_ANCHOR.topics}>
                         <TopicChips
@@ -1012,15 +1004,6 @@ function ItemDoc({
                           }}
                         />
                       </div>
-                      <CopyButton
-                        size="sm"
-                        className="mt-2"
-                        disabled={!exportReady || topics.length === 0}
-                        idle={copy.outbox.copyTopics}
-                        onCopy={async () => {
-                          await copyText(formatXhsTopics(topics))
-                        }}
-                      />
                     </Field>
                   </BodyCard>
                 ) : null}
@@ -1040,7 +1023,6 @@ function ItemDoc({
           </DocHeader>
         </div>
       </DeskPanes>
-      {zoomSrc ? <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc('')} /> : null}
     </>
   )
 }
@@ -1110,12 +1092,17 @@ function BlockItemDoc({
     const chars = [...text]
     return chars.length > 180 ? `${chars.slice(0, 180).join('')}…` : text
   }, [doc.draft])
+  const previewRoles = previewRolesFor(line)
+  const leadRole = previewRoles.includes(PREVIEW_ROLE.digest) ? PREVIEW_ROLE.digest : undefined
+  const figureRole = previewRoles.includes(PREVIEW_ROLE.cover) && previewCoverFromFirstFigure(line, doc.meta.coverFile)
+    ? PREVIEW_ROLE.cover
+    : undefined
   const bodyHtml = useMemo(() => renderZhihuStudioBlocks(doc.draft, id, {
     copy: copy.codeChrome.copy,
     copyCode: copy.codeChrome.copyCode,
     expand: copy.codeChrome.expand,
     code: copy.layout.code,
-  }), [doc.draft, id, copy.codeChrome, copy.layout.code])
+  }, { leadRole, figureRole }), [doc.draft, id, copy.codeChrome, copy.layout.code, leadRole, figureRole])
   const outline = useMemo(() => outboxOutline(spec, doc.draft, copy), [spec, doc.draft, copy])
   const readiness = check ?? detail.readiness
   const exportReady = !doc.dirty && !doc.saving && readiness.exportReady

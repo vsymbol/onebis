@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 
 export type PreviewBodyBlock = { key: string; html: string }
 
@@ -51,12 +51,14 @@ function PreviewBody({ blocks }: { blocks: readonly PreviewBodyBlock[] }) {
 /** 公众号文章标题、账号元信息和正文的共用结构。 */
 export function PreviewArticle({
   title,
+  cover,
   meta,
   bodyBlocks,
   sourceUrl,
   sourceLabel,
 }: {
   title: string
+  cover?: ReactNode
   meta?: ReactNode
   bodyBlocks: readonly PreviewBodyBlock[]
   sourceUrl?: string
@@ -64,7 +66,8 @@ export function PreviewArticle({
 }) {
   return (
     <article className="phone preview-article">
-      <h1 className="phone-title" data-preview={HEAD_TITLE}>
+      {cover}
+      <h1 className="phone-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>
         {title}
       </h1>
       {meta ? <p className="phone-meta">{meta}</p> : null}

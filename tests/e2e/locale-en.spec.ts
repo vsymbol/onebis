@@ -30,10 +30,17 @@ test('英文界面能走写稿、检查和复制，改成中文后刷新仍是�
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page).toHaveTitle('Onebis')
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^system-ui\b/)
 
   await page.getByRole('link', { name: /^WeChat \d/ }).click()
 
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const el = document.querySelector('.preview-article .phone-body')
+      return el ? getComputedStyle(el).fontFamily : ''
+    }),
+  ).toMatch(/^mp-quote, system-ui/)
   await page.locator('.ship-title').hover()
   await expect(page.getByRole('button', { name: 'Write', exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy formatted article' }).first()).toBeVisible()
@@ -42,6 +49,28 @@ test('英文界面能走写稿、检查和复制，改成中文后刷新仍是�
   await page.getByRole('combobox', { name: 'Language' }).click()
   await page.getByRole('option', { name: '中文' }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"Onebis CJK Punctuation"/)
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const el = document.querySelector('.preview-article .phone-body')
+      return el ? getComputedStyle(el).fontFamily : ''
+    }),
+  ).toMatch(/^mp-quote, "Hiragino Sans GB"/)
+  await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.id = 'lang-en-probe'
+    probe.lang = 'en'
+    probe.textContent = '“x”'
+    document.body.append(probe)
+  })
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const probe = document.getElementById('lang-en-probe')
+        return probe ? getComputedStyle(probe).fontFamily : ''
+      }),
+    )
+    .toMatch(/^system-ui\b/)
   await expect(page.getByRole('button', { name: '复制图文' }).first()).toBeVisible()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')

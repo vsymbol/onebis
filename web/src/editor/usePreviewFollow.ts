@@ -40,7 +40,14 @@ export function usePreviewFollow(
     if (!focusRef) edit.addEventListener('focusin', onFocusIn)
     const pane = preview.closest('.pane-preview')
     const observed = pane instanceof HTMLElement ? pane : preview
+    // 首次观测不做自动对齐：页面一打开就把预览滚到标题，会裁掉封面并让第一次场景切换从半截开始。
+    // 之后编辑器滚动、聚焦或手工调用 run 时再按锚点跟随。
+    let firstObservation = true
     const observer = new IntersectionObserver((entries) => {
+      if (firstObservation) {
+        firstObservation = false
+        return
+      }
       if (entries.some((entry) => entry.isIntersecting)) run()
     })
     observer.observe(observed)

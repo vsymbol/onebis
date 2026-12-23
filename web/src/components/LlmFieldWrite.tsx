@@ -531,7 +531,7 @@ export function LlmFieldWrite({
             {phase === 'review' && instruction.trim() ? (
               <p className="llm-ask-label">{copy.write.requirement(instruction.trim())}</p>
             ) : null}
-            <div className="llm-write-body scroll-edge">
+            <div className="llm-write-body scroll-fade-y">
               {reasoning ? (
                 <details
                   className="llm-think"

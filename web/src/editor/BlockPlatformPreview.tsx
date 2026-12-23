@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { HEAD_COVER, HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_COVER, HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import type { Block } from '../../../src/core/blocks.ts'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
 import { hasPublishField, platformContent } from '../../../src/core/platformContent.ts'
@@ -9,7 +9,7 @@ import { useCopy, getLocale } from '../lib/locale.tsx'
 import { publishedTimeLabel } from '../lib/activityView.ts'
 import { calendarDay } from '../lib/labels.ts'
 import { mediaAssetUrl } from '../lib/http.ts'
-import { PreviewSceneContent, usePreviewScene } from './PreviewScenes.tsx'
+import { PreviewSceneContent, previewOpenClick, usePreviewScene } from './PreviewScenes.tsx'
 import { usePreviewIdentity } from './usePreviewIdentity.ts'
 import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton } from './PreviewControls.tsx'
 import { ChevronLeft, ChevronRight, House, Menu, MessageCircle, MoreHorizontal, Plus, Search, Share2, UserRound } from 'lucide-react'
@@ -42,6 +42,11 @@ function ZhihuMainTabs() {
     <PreviewActionButton label={copy.tabMessages} icon={<MessageCircle size={22} aria-hidden />} action="zhihu-main-messages" feedback="preview" showLabel />
     <PreviewActionButton label={copy.zhihuMine} icon={<UserRound size={22} aria-hidden />} action="zhihu-main-me" feedback="preview" showLabel />
   </nav>
+}
+
+/** 信息流封面取正文首图时，详情里那张图也承担同一个封面角色；其余平台用显式封面字段。 */
+export function previewCoverFromFirstFigure(line: string, coverFile: string): boolean {
+  return line === 'appinn' || line === 'zhihu' || (line === 'juejin' && !coverFile)
 }
 
 export type BlockPlatformPreviewProps = {
@@ -112,19 +117,14 @@ export function BlockPlatformPreview({
   const firstFigure = firstFigureIndex >= 0 ? blocks[firstFigureIndex] : undefined
   const firstFigureFile = firstFigure?.type === 'figure' ? firstFigure.file : ''
   const hasCover = hasPublishField(line, 'coverFile')
-  const coverFile = line === 'appinn' || line === 'zhihu'
-    ? firstFigureFile
-    : hasCover ? meta.coverFile : ''
-  // 掘金没有独立封面时才使用正文首图；少数派只使用显式封面字段。
-  const feedCoverFile = line === 'juejin' && !meta.coverFile ? firstFigureFile : coverFile
+  const coverFromFigure = previewCoverFromFirstFigure(line, meta.coverFile)
+  const coverFile = coverFromFigure ? firstFigureFile : hasCover ? meta.coverFile : ''
   const cover = coverFile ? mediaAssetUrl(line, id, coverFile) : ''
-  const feedCover = feedCoverFile ? mediaAssetUrl(line, id, feedCoverFile) : ''
-  const coverAnchor = (line === 'zhihu' || line === 'appinn') && firstFigureIndex >= 0 ? `${firstFigureIndex}` : HEAD_COVER
-  const feedCoverAnchor = line === 'juejin' && !meta.coverFile && firstFigureIndex >= 0 ? `${firstFigureIndex}` : coverAnchor
+  const coverAnchor = coverFromFigure && firstFigureIndex >= 0 ? `${firstFigureIndex}` : HEAD_COVER
   const hasSummary = hasPublishField(line, 'summary')
   const summary = hasSummary ? meta.summary.trim() || excerpt.trim() : excerpt.trim()
   const declaration = allCopy.platformField.declaration.find((option) => option.value === meta.declaration)?.label ?? ''
-  const titleNode = <h2 className="platform-title" data-preview={HEAD_TITLE}>{title || noTitle}</h2>
+  const titleNode = <h2 className="platform-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title || noTitle}</h2>
   const category = hasPublishField(line, 'category') && meta.category ? (
     <span className="article-category" data-preview={`${FIELD_ANCHOR.meta}.category`}>{meta.category}</span>
   ) : null
@@ -164,7 +164,8 @@ export function BlockPlatformPreview({
   ) : null
 
   const detail = (
-    <article className={`outbox-block-preview platform-${line} is-detail`} data-platform={line} data-preview-scene="detail">
+    <article className={`outbox-block-preview platform-${line} is-detail preview-surface-host`} data-platform={line} data-preview-scene="detail">
+      <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
       {line === 'zhihu' ? <ZhihuNativeNav detail={isDetail} onBack={() => setScene('feed')} /> : null}
       {line === 'v2ex' ? (
         <header className="v2ex-topic-header">
@@ -175,7 +176,7 @@ export function BlockPlatformPreview({
             ) : <span>{copy.detail}</span>}
           </div>
           {titleNode}
-          <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} timeline />
+          <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} timeline previewRole />
         </header>
       ) : null}
 
@@ -188,7 +189,7 @@ export function BlockPlatformPreview({
       {line === 'sspai' ? (
         <div className="sspai-title-meta">
           {category}
-          {detailTime ? <time className="sspai-publish-date">{detailTime}</time> : null}
+          {detailTime ? <time className="sspai-publish-date" data-preview-role={PREVIEW_ROLE.meta}>{detailTime}</time> : null}
         </div>
       ) : null}
 
@@ -196,26 +197,26 @@ export function BlockPlatformPreview({
       {!isAnswer && line !== 'v2ex' ? titleNode : null}
 
       {line === 'zhihu' ? <div className="zhihu-author-row">
-        <PreviewAuthor name={accountName} avatarUrl={avatarUrl} />
+        <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
         <PreviewFollowButton />
         <PreviewActionButton label={copy.shareAction} icon={<Share2 size={20} aria-hidden />} action="zhihu-share" feedback="share" />
       </div> : null}
-      {line === 'sspai' ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} /> : null}
+      {line === 'sspai' ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole /> : null}
       {line === 'juejin' ? (
         <div className="juejin-byline">
-          <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} />
+          <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} previewRole />
         </div>
       ) : null}
       {line === 'appinn' ? (
         <div className="appinn-byline">
           {category}
-          {time ? <time>{time}</time> : null}
-          {accountName ? <span className="appinn-author-name">{accountName}</span> : null}
+          {time ? <time data-preview-role={PREVIEW_ROLE.meta}>{time}</time> : null}
+          {accountName ? <span className="appinn-author-name" data-preview-role={PREVIEW_ROLE.author}>{accountName}</span> : null}
         </div>
       ) : null}
 
       {line === 'sspai' && hasCover ? <CoverImage src={cover} alt={title} anchor={HEAD_COVER} /> : null}
-      {line === 'juejin' && hasCover && firstFigureIndex < 0 ? <CoverImage src={cover} alt={title} anchor={HEAD_COVER} /> : null}
+      {line === 'juejin' && cover && !coverFromFigure ? <CoverImage src={cover} alt={title} anchor={HEAD_COVER} /> : null}
       {declarationNode}
       {bodyNode}
 
@@ -250,15 +251,15 @@ export function BlockPlatformPreview({
             <td className="v2ex-topic-avatar-cell">
               {accountName ? (
                 <div className="v2ex-topic-avatar">
-                  <PreviewAuthor name={accountName} avatarUrl={avatarUrl} />
+                  <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
                 </div>
               ) : null}
             </td>
             <td className="v2ex-topic-main">
               {titleNode}
               <p className="v2ex-topic-meta">
-                {accountName ? <span>{accountName}</span> : null}
-                {time ? <time>{time}</time> : null}
+                {accountName ? <span data-preview-role={PREVIEW_ROLE.author}>{accountName}</span> : null}
+                {time ? <time data-preview-role={PREVIEW_ROLE.meta}>{time}</time> : null}
               </p>
             </td>
             <td className="v2ex-topic-count-cell">
@@ -276,10 +277,10 @@ export function BlockPlatformPreview({
           {titleNode}
           <div className="appinn-feed-meta">
             {category}
-            {feedTime ? <time>{feedTime}</time> : null}
+            {feedTime ? <time data-preview-role={PREVIEW_ROLE.meta}>{feedTime}</time> : null}
           </div>
           {summary ? (
-            <p className="preview-summary" data-preview={hasSummary ? `${FIELD_ANCHOR.meta}.summary` : FIELD_ANCHOR.body}>{summary}</p>
+            <p className="preview-summary" data-preview={hasSummary ? `${FIELD_ANCHOR.meta}.summary` : FIELD_ANCHOR.body} data-preview-role={PREVIEW_ROLE.digest}>{summary}</p>
           ) : null}
           <span className="appinn-read-more">{allCopy.preview.readOriginal}<span aria-hidden="true"> →</span></span>
         </div>
@@ -291,16 +292,16 @@ export function BlockPlatformPreview({
         <div className="preview-feed-copy">
           {titleNode}
           {summary ? (
-            <p className="preview-summary" data-preview={hasSummary ? `${FIELD_ANCHOR.meta}.summary` : FIELD_ANCHOR.body}>{summary}</p>
+            <p className="preview-summary" data-preview={hasSummary ? `${FIELD_ANCHOR.meta}.summary` : FIELD_ANCHOR.body} data-preview-role={PREVIEW_ROLE.digest}>{summary}</p>
           ) : null}
           <div className="juejin-feed-footer">
-            <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} />
+            <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} previewRole />
             {category}
             <PreviewActions kind="article" comment={false} save={false} share={false} showLabels={false} />
             {tags}
           </div>
         </div>
-        <FeedCover src={feedCover} alt={title} anchor={feedCoverAnchor} />
+        <FeedCover src={cover} alt={title} anchor={coverAnchor} />
       </div>
     )
   } else if (line === 'sspai') {
@@ -308,7 +309,7 @@ export function BlockPlatformPreview({
       <div className={`preview-feed-body sspai-feed-layout${cover ? ' has-cover' : ''}`}>
         <div className="preview-feed-copy">
           {titleNode}
-          <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} />
+          <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} previewRole />
         </div>
         <FeedCover src={cover} alt={title} />
       </div>
@@ -317,7 +318,7 @@ export function BlockPlatformPreview({
     listContent = (
       <>
         {isAnswer ? <div className="zhihu-question">{titleNode}</div> : titleNode}
-        <PreviewAuthor name={accountName} avatarUrl={avatarUrl} />
+        <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
         <div className={`preview-feed-body zhihu-feed-layout${cover ? ' has-cover' : ''}`}>
           <div className="preview-feed-copy">
             {summary ? (
@@ -339,7 +340,8 @@ export function BlockPlatformPreview({
   </nav>
 
   const list = (
-    <article className={`outbox-block-preview platform-${line} is-${scene}`} data-platform={line} data-preview-scene={scene}>
+    <article className={`outbox-block-preview platform-${line} is-${scene} preview-surface-host preview-open`} data-platform={line} data-preview-scene={scene} onClick={previewOpenClick(() => setScene('detail'))}>
+      <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" />
       {line === 'zhihu' ? <ZhihuNativeNav detail={false} /> : null}
       {line === 'v2ex' && scene === 'node-list' ? <>
         <header className="v2ex-node-header">

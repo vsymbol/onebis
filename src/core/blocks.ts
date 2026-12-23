@@ -1,5 +1,6 @@
 import katex from 'katex'
 import type { ImagePixelSize } from './imageSize.ts'
+import type { PreviewRole } from './preview.ts'
 
 /** 文中配图。file 为空表示图像还没落到稿件里。标题和画面说明只在稿件台使用，图注才进读者看见的正文。 */
 export type FigureRecord = {
@@ -139,6 +140,12 @@ function readingLine(studio: boolean): string {
   return studio ? 'var(--color-line)' : LINE
 }
 const FONT = "'Hiragino Sans GB','PingFang SC',sans-serif"
+/** 工作室预览正文：字体由 .preview-article / .outbox-platform-preview 按语言标记提供。 */
+const PREVIEW_BODY_FONT = 'var(--preview-body-font, var(--font-sans))'
+
+function readingFont(studio: boolean): string {
+  return studio ? PREVIEW_BODY_FONT : FONT
+}
 
 const SIZE = {
   term: '15px',
@@ -424,7 +431,7 @@ function bodyStyle(last: boolean, studio: boolean): string {
   const bottom = last ? BLOCK_GAP : '0.7em'
   if (studio) {
     // 预览正文的排版由 PreviewArticle 的平台声明提供，块稿和短稿共用同一组变量。
-    return `margin:0 0 ${bottom};color:${readingInk(studio)};font-family:var(--preview-body-font, ${FONT});line-height:var(--preview-body-line, 1.85);font-size:var(--preview-body-size, ${SIZE.body});`
+    return `margin:0 0 ${bottom};color:${readingInk(studio)};font-family:${PREVIEW_BODY_FONT};line-height:var(--preview-body-line, 1.85);font-size:var(--preview-body-size, ${SIZE.body});`
   }
   return `margin:0 0 ${bottom};color:${readingInk(studio)};font-family:${FONT};line-height:1.85;font-size:${SIZE.body};`
 }
@@ -533,7 +540,7 @@ export function renderStudioBlockEntries(
  * 这里只做转义和保留换行，不再另写一套预览结构。
  */
 export function renderPreviewText(text: string, anchor?: string): string {
-  return `<p${anchor ? ` data-preview="${esc(anchor)}"` : ''} style="margin:0;white-space:pre-wrap;color:inherit;font-family:var(--preview-body-font, ${FONT});line-height:var(--preview-body-line, 1.85);font-size:var(--preview-body-size, ${SIZE.body});">${esc(text)}</p>`
+  return `<p${anchor ? ` data-preview="${esc(anchor)}"` : ''} style="margin:0;white-space:pre-wrap;color:inherit;font-family:${PREVIEW_BODY_FONT};line-height:var(--preview-body-line, 1.85);font-size:var(--preview-body-size, ${SIZE.body});">${esc(text)}</p>`
 }
 
 export function embedArticleImages(html: string, images: { file: string; dataUrl: string }[], articleId = ''): string {
@@ -552,8 +559,8 @@ function mark(anchor: string | undefined): string {
 function renderPendingFigure(figure: FigureRecord, margin: string, anchor: string | undefined, studio: boolean): string {
   const title = figure.title.trim() ? renderInline(figure.title, studio) : ''
   const script = figure.script.trim() ? renderInline(figure.script, studio) : ''
-  const titleHtml = `<p${mark(anchor ? `${anchor}.title` : undefined)} style="margin:8px 0 0;min-height:1.45em;color:${readingInk(studio)};font-family:${FONT};font-size:${SIZE.body};font-weight:600;line-height:1.45;text-align:center;">${title}</p>`
-  const frame = `<div${mark(anchor ? `${anchor}.script` : undefined)} style="box-sizing:border-box;min-height:9em;margin:0;padding:12px 14px;background:${readingFill(studio)};border:1px solid ${readingLine(studio)};border-radius:${FIGURE_RADIUS_PX}px;color:${readingMuted(studio)};font-family:${FONT};font-size:${SIZE.caption};line-height:1.6;white-space:pre-wrap;">${script}</div>`
+  const titleHtml = `<p${mark(anchor ? `${anchor}.title` : undefined)} style="margin:8px 0 0;min-height:1.45em;color:${readingInk(studio)};font-family:${readingFont(studio)};font-size:${SIZE.body};font-weight:600;line-height:1.45;text-align:center;">${title}</p>`
+  const frame = `<div${mark(anchor ? `${anchor}.script` : undefined)} style="box-sizing:border-box;min-height:9em;margin:0;padding:12px 14px;background:${readingFill(studio)};border:1px solid ${readingLine(studio)};border-radius:${FIGURE_RADIUS_PX}px;color:${readingMuted(studio)};font-family:${readingFont(studio)};font-size:${SIZE.caption};line-height:1.6;white-space:pre-wrap;">${script}</div>`
   return `<figure style="margin:${margin};padding:0;">${frame}${titleHtml}</figure>`
 }
 
@@ -573,7 +580,7 @@ function renderFigure(
   }
   if (!ready) return renderPendingFigure(figure, margin, anchor, studio)
   const figcaption = captionHtml
-    ? `<figcaption${mark(anchor ? `${anchor}.caption` : undefined)} style="margin:10px 0 0;color:${readingMuted(studio)};font-size:${SIZE.caption};line-height:1.6;font-family:${FONT};">${captionHtml}</figcaption>`
+    ? `<figcaption${mark(anchor ? `${anchor}.caption` : undefined)} style="margin:10px 0 0;color:${readingMuted(studio)};font-size:${SIZE.caption};line-height:1.6;font-family:${readingFont(studio)};">${captionHtml}</figcaption>`
     : ''
   const imgRadius = isBitmapFigure(figure.file) ? `border-radius:${FIGURE_RADIUS_PX}px;` : ''
   const imagePath = articleId ? `${esc(articleId)}/${esc(figure.file)}` : esc(figure.file)
@@ -654,7 +661,7 @@ function renderCodeBlock(
   const codeFill = readingFill(studio)
   const codeMuted = readingMuted(studio)
   const caption = studio || declared
-    ? `<figcaption${studio ? ' class="code-block-head"' : ''} style="margin:0;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid ${codeBorder};background:${codeFill};color:${codeMuted};font-family:${FONT};font-size:12px;line-height:1.4;"><span${studio ? ' class="code-block-language"' : ''}>${esc(language || fallbackLanguage)}</span>${actions}</figcaption>`
+    ? `<figcaption${studio ? ' class="code-block-head"' : ''} style="margin:0;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid ${codeBorder};background:${codeFill};color:${codeMuted};font-family:${readingFont(studio)};font-size:12px;line-height:1.4;"><span${studio ? ' class="code-block-language"' : ''}>${esc(language || fallbackLanguage)}</span>${actions}</figcaption>`
     : ''
   return `<figure${mark(anchor)}${figureClass}${languageAttribute} style="margin:0.2em 0 ${BLOCK_GAP};padding:0;overflow:hidden;border:1px solid ${codeBorder};border-radius:6px;background:${codePaper};">${caption}<pre${studio ? ' class="code-block-scroll"' : ''} style="margin:0;padding:12px 14px;background:${codePaper};color:${codeInk};font-family:${CODE_FONT};font-size:13px;line-height:1.6;tab-size:2;white-space:pre;${studio ? '' : 'overflow:auto;'}"><code${studio ? ' class="code-block-source" data-code-source' : ''} style="font:inherit;white-space:inherit;">${highlightCode(block.text, declared, studio)}</code></pre></figure>`
 }
@@ -670,11 +677,11 @@ function renderBlock(
 ): string {
   switch (b.type) {
     case 'section':
-      return `<section${mark(anchor)} style="margin:2.2em 0 1em;padding:14px 16px;background:${INK};"><h2 style="margin:0;font-family:${FONT};font-size:${SIZE.section};color:#fff;font-weight:600;line-height:1.35;"><span style="color:${BRICK};margin-right:0.4em;">${esc(b.no)}</span>${studio ? renderInline(b.title, true) : esc(b.title)}</h2></section>`
+      return `<section${mark(anchor)} style="margin:2.2em 0 1em;padding:14px 16px;background:${INK};"><h2 style="margin:0;font-family:${readingFont(studio)};font-size:${SIZE.section};color:#fff;font-weight:600;line-height:1.35;"><span style="color:${BRICK};margin-right:0.4em;">${esc(b.no)}</span>${studio ? renderInline(b.title, true) : esc(b.title)}</h2></section>`
     case 'term':
-      return `<p style="margin:0 0 ${BLOCK_GAP};padding:12px 14px;background:${readingFill(studio)};font-family:${FONT};line-height:1.7;"><span${mark(anchor ? `${anchor}.name` : undefined)} style="font-weight:600;color:${readingInk(studio)};font-size:${SIZE.term};margin-right:0.5em;">${studio ? renderInline(b.name, true) : esc(b.name)}&nbsp;</span><span${mark(anchor ? `${anchor}.text` : undefined)} style="font-size:${SIZE.term};color:${readingMuted(studio)};">${renderInline(b.text, studio)}</span></p>`
+      return `<p style="margin:0 0 ${BLOCK_GAP};padding:12px 14px;background:${readingFill(studio)};font-family:${readingFont(studio)};line-height:1.7;"><span${mark(anchor ? `${anchor}.name` : undefined)} style="font-weight:600;color:${readingInk(studio)};font-size:${SIZE.term};margin-right:0.5em;">${studio ? renderInline(b.name, true) : esc(b.name)}&nbsp;</span><span${mark(anchor ? `${anchor}.text` : undefined)} style="font-size:${SIZE.term};color:${readingMuted(studio)};">${renderInline(b.text, studio)}</span></p>`
     case 'heading':
-      return `<h3${mark(anchor)} style="margin:2em 0 0.35em;font-family:${FONT};font-size:${SIZE.body};color:${readingInk(studio)};font-weight:600;line-height:1.4;">${renderInline(b.text, studio)}</h3>`
+      return `<h3${mark(anchor)} style="margin:2em 0 0.35em;font-family:${readingFont(studio)};font-size:${SIZE.body};color:${readingInk(studio)};font-weight:600;line-height:1.4;">${renderInline(b.text, studio)}</h3>`
     case 'paragraph':
       if (b.theme === '黄砖') {
         const costs = splitParas(b.cost ?? '')
@@ -682,14 +689,14 @@ function renderBlock(
         const judgments = pTags(
           b.text,
           (last) =>
-            `margin:0 0 ${last && !hasCost ? '0' : '0.55em'};color:${INK};font-family:${FONT};line-height:1.4;font-size:${SIZE.judgment};font-weight:700;`,
+            `margin:0 0 ${last && !hasCost ? '0' : '0.55em'};color:${INK};font-family:${readingFont(studio)};line-height:1.4;font-size:${SIZE.judgment};font-weight:700;`,
           anchor,
           studio,
         )
         const costHtml = costs
           .map(
             (part, j) =>
-              `<p${j === 0 ? mark(anchor ? `${anchor}.cost` : undefined) : ''} style="margin:0 0 ${j === costs.length - 1 ? '0' : '0.55em'};color:${INK};font-family:${FONT};line-height:1.4;font-size:${SIZE.judgment};font-weight:700;">${renderInline(part, studio)}</p>`,
+              `<p${j === 0 ? mark(anchor ? `${anchor}.cost` : undefined) : ''} style="margin:0 0 ${j === costs.length - 1 ? '0' : '0.55em'};color:${INK};font-family:${readingFont(studio)};line-height:1.4;font-size:${SIZE.judgment};font-weight:700;">${renderInline(part, studio)}</p>`,
           )
           .join('')
         return `<section style="margin:0 0 ${BLOCK_GAP};padding:16px 14px;background:${BRICK};">${judgments}${costHtml}</section>`
@@ -715,13 +722,13 @@ function renderBlock(
           return `<li${mark(anchor ? `${anchor}.i${i}` : undefined)} style="margin:${last ? '0' : '0 0 0.65em'};color:${readingInk(studio)};font-size:${SIZE.body};line-height:1.85;">${text}</li>`
         })
         .join('')
-      return `<${tag} style="margin:0.2em 0 ${BLOCK_GAP};padding-left:1.5em;list-style:${listStyle};font-family:${FONT};line-height:1.85;color:${readingInk(studio)};">${lis}</${tag}>`
+      return `<${tag} style="margin:0.2em 0 ${BLOCK_GAP};padding-left:1.5em;list-style:${listStyle};font-family:${readingFont(studio)};line-height:1.85;color:${readingInk(studio)};">${lis}</${tag}>`
     }
     case 'code':
       return renderCodeBlock(b, mode, anchor, studio, chrome)
     case 'quote': {
       const paragraphs = splitParas(b.text)
-      return `<blockquote${mark(anchor)} style="margin:0.2em 0 ${BLOCK_GAP};padding:2px 0 2px 14px;border-left:2px solid ${readingMuted(studio)};color:${readingMuted(studio)};font-size:${SIZE.quote};line-height:1.7;font-family:${FONT};">${paragraphs
+      return `<blockquote${mark(anchor)} style="margin:0.2em 0 ${BLOCK_GAP};padding:2px 0 2px 14px;border-left:2px solid ${readingMuted(studio)};color:${readingMuted(studio)};font-size:${SIZE.quote};line-height:1.7;font-family:${readingFont(studio)};">${paragraphs
         .map((part, index) => `<p style="margin:0 0 ${index === paragraphs.length - 1 ? '0' : '0.55em'};">${renderInline(part, studio)}</p>`)
         .join('')}</blockquote>`
     }
@@ -732,8 +739,8 @@ function renderBlock(
   }
 }
 
-function zhihuPara(text: string, anchor: string | undefined, studio: boolean): string {
-  return `<p${mark(anchor)}>${renderInline(text, studio)}</p>`
+function zhihuPara(text: string, anchor: string | undefined, studio: boolean, role?: PreviewRole): string {
+  return `<p${mark(anchor)}${role ? ` data-preview-role="${role}"` : ''}>${renderInline(text, studio)}</p>`
 }
 
 function zhihuList(tag: 'ol' | 'ul', items: string[], anchor: string | undefined, studio: boolean): string {
@@ -744,7 +751,7 @@ function zhihuList(tag: 'ol' | 'ul', items: string[], anchor: string | undefined
 }
 
 /** 知乎粘贴稿：语义 HTML、零内联样式（知乎编辑器只吃标签与层级），结构块按语义近似兜底。工作室预览才画出还没有图像的占位。 */
-function renderZhihuBlock(b: Block, anchor: string | undefined, studio = false, articleId = ''): string {
+function renderZhihuBlock(b: Block, anchor: string | undefined, studio = false, articleId = '', leadRole?: PreviewRole, figureRole?: PreviewRole): string {
   switch (b.type) {
     case 'section': {
       const title = `${b.no.trim()} ${b.title.trim()}`.trim()
@@ -756,10 +763,12 @@ function renderZhihuBlock(b: Block, anchor: string | undefined, studio = false, 
       return `<h3${mark(anchor)}>${renderInline(b.text, studio)}</h3>`
     case 'paragraph': {
       if (b.theme !== '黄砖') {
-        return splitParas(b.text).map((part, j) => zhihuPara(part, j === 0 ? anchor : undefined, studio)).join('\n')
+        return splitParas(b.text)
+          .map((part, j) => zhihuPara(part, j === 0 ? anchor : undefined, studio, j === 0 ? leadRole : undefined))
+          .join('\n')
       }
       const costs = splitParas(b.cost ?? '')
-      const lead = `<p${mark(anchor)}><strong>${renderInline(b.text, studio)}</strong></p>`
+      const lead = `<p${mark(anchor)}${leadRole ? ` data-preview-role="${leadRole}"` : ''}><strong>${renderInline(b.text, studio)}</strong></p>`
       if (costs.length === 0) return lead
       return `${lead}\n${costs.map((part, j) => zhihuPara(part, j === 0 && anchor ? `${anchor}.cost` : undefined, studio)).join('\n')}`
     }
@@ -775,9 +784,15 @@ function renderZhihuBlock(b: Block, anchor: string | undefined, studio = false, 
       return `<pre${mark(anchor)}><code>${esc(b.text)}</code></pre>`
     case 'quote':
       return `<blockquote${mark(anchor)}>${splitParas(b.text).map((part) => zhihuPara(part, undefined, studio)).join('\n')}</blockquote>`
-    case 'figure':
-      if (studio) return renderFigure(b, 'preview', '0 0 1.4em', anchor, articleId, true)
-      return `<p${mark(anchor)}>【配图，粘贴后在此处上传】${renderInline(b.caption)}</p>`
+    case 'figure': {
+      if (!studio) return `<p${mark(anchor)}>【配图，粘贴后在此处上传】${renderInline(b.caption)}</p>`
+      if (!hasFigureImage(b.file)) return renderPendingFigure(b, '0 0 1.4em', anchor, true)
+      const caption = b.caption.trim() ? renderInline(b.caption, true) : ''
+      const figcaption = caption ? `<figcaption${mark(anchor ? `${anchor}.caption` : undefined)}>${caption}</figcaption>` : ''
+      const imagePath = articleId ? `${esc(articleId)}/${esc(b.file)}` : esc(b.file)
+      const role = figureRole ? ` data-preview-role="${figureRole}"` : ''
+      return `<figure${mark(anchor)}><img loading="lazy" decoding="async"${role} src="/wechat-article-images/${imagePath}" alt="${esc(b.caption)}"/>${figcaption}</figure>`
+    }
     case 'divider':
       return `<hr${mark(anchor)}>`
   }
@@ -834,9 +849,28 @@ export function renderMarkdownBlocks(blocks: Block[]): string {
   return blocks.map((b) => renderMarkdownBlock(b)).filter((part) => part.trim() !== '').join('\n\n')
 }
 
-export function renderZhihuStudioBlocks(blocks: Block[], articleId = '', chrome: StudioCodeChrome = CODE_CHROME_ZH): string {
+export type StudioPreviewRoles = {
+  /** 第一段正文共享信息流摘要角色。 */
+  leadRole?: PreviewRole
+  /** 第一张已选图共享信息流封面角色。 */
+  figureRole?: PreviewRole
+}
+
+export function renderZhihuStudioBlocks(
+  blocks: Block[],
+  articleId = '',
+  chrome: StudioCodeChrome = CODE_CHROME_ZH,
+  previewRoles: StudioPreviewRoles = {},
+): string {
+  let leadMarked = false
+  let figureMarked = false
   return blocks.map((b, i) => {
-    if (b.type === 'code') return renderCodeBlock(b, 'preview', String(i), true, chrome)
-    return renderZhihuBlock(b, String(i), true, articleId)
+    const role = previewRoles.leadRole && !leadMarked && b.type === 'paragraph' ? previewRoles.leadRole : undefined
+    if (role) leadMarked = true
+    const figureRole = previewRoles.figureRole && !figureMarked && b.type === 'figure' && hasFigureImage(b.file) ? previewRoles.figureRole : undefined
+    if (figureRole) figureMarked = true
+    return b.type === 'code'
+      ? renderCodeBlock(b, 'preview', String(i), true, chrome)
+      : renderZhihuBlock(b, String(i), true, articleId, role, figureRole)
   }).join('\n')
 }

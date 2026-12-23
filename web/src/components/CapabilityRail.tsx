@@ -179,7 +179,7 @@ export function CapabilityRail<F extends string>({
       <ul
         ref={listRef}
         id={listId}
-        className="skills-list scroll-edge"
+        className="skills-list scroll-fade-y"
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
       >
