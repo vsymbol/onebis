@@ -52,14 +52,40 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 
 ### 下载与安装
 
-| 方式 | 适用环境 |
-| :--- | :--- |
-| [macOS Apple Silicon 安装包](https://github.com/vsymbol/onebis/releases) | M 系列芯片的 Mac |
-| [macOS Intel 安装包](https://github.com/vsymbol/onebis/releases) | Intel 芯片的 Mac |
-| [Windows 安装包](https://github.com/vsymbol/onebis/releases) | Windows x64 |
-| [Linux AppImage](https://github.com/vsymbol/onebis/releases) | Linux x64 |
-| npm 启动 <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a> | 已安装 Node.js 22.12 或更新版本 |
-| [源码运行](#从源码运行) | 开发者 |
+<table>
+  <thead>
+    <tr>
+      <th scope="col" align="left" valign="middle" width="45%">方式</th>
+      <th scope="col" align="left" valign="middle" width="55%">适用环境</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">macOS Apple Silicon 安装包</a></td>
+      <td align="left" valign="middle">M 系列芯片的 Mac</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">macOS Intel 安装包</a></td>
+      <td align="left" valign="middle">Intel 芯片的 Mac</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">Windows 安装包</a></td>
+      <td align="left" valign="middle">Windows x64</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">Linux AppImage</a></td>
+      <td align="left" valign="middle">Linux x64</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">npm 启动 <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a></td>
+      <td align="left" valign="middle">已安装 Node.js 22.12 或更新版本</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="#从源码运行">源码运行</a></td>
+      <td align="left" valign="middle">开发者</td>
+    </tr>
+  </tbody>
+</table>
 
 > 桌面安装包是否已签名、公证，以对应版本的 Release 说明为准：未签名的 macOS 版本可能提示“无法验证开发者”，未签名的 Windows 版本可能显示 SmartScreen 提示。请只从本仓库 Releases 下载，并核对同版本的 `SHA256SUMS`（macOS 用 `shasum -a 256 -c`，Linux 用 `sha256sum -c`）；校验只能确认文件与发布时一致，不能替代签名和公证。
 
@@ -118,15 +144,52 @@ npm run studio
 
 “支持”指平台稿纸、字段校验、预览和对应导出；平台发布接口在路线图中。
 
-| 平台 | 稿件 | 导出形式 |
-| :--- | :--- | :--- |
-| 公众号 | 长文 | 带配图的富文本 |
-| 小红书 | 图文笔记 | 正文、话题与配图 |
-| 公众号贴图 | 图文 | 正文与配图 |
-| 知乎 | 回答或文章 | 带标题层级、引用和列表的富文本 |
-| X、微博、Threads、Bluesky、Mastodon、即刻 | 短帖 | 纯文本；图片按平台字段准备 |
-| 少数派、V2EX、掘金、小众软件 | 文章或帖子 | Markdown |
-| 抖音、视频号 | 视频片单 | 视频、标题、说明、封面、话题和位置 |
+<table>
+  <thead>
+    <tr>
+      <th scope="col" align="left" valign="middle" width="34%">平台</th>
+      <th scope="col" align="left" valign="middle" width="16%">稿件</th>
+      <th scope="col" align="left" valign="middle" width="50%">导出形式</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="left" valign="middle">公众号</td>
+      <td align="left" valign="middle">长文</td>
+      <td align="left" valign="middle">带配图的富文本</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">小红书</td>
+      <td align="left" valign="middle">图文笔记</td>
+      <td align="left" valign="middle">正文、话题与配图</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">公众号贴图</td>
+      <td align="left" valign="middle">图文</td>
+      <td align="left" valign="middle">正文与配图</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">知乎</td>
+      <td align="left" valign="middle">回答或文章</td>
+      <td align="left" valign="middle">带标题层级、引用和列表的富文本</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">X、微博、Threads、<br>Bluesky、Mastodon、即刻</td>
+      <td align="left" valign="middle">短帖</td>
+      <td align="left" valign="middle">纯文本；图片按平台字段准备</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">少数派、V2EX、掘金、小众软件</td>
+      <td align="left" valign="middle">文章或帖子</td>
+      <td align="left" valign="middle">Markdown</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle">抖音、视频号</td>
+      <td align="left" valign="middle">视频片单</td>
+      <td align="left" valign="middle">视频、标题、说明、封面、话题和位置</td>
+    </tr>
+  </tbody>
+</table>
 
 每个平台的必填字段、素材限制和导出格式以编辑器及 `get_pipeline` 返回的规范为准。完整的[平台能力与数据边界](./docs/平台能力.md)逐项列出了导出、发布记录和直接发布的区别。
 
@@ -208,18 +271,56 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 ## 文档与开发
 
-| 文档 | 内容 |
-| :--- | :--- |
-| [平台能力与数据边界](./docs/平台能力.md) | 各平台导出、发布记录、直接发布与数据流向 |
-| [稿件台](./docs/稿件台.md) | 界面、平台字段、版本、技能和 MCP 控制台 |
-| [MCP 接入](./docs/MCP接入.md) | 宿主配置、工具顺序、参数示例、修订号和发布记录 |
-| [常见问题](./docs/常见问题.md) | 启动、端口、目录权限、导出、AI 错误、备份和隐私 |
-| [外部接口](./docs/外部接口.md) | DeepSeek、智谱 GLM、OpenRouter 与 Ollama |
-| [本机模型](./docs/本机模型.md) | Apple Silicon 上的 MLX 模型准备与运行 |
-| [示例内容](./examples/README.md) | 随包虚构稿件和图片的使用范围 |
-| [更新记录](./CHANGELOG.md) | 各版本的用户可见变化与尚未覆盖的平台 |
-| [DeepWiki](https://deepwiki.com/vsymbol/onebis) | 让 AI 检索仓库代码与文档 |
-| [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和项目结构 |
+<table>
+  <thead>
+    <tr>
+      <th scope="col" align="left" valign="middle" width="38%">文档</th>
+      <th scope="col" align="left" valign="middle" width="62%">内容</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="left" valign="middle"><a href="./docs/平台能力.md">平台能力与数据边界</a></td>
+      <td align="left" valign="middle">各平台导出、发布记录、直接发布与数据流向</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./docs/稿件台.md">稿件台</a></td>
+      <td align="left" valign="middle">界面、平台字段、版本、技能和 MCP 控制台</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./docs/MCP接入.md">MCP 接入</a></td>
+      <td align="left" valign="middle">宿主配置、工具顺序、参数示例、修订号和发布记录</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./docs/常见问题.md">常见问题</a></td>
+      <td align="left" valign="middle">启动、端口、目录权限、导出、AI 错误、备份和隐私</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./docs/外部接口.md">外部接口</a></td>
+      <td align="left" valign="middle">DeepSeek、智谱 GLM、OpenRouter 与 Ollama</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./docs/本机模型.md">本机模型</a></td>
+      <td align="left" valign="middle">Apple Silicon 上的 MLX 模型准备与运行</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./examples/README.md">示例内容</a></td>
+      <td align="left" valign="middle">随包虚构稿件和图片的使用范围</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./CHANGELOG.md">更新记录</a></td>
+      <td align="left" valign="middle">各版本的用户可见变化与尚未覆盖的平台</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="https://deepwiki.com/vsymbol/onebis">DeepWiki</a></td>
+      <td align="left" valign="middle">让 AI 检索仓库代码与文档</td>
+    </tr>
+    <tr>
+      <td align="left" valign="middle"><a href="./CONTRIBUTING.md">参与开发</a></td>
+      <td align="left" valign="middle">欢迎提交 PR；依赖、测试、验收命令、桌面构建和项目结构</td>
+    </tr>
+  </tbody>
+</table>
 
 ## 联系方式
 
