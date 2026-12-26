@@ -733,6 +733,41 @@ test('侧栏收起为窄栏后上下模糊带仍是同样的固定带', async ({
 
 test('平台栏悬停高光跟随光标，按下保留选中底，收起时底栏与列表连续让位', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
+  await page.addInitScript(() => {
+    const takeDockAnimation = (dock: HTMLElement, root: HTMLElement, stale?: Animation) =>
+      new Promise<Animation | undefined>((resolve) => {
+        const find = () => dock.getAnimations().find((animation) => animation !== stale)
+        const found = find()
+        if (found) {
+          found.pause()
+          resolve(found)
+          return
+        }
+        let done = false
+        let raf = 0
+        let timer = 0
+        const finish = (animation?: Animation) => {
+          if (done) return
+          done = true
+          observer.disconnect()
+          clearTimeout(timer)
+          cancelAnimationFrame(raf)
+          animation?.pause()
+          resolve(animation)
+        }
+        const check = () => {
+          const animation = find()
+          if (animation) finish(animation)
+          else raf = requestAnimationFrame(check)
+        }
+        // 监听属性变化拿到提交后的同步时机，再补一帧兜底；都不依赖固定定时器。
+        const observer = new MutationObserver(check)
+        observer.observe(root, { attributes: true, attributeFilter: ['data-rail-collapsed'] })
+        timer = window.setTimeout(() => finish(find()), 1500)
+        raf = requestAnimationFrame(check)
+      })
+    ;(window as Window & { takeDockAnimation?: typeof takeDockAnimation }).takeDockAnimation = takeDockAnimation
+  })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const nav = page.getByRole('navigation', { name: '导航' })
   const row = nav.locator('.desk-sidebar-scroll .desk-sidebar-link:not([aria-current="page"]):visible').first()
@@ -786,22 +821,21 @@ test('平台栏悬停高光跟随光标，按下保留选中底，收起时底�
     })
     const before = read()
     document.querySelector<HTMLElement>('.desk-sidebar-toggle')!.click()
+    const takeDockAnimation = (window as unknown as {
+      takeDockAnimation: (dock: HTMLElement, root: HTMLElement, stale?: Animation) => Promise<Animation | undefined>
+    }).takeDockAnimation
+    const dockAnimation = await takeDockAnimation(dock, root)
+    const running = { dock: dockAnimation ? 1 : 0, divider: divider.getAnimations().length }
+    // 用动画时钟逐档取样，不依赖宿主机帧率：慢机器上固定等到 320ms 也可能读在动画推进前。
     const frames = [read()]
-    let running = { dock: dock.getAnimations().length, divider: divider.getAnimations().length }
-    await new Promise<void>((resolve) => {
-      const start = performance.now()
-      const step = () => {
+    if (dockAnimation) {
+      for (const time of [80, 160, 240]) {
+        dockAnimation.currentTime = time
         frames.push(read())
-        const currentAnims = { dock: dock.getAnimations().length, divider: divider.getAnimations().length }
-        running = {
-          dock: Math.max(running.dock, currentAnims.dock),
-          divider: Math.max(running.divider, currentAnims.divider),
-        }
-        if (performance.now() - start < 320) requestAnimationFrame(step)
-        else resolve()
       }
-      requestAnimationFrame(step)
-    })
+      dockAnimation.play()
+      await dockAnimation.finished.catch(() => undefined)
+    }
     return { collapsed: root.hasAttribute('data-rail-collapsed'), before, after: read(), frames, running }
   })
   expect(motion.collapsed).toBe(true)
@@ -835,14 +869,28 @@ test('平台栏悬停高光跟随光标，按下保留选中底，收起时底�
     const root = document.querySelector<HTMLElement>('.desk-sidebar')!
     const dock = document.querySelector<HTMLElement>('.desk-side-dock')!
     const toggle = document.querySelector<HTMLElement>('.desk-sidebar-toggle')!
+    const height = () => dock.getBoundingClientRect().height
+    const takeDockAnimation = (window as unknown as {
+      takeDockAnimation: (dock: HTMLElement, root: HTMLElement, stale?: Animation) => Promise<Animation | undefined>
+    }).takeDockAnimation
+    // 用动画时钟停在 80ms 取中途高度，不依赖宿主机的首帧时机：慢机器上定时器会在动画推进前触发。
     toggle.click()
-    await new Promise((resolve) => setTimeout(resolve, 80))
-    const mid = dock.getBoundingClientRect().height
-    toggle.click()
+    const collapse = await takeDockAnimation(dock, root)
+    if (collapse) collapse.currentTime = 80
     await new Promise(requestAnimationFrame)
-    const next = dock.getBoundingClientRect().height
-    await new Promise((resolve) => setTimeout(resolve, 320))
-    return { mid, next, expanded: !root.hasAttribute('data-rail-collapsed'), settled: dock.getBoundingClientRect().height }
+    const mid = height()
+    toggle.click()
+    const reverse = await takeDockAnimation(dock, root, collapse)
+    if (reverse) reverse.currentTime = 0
+    await new Promise(requestAnimationFrame)
+    const next = height()
+    if (reverse) {
+      reverse.play()
+      await reverse.finished.catch(() => undefined)
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, 320))
+    }
+    return { mid, next, expanded: !root.hasAttribute('data-rail-collapsed'), settled: height() }
   })
   // 过渡中反向展开时，从当前视觉高度继续走，不跳回收起端再重来。
   expect(reversal.expanded).toBe(true)
