@@ -26,6 +26,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      id-token: write
 
   desktop:
     name: Build desktop ${{ matrix.os }}
