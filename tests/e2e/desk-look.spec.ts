@@ -828,6 +828,9 @@ test('平台栏悬停高光跟随光标，按下保留选中底，收起时底�
   expect(reduced).toEqual({ collapsed: false, animations: 0 })
 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
+  // 媒体查询切换要等浏览器真正生效后再点，否则慢机器上第一次点击仍落成“减弱动态”的瞬时收起。
+  await expect.poll(() => page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(false)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
   const reversal = await page.evaluate(async () => {
     const root = document.querySelector<HTMLElement>('.desk-sidebar')!
     const dock = document.querySelector<HTMLElement>('.desk-side-dock')!

@@ -156,6 +156,8 @@ for (const item of pages) {
         await expect(page).toHaveScreenshot(`${item.name}-${width}.png`, {
           animations: 'disabled',
           caret: 'hide',
+          // 表单控件文字在不同宿主 GPU 上的次像素抗锯齿会有极少量像素差异；只放宽到 0.05% 像素。
+          maxDiffPixelRatio: 0.0005,
           // 用量与操作记录会随本会话的生成和保存次数变化。
           mask: [
             ...(item.name === 'llm' ? [page.locator('.llm-usage-card')] : []),

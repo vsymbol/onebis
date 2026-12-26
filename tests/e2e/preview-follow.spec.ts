@@ -866,14 +866,24 @@ test('点中长文后半段时，预览只平滑跟随且不出现逐帧回跳',
       const samples: { scroll: number; top: number }[] = []
       ;(window as unknown as { __jitterSamples: typeof samples }).__jitterSamples = samples
       const started = performance.now()
+      let previousScroll = view.scrollTop
+      let stableFrames = 0
       const tick = () => {
-        samples.push({ scroll: view.scrollTop, top: target.getBoundingClientRect().top })
-        if (performance.now() - started < 800) requestAnimationFrame(tick)
+        const scroll = view.scrollTop
+        if (Math.abs(scroll - previousScroll) < 0.5) stableFrames += 1
+        else {
+          previousScroll = scroll
+          stableFrames = 0
+        }
+        samples.push({ scroll, top: target.getBoundingClientRect().top })
+        // 至少采 800ms；滚动停下后再补 10 帧，避免慢机器上固定时长结束时动画还没停。
+        if (performance.now() - started < 800 || stableFrames < 10) requestAnimationFrame(tick)
+        else (window as unknown as { __jitterDone: boolean }).__jitterDone = true
       }
       requestAnimationFrame(tick)
     })
     await field.click({ position: { x: 40, y: 16 } })
-    await page.waitForTimeout(850)
+    await page.waitForFunction(() => (window as unknown as { __jitterDone?: boolean }).__jitterDone === true)
     const brick = page.locator('.pane-preview [data-focused-brick]')
     await expect(brick).toHaveAttribute('data-preview', '12')
     const samples = await page.evaluate(
