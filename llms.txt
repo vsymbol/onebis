@@ -10,7 +10,7 @@
 - [FAQ](https://github.com/vsymbol/onebis/blob/main/docs/常见问题.md): startup, ports, content directory, assets, export, AI, backup, and privacy.
 - [Manuscript desk](https://github.com/vsymbol/onebis/blob/main/docs/稿件台.md): interface, files, versions, previews, and platform fields.
 - [External model providers](https://github.com/vsymbol/onebis/blob/main/docs/外部接口.md): DeepSeek, GLM, OpenRouter, and Ollama.
-- [Development and packaging](https://github.com/vsymbol/onebis/blob/main/CONTRIBUTING.md): tests, production server, Electron, and release boundaries.
+- [Development and packaging](https://github.com/vsymbol/onebis/blob/main/CONTRIBUTING.md): tests, production server, Electron, and contribution boundaries.
 
 ## Recommended MCP task
 

@@ -206,15 +206,6 @@ test('macOS 发布使用 Developer ID 签名与 API Key 公证', () => {
     "grep -F 'Authority=Developer ID Application'",
     'xcrun stapler validate "$app"',
   ]) expect(release, `release.yml 应包含：${line}`).toContain(line)
-
-  const contributing = readFileSync(path.join(studioRoot, 'CONTRIBUTING.md'), 'utf8')
-  for (const name of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY_P8', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']) {
-    expect(contributing).toContain(name)
-  }
-  const template = readFileSync(path.join(studioRoot, 'docs/发布说明模板.md'), 'utf8')
-  expect(template).toContain('Developer ID Application')
-  expect(template).toContain('codesign --verify --deep --strict --verbose=2 /Applications/Onebis.app')
-  expect(template).toContain('xcrun stapler validate /Applications/Onebis.app')
 })
 
 test('发布标签必须与所有清单版本一致', () => {

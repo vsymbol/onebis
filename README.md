@@ -210,7 +210,7 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 | [示例内容](./examples/README.md) | 随包虚构稿件和图片的使用范围 |
 | [更新记录](./CHANGELOG.md) | 各版本的用户可见变化与尚未覆盖的平台 |
 | [DeepWiki](https://deepwiki.com/vsymbol/onebis) | 让 AI 检索仓库代码与文档 |
-| [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和项目结构 |
+| [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和贡献约束 |
 
 ## 联系方式
 

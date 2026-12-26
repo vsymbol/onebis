@@ -69,18 +69,28 @@ test('Onebis 文档的本地 Markdown 锚点能够解析到现有标题', () => 
   expect(broken).toEqual([])
 })
 
-test('首次发布说明只把 0.0.0 用于占名，正式版本由标签工作流发布', () => {
-  const text = readFileSync(path.join(studioRoot, 'CONTRIBUTING.md'), 'utf8')
-  const section = text.split('### 创建 npm 包并配置可信发布')[1]?.split('### 发布版本')[0] ?? ''
-  expect(section).toContain('不要人工发布正式的 `0.1.0`')
-  expect(section).toContain('npm version 0.0.0 --no-git-tag-version')
-  expect(section).toContain('npm publish --ignore-scripts --access public')
-  expect(section).toContain('不要把这个参数用于正式版本的标签发布')
-  expect(section).toContain('正式版本只由后面的标签工作流发布')
-})
-
-test('Onebis 说明不提到包外的内容包或仓库规则', () => {
-  const tokens = ['app_client', '../shared', '.cursor/rules', 'onebis/skills']
+test('Onebis 公开文档不包含内部设计、主仓路径或私有发布流程', () => {
+  const tokens = [
+    'app_client',
+    '../shared',
+    '.cursor/rules',
+    'onebis/skills',
+    'VWeiwo',
+    'docs/plans',
+    '主仓',
+    'Onebis品牌与传播',
+    'Onebis中文文案规范',
+    'Onebis界面文案规范',
+    'Onebis宣传梳理',
+    'Onebis公开仓库实现约定',
+    'Onebis独立仓库与Submodule流程',
+    'CSC_LINK',
+    'CSC_KEY_PASSWORD',
+    'APPLE_API_KEY_P8',
+    'APPLE_API_KEY_ID',
+    'APPLE_API_ISSUER',
+    'Trusted Publisher',
+  ]
   const hits: string[] = []
   for (const file of markdownFiles(studioRoot)) {
     const text = readFileSync(file, 'utf8')
@@ -92,8 +102,32 @@ test('Onebis 说明不提到包外的内容包或仓库规则', () => {
   expect(hits).toEqual([])
 })
 
+test('Onebis 源码与脚本注释不引用主仓路径或内部文档', () => {
+  const tokens = ['VWeiwo', 'onebis_content', 'docs/plans', '.cursor/rules', '主仓', 'Onebis品牌与传播', 'Onebis中文文案规范', 'Onebis宣传梳理', 'Onebis公开仓库实现约定', 'Onebis独立仓库与Submodule流程']
+  const sourceDirs = ['src', 'web', 'electron', 'scripts']
+  const hits: string[] = []
+  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (['node_modules', 'dist', 'release', '.tmp'].includes(entry.name)) return []
+    const full = path.join(dir, entry.name)
+    return entry.isDirectory() ? walk(full) : /\.(ts|tsx|mjs|cjs|js|css|html)$/.test(entry.name) ? [full] : []
+  })
+  for (const dir of sourceDirs) {
+    for (const file of walk(path.join(studioRoot, dir))) {
+      const text = readFileSync(file, 'utf8')
+      const rel = path.relative(studioRoot, file)
+      for (const token of tokens) {
+        if (text.includes(token)) hits.push(`${rel}: ${token}`)
+      }
+    }
+  }
+  expect(hits).toEqual([])
+})
+
 test('docs/ 只收录 README 或 CONTRIBUTING 索引的公开文档', () => {
   const docsDir = path.join(studioRoot, 'docs')
+  for (const name of ['品牌与传播.md', '中文文案规范.md', '发布说明模板.md']) {
+    expect(existsSync(path.join(docsDir, name)), `${name} 应留在内部文档`).toBe(false)
+  }
   const indexText = ['README.md', 'CONTRIBUTING.md']
     .map((name) => readFileSync(path.join(studioRoot, name), 'utf8'))
     .join('\n')

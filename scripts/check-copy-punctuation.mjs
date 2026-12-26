@@ -134,7 +134,7 @@ if (problems.length > 0) {
   for (const item of problems) {
     console.error(`${item.file}:${item.line}:${item.column}  ${item.rule}\n  ${item.snippet}`)
   }
-  console.error('\n规则见 docs/中文文案规范.md：单句提示不加句号，多句说明保留标点。')
+  console.error('\n规则见 CONTRIBUTING.md 的「界面中文文案」：单句提示不加句号，多句说明保留标点。')
   process.exit(1)
 }
 
