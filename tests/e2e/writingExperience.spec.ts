@@ -262,6 +262,8 @@ test('⌘K Z 进入专注：只静态虚化左右两侧，中栏不重绘，按�
   await page.keyboard.press('z')
   const desk = page.locator('.desk.is-focus')
   await expect(desk).toBeVisible()
+  // 命令面板退场期间仍登记为模态浮层，Esc 会先让给浮层；等它真正卸载后再测专注态的 Esc。
+  await expect(page.locator('.cmd-palette')).toHaveCount(0)
   // 专注模式只有虚化：没有底部浮层、偏好开关或打字机滚动。
   await expect(page.locator('.focus-bar')).toHaveCount(0)
   await expect(page.locator('.desk.is-typewriter')).toHaveCount(0)
