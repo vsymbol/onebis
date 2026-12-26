@@ -2,6 +2,8 @@
 
 > Onebis is a local-first workspace for manuscripts across 16 content platforms. It provides platform-specific fields, previews, local versions, format-aware export, publishing records, and MCP access. It does not sign in to content platforms or publish automatically.
 
+Latest release: 0.2.0 on [npm](https://www.npmjs.com/package/onebis) and [GitHub Releases](https://github.com/vsymbol/onebis/releases). macOS builds are Developer ID signed and Apple notarized; Windows and Linux builds are unsigned.
+
 ## Start here
 
 - [README](https://github.com/vsymbol/onebis/blob/main/README.md): downloads, `npx onebis`, source installation, first manuscript, MCP, and privacy.

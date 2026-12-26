@@ -37,7 +37,7 @@ Onebis：多平台稿件管理与营销工作台，开源且支持自建部署�
 - **营销与增长团队**：把策划、稿件与发布数据放在一处。
 - **开发者**：基于开源代码接入自有模型、内部系统或自动化流程。
 
-> **首次公开版本状态：** 0.1.0 已发布到 npm 和 GitHub Releases，当前最新版本为 0.1.1：macOS 安装包已使用 Developer ID 签名并公证，Windows 安装包未签名。下方安装包链接与 `npx onebis` 命令可用；也可以继续按[源码运行](#从源码运行)启动。
+> **首次公开版本状态：** 0.1.0 已发布到 npm 和 GitHub Releases，当前最新版本为 0.2.0：macOS 安装包已使用 Developer ID 签名并公证，Windows 和 Linux 安装包未签名。下方安装包链接与 `npx onebis` 命令可用；也可以继续按[源码运行](#从源码运行)启动。
 
 ## 快速开始
 
@@ -220,7 +220,7 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 Onebis is an open-source, self-hosted workspace for multi-platform manuscript management and marketing. It covers 16 content platforms, including WeChat Official Accounts, RedNote, Zhihu, X, and Douyin, with platform-specific fields and previews, local version history, format-aware export, and publishing records kept next to each manuscript.
 
-**Version 0.1.1 is available on npm and GitHub Releases.** macOS builds are Developer ID signed and Apple notarized; Windows builds are currently unsigned. Download from [Releases](https://github.com/vsymbol/onebis/releases), run `npx onebis` with Node.js 22.12 or later, or install from source:
+**Version 0.2.0 is available on npm and GitHub Releases.** macOS builds are Developer ID signed and Apple notarized; Windows and Linux builds are currently unsigned. Download from [Releases](https://github.com/vsymbol/onebis/releases), run `npx onebis` with Node.js 22.12 or later, or install from source:
 
 ```bash
 git clone https://github.com/vsymbol/onebis.git
