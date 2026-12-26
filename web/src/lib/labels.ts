@@ -245,20 +245,12 @@ export function calendarDay(day: string | null | undefined): string {
   return `${date.getFullYear()}-${month}-${dayOfMonth}`
 }
 
-function clip(s: string, n = 16): string {
-  const t = s.replace(/\s+/g, ' ').trim()
-  const chars = [...t]
-  return chars.length <= n ? t : `${chars.slice(0, n).join('')}…`
-}
-
 function savedDetail(blocks: Block[], anchor: string, locale: StudioLocale): string {
   const copy = copyOf(locale)
   if (!anchor || anchor.startsWith('head.')) return copy.body
   const hit = fieldHits(blocks).find((item) => item.anchor === anchor)
   if (!hit) return copy.body
-  const snippet = clip(hit.text)
-  const kind = displayKind(hit.kind, locale)
-  return snippet ? copy.savedSnippet(kind, snippet) : kind
+  return displayKind(hit.kind, locale)
 }
 
 export function describeSaved(blocks: Block[], anchor: string, locale: StudioLocale = getLocale()): string {

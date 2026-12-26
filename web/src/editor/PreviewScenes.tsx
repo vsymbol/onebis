@@ -73,26 +73,30 @@ export function usePreviewScene(): PreviewSceneState {
   return state
 }
 
-/** 所有平台共用的场景切换条。挂载在设备工具栏，不进入正文滚动区。 */
-export function PreviewScenes() {
+/** 所有平台共用的场景切换条。挂载在设备工具栏，不进入正文滚动区。
+   浏览器的全屏按钮作为同一胶囊轨道的尾部动作挂进来，场景项仍留在独立的 nav 里。 */
+export function PreviewScenes({ trailing }: { trailing?: ReactNode } = {}) {
   const copy = useCopy()
   const { options, scene, setScene } = usePreviewScene()
-  if (options.length <= 1) return null
+  if (options.length <= 1 && !trailing) return null
   return (
     <div className="device-switch outbox-scene-switch">
-      <nav className="seg seg--dense seg--slider seg--equal" aria-label={copy.preview.scenes}>
-        {options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className="seg__item"
-            aria-current={scene === option.id ? 'page' : undefined}
-            onClick={() => setScene(option.id)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </nav>
+      {options.length > 1 ? (
+        <nav className="seg seg--dense seg--slider seg--equal" aria-label={copy.preview.scenes}>
+          {options.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className="seg__item"
+              aria-current={scene === option.id ? 'page' : undefined}
+              onClick={() => setScene(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+      {trailing}
     </div>
   )
 }

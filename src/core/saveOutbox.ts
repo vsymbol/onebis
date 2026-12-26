@@ -12,6 +12,7 @@ import { writeAllowedJson } from './save.ts'
 import { isBlockLine, type FileMetaPatch } from './ship.ts'
 import { isStage } from './status.ts'
 import { nowDay } from './topic.ts'
+import { alignImageNotes } from './postSegments.ts'
 import {
   OUTBOX_CONTENT_TYPE,
   parseOutbox,
@@ -35,11 +36,13 @@ export type OutboxPatch = {
   sourceArticle?: unknown
   topics?: unknown
   images?: unknown
+  imageNotes?: unknown
   node?: unknown
   category?: unknown
   tags?: unknown
   summary?: unknown
   coverFile?: unknown
+  coverNote?: unknown
   declaration?: unknown
   websiteUrl?: unknown
   price?: unknown
@@ -95,7 +98,8 @@ export function saveOutboxItem(
           patch.work != null ||
           patch.sourceArticle != null ||
           patch.topics != null ||
-          patch.images != null
+          patch.images != null ||
+          patch.imageNotes != null
         ) {
           return apiText(locale, 'fieldNotOnBlockLine')
         }
@@ -121,6 +125,17 @@ export function saveOutboxItem(
       if (patch.coverFile !== undefined) {
         if (typeof patch.coverFile !== 'string' || (patch.coverFile !== '' && !isCoverAssetFileName(patch.coverFile))) {
           return 'coverFile 须是当前稿件 assets 中的图片文件名'
+        }
+      }
+      if (patch.coverNote !== undefined) {
+        if (!hasPublishField(line, 'coverFile')) return `${line} 不使用封面备注`
+        if (typeof patch.coverNote !== 'string') return 'coverNote 须是字符串'
+      }
+      if (patch.imageNotes != null) {
+        if (line === 'jike') return '即刻只使用 segments 保存文字、图片和话题的顺序'
+        if (!hasPublishField(line, 'images')) return `${line} 不使用配图说明`
+        if (!Array.isArray(patch.imageNotes) || patch.imageNotes.some((note) => typeof note !== 'string')) {
+          return 'imageNotes 须是字符串数组'
         }
       }
       if (patch.title != null) {
@@ -175,12 +190,17 @@ export function saveOutboxItem(
           }
           file.images = patch.images
         }
+        if (patch.imageNotes != null && line !== 'jike') file.imageNotes = patch.imageNotes
+        if (patch.images != null || patch.imageNotes != null) {
+          file.imageNotes = alignImageNotes(file.imageNotes, Array.isArray(file.images) ? file.images.length : 0)
+        }
       }
       for (const field of META_FIELDS) {
         const value = patch[field]
         if (value === undefined) continue
         file[field] = field === 'tags' && Array.isArray(value) ? value.map((tag) => String(tag).trim()).filter(Boolean) : value
       }
+      if (patch.coverNote !== undefined) file.coverNote = patch.coverNote
       return null
     },
     validate(file) {
@@ -201,13 +221,15 @@ export function blankOutbox(line: OutboxLine, id: string, title: string): Record
       field === 'tags' ? [] : field === 'declaration' ? 'none' : '',
     ]),
   )
-  if (isBlockLine(line)) return { ...base, ...meta, blocks: [] }
+  const coverNote = hasPublishField(line, 'coverFile') ? '' : undefined
+  if (isBlockLine(line)) return { ...base, ...meta, ...(coverNote != null ? { coverNote } : {}), blocks: [] }
   if (line === 'jike') return { ...base, segments: [{ type: 'text', text: '' }] }
   return {
     ...base,
     ...meta,
+    ...(coverNote != null ? { coverNote } : {}),
     body: '',
-    ...(isImageLine(line) ? { kind: 'use', work: '', sourceArticle: null, images: [], topics: [] } : { images: [] }),
+    ...(isImageLine(line) ? { kind: 'use', work: '', sourceArticle: null, images: [], imageNotes: [], topics: [] } : { images: [], imageNotes: [] }),
     ...(platformContent(line)?.shape === 'post' ? { sourceArticle: null } : {}),
   }
 }

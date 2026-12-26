@@ -13,11 +13,6 @@ export function parseListWidth(raw: string | null): number {
   return Number.isFinite(n) ? clampListWidth(n) : LIST_WIDTH_DEFAULT
 }
 
-function readListWidth(): number {
-  if (typeof localStorage === 'undefined') return LIST_WIDTH_DEFAULT
-  return parseListWidth(localStorage.getItem(LIST_WIDTH_KEY))
-}
-
 function setListWidthCss(width: number): void {
   if (typeof document === 'undefined') return
   document.documentElement.style.setProperty('--spacing-list', `${width}px`)
@@ -40,8 +35,9 @@ export function persistListWidth(n: number): void {
 }
 
 export function restoreListWidth(): number {
-  const width = readListWidth()
-  setListWidthCss(width)
+  const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(LIST_WIDTH_KEY)
+  const width = parseListWidth(raw)
+  if (raw != null) setListWidthCss(width)
   return width
 }
 

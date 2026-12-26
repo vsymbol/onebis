@@ -1,6 +1,6 @@
-import { Check, LoaderCircle } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Popover } from '@base-ui/react/popover'
+import { DESK_MARK } from './deskMarks.tsx'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { ApiError } from '../lib/http.ts'
 import { copyOf } from '../lib/copy/index.ts'
@@ -12,7 +12,8 @@ import { notify } from '../ui/Toast'
 import { RemoteDiff, type RemoteShot } from '../editor/RemoteDiff.tsx'
 
 const SAVE_BUSY_MS = 400
-const SAVE_NOTE_MS = 2400
+// 成功提示与行内状态同生命周期；提示条停留按 Material snackbar 的 4–10 秒下限，读清字段名再消失。
+const SAVE_NOTE_MS = 4000
 
 export type SaveNote = { text: string; error: boolean; token: number }
 
@@ -153,9 +154,6 @@ export function SaveStatusLine({
   const phase = savePhase(saving)
   const [open, setOpen] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const detailRef = useRef<HTMLDivElement>(null)
   // 冲突是独立相位：普通失败的重试仍然携带旧修订，先让作者选择载入或保留。
   const failed = note.error && !conflict
   const chip = saving
@@ -186,122 +184,87 @@ export function SaveStatusLine({
     prevSaving.current = saving
   }, [saving, settled])
 
-  useLayoutEffect(() => {
-    if (!open) {
-      setPlace(null)
-      setShowDiff(false)
-      return
-    }
-    const margin = 8
-    const placePanel = () => {
-      const anchor = wrapRef.current?.getBoundingClientRect()
-      const panel = detailRef.current
-      if (!anchor || !panel) return
-      const left = Math.max(margin, Math.min(anchor.left, window.innerWidth - panel.offsetWidth - margin))
-      const top = anchor.bottom + margin
-      setPlace((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }))
-    }
-    placePanel()
-    window.addEventListener('resize', placePanel)
-    return () => window.removeEventListener('resize', placePanel)
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    function onPointer(event: PointerEvent) {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (wrapRef.current?.contains(target) || detailRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
   return (
-    <div className="ship-save-wrap" ref={wrapRef}>
-      <span className="sr-only" role="status" aria-live="polite">
-        {failed ? `${copy.save.failed}${note.text ? ` · ${note.text}` : ''}` : label}
-      </span>
-      <button
-        type="button"
-        className={`${savePhaseClass(phase)}${open ? ' is-open' : ''}${failed ? ' is-failed' : ''}${conflict ? ' is-conflict' : ''}`}
-        title={saveStatusTitle(phase, file)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span className="ship-save-icon" aria-hidden>
-          {failed ? (
-            '!'
-          ) : phase === 'saving' ? (
-            <LoaderCircle className="ship-save-spin animate-spin motion-reduce:animate-none" />
-          ) : settled ? (
-            <Check key={`save-check-${settle}`} className={settle > 0 ? 'ship-save-check is-drawn' : 'ship-save-check'} />
-          ) : null}
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setShowDiff(false)
+      }}
+    >
+      <div className="ship-save-wrap">
+        <span className="sr-only" role="status" aria-live="polite">
+          {failed ? `${copy.save.failed}${note.text ? ` · ${note.text}` : ''}` : label}
         </span>
-        <span key={`${chip}-${settle}`} className="ship-save-chip">
-          {chip}
-        </span>
-      </button>
-      {failed && onRetry ? (
-        <button type="button" className="ship-save-retry" onClick={onRetry}>
-          {copy.save.retry}
-        </button>
-      ) : null}
-      {open ? createPortal(
-        <div
-          ref={detailRef}
-          className="ship-save-detail"
-          role="dialog"
-          aria-label={copy.save.detailTitle}
-          style={place ? { top: place.top, left: place.left } : { visibility: 'hidden' }}
+        <Popover.Trigger
+          render={
+            <button
+              type="button"
+              className={`${savePhaseClass(phase)}${open ? ' is-open' : ''}${failed ? ' is-failed' : ''}${conflict ? ' is-conflict' : ''}`}
+              title={saveStatusTitle(phase, file)}
+            />
+          }
         >
-          {failure ? <p className="ship-save-lead">{failure}</p> : null}
-          {conflict ? <p className="ship-save-conflict">{copy.sync.updated}</p> : null}
-          <p className="ship-save-when">
-            <span className="ship-save-caption">{copy.save.lastSaved}</span>
-            <span className="ship-save-time">{savedAt ? clock(savedAt, true) : copy.save.notSaved}</span>
-          </p>
-          <p className="ship-save-path">{file}</p>
-          {canResolve ? (
-            <div className="ship-save-conflict-actions">
-              <Button variant="secondary" onClick={() => setShowDiff((value) => !value)}>
-                {showDiff ? copy.revisions.hideDiff : copy.sync.diff}
-              </Button>
-              <Button variant="secondary" onClick={() => { onLoadRemote?.(); setOpen(false) }}>
-                {copy.sync.load}
-              </Button>
-              <Button variant="ghost" onClick={() => { onKeepMine?.(); setOpen(false) }}>
-                {copy.sync.keep}
-              </Button>
-            </div>
-          ) : null}
-          {showDiff && remote && local ? (
-            <div className="ship-save-diff scroll-fade-y">
-              <RemoteDiff remote={remote} local={local} />
-            </div>
-          ) : null}
-          <div className="ship-save-foot">
-            <p className="ship-save-note">{copy.save.autoNote}</p>
-            <div className="ship-save-actions">
-              {onSaveNow && !conflict ? (
-                <Button variant="primary" onClick={() => { setOpen(false); onSaveNow() }}>
-                  {copy.save.saveNow}
+          <span className="ship-save-icon" aria-hidden>
+            {failed ? (
+              '!'
+            ) : phase === 'saving' ? (
+              <DESK_MARK.spinner className="ship-save-spin animate-spin motion-reduce:animate-none" />
+            ) : settled ? (
+              <DESK_MARK.check key={`save-check-${settle}`} className={settle > 0 ? 'ship-save-check is-drawn' : 'ship-save-check'} />
+            ) : null}
+          </span>
+          <span key={`${chip}-${settle}`} className="ship-save-chip">
+            {chip}
+          </span>
+        </Popover.Trigger>
+        {failed && onRetry ? (
+          <button type="button" className="ship-save-retry" onClick={onRetry}>
+            {copy.save.retry}
+          </button>
+        ) : null}
+      </div>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={8} align="start" className="overlay-positioner">
+          <Popover.Popup className="ship-save-detail" aria-label={copy.save.detailTitle}>
+            {failure ? <p className="ship-save-lead">{failure}</p> : null}
+            {conflict ? <p className="ship-save-conflict">{copy.sync.updated}</p> : null}
+            <p className="ship-save-when">
+              <span className="ship-save-caption">{copy.save.lastSaved}</span>
+              <span className="ship-save-time">{savedAt ? clock(savedAt, true) : copy.save.notSaved}</span>
+            </p>
+            <p className="ship-save-path">{file}</p>
+            {canResolve ? (
+              <div className="ship-save-conflict-actions">
+                <Button variant="secondary" onClick={() => setShowDiff((value) => !value)}>
+                  {showDiff ? copy.revisions.hideDiff : copy.sync.diff}
                 </Button>
-              ) : null}
+                <Button variant="secondary" onClick={() => { onLoadRemote?.(); setOpen(false) }}>
+                  {copy.sync.load}
+                </Button>
+                <Button variant="ghost" onClick={() => { onKeepMine?.(); setOpen(false) }}>
+                  {copy.sync.keep}
+                </Button>
+              </div>
+            ) : null}
+            {showDiff && remote && local ? (
+              <div className="ship-save-diff scroll-fade-y">
+                <RemoteDiff remote={remote} local={local} />
+              </div>
+            ) : null}
+            <div className="ship-save-foot">
+              <p className="ship-save-note">{copy.save.autoNote}</p>
+              <div className="ship-save-actions">
+                {onSaveNow && !conflict ? (
+                  <Button variant="primary" onClick={() => { setOpen(false); onSaveNow() }}>
+                    {copy.save.saveNow}
+                  </Button>
+                ) : null}
+              </div>
             </div>
-          </div>
-        </div>,
-        document.body,
-      ) : null}
-    </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

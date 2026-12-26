@@ -1,13 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { createStagedArticle } from '../stagedArticle.ts'
+import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { e2eOrigin } from './origin.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZrXsAAAAASUVORK5CYII=', 'base64')
 const VIDEO = path.resolve(import.meta.dirname, '../fixtures/preview-video.webm')
 const created: { line: string; id: string }[] = []
 
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+test.use({ permissions: ['clipboard-read', 'clipboard-write'], viewport: THREE_PANE_VIEWPORT })
 
 async function createDraft(page: Page, line: 'xiaohongshu' | 'jike' | 'douyin' | 'juejin') {
   const prefix = `/api/${line}`
@@ -25,7 +28,7 @@ test.afterEach(async ({ request }) => {
 })
 
 test('图片上传后可以横滑翻页，并与中栏缩略图双向定位', async ({ page, request }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   const id = await createDraft(page, 'xiaohongshu')
   await page.goto(`/xiaohongshu/notes/${id}`)
   const upload = page.getByRole('button', { name: '添加配图' })
@@ -37,12 +40,25 @@ test('图片上传后可以横滑翻页，并与中栏缩略图双向定位', as
     { name: '03-third.png', mimeType: 'image/png', buffer: PNG },
   ])
   await expect(page.locator('.xhs-thumb')).toHaveCount(3)
+  await expect(page.locator('.xhs-thumb .xhs-thumb-no')).toHaveText(['封面', '图 2', '图 3'])
+  await expect(page.locator('.xhs-thumb-add')).toBeVisible()
+  await page.locator('.xhs-thumb').first().hover()
+  await expect(page.locator('.xhs-thumb .image-actions-remove').first().locator('svg')).toBeVisible()
+  await expect(page.locator('.xhs-thumb .image-actions-remove').first()).toHaveAttribute('aria-label', '删除')
   await expect.poll(async () => {
     const response = await request.get(`/api/xiaohongshu/${id}`)
     const detail = await response.json()
     return detail.images?.[0] ?? ''
   }).toBe('封面 第一张.png')
   await expect(page.locator('.image-carousel-count')).toHaveText('1 / 3')
+  await page.locator('.xhs-image-note button.field-row').click()
+  await page.locator('.xhs-image-note textarea').fill('暖色窗光，桌面俯拍。')
+  await page.locator('.xhs-image-note textarea').blur()
+  await expect.poll(async () => {
+    const response = await request.get(`/api/xiaohongshu/${id}`)
+    return (await response.json()).imageNotes?.[0] ?? ''
+  }).toBe('暖色窗光，桌面俯拍。')
+  await expect(page.locator('.xhs-image-note button.field-row')).toContainText('封面 · 1 行')
   const secondImage = page.locator('.image-carousel-slide[data-image-index="1"] img')
   await expect(secondImage).toHaveAttribute('src', new RegExp(`/media/xiaohongshu/${id}/assets/02-second\\.webp`))
   const imageResponse = await request.get(`/media/xiaohongshu/${id}/assets/02-second.webp`)
@@ -52,6 +68,8 @@ test('图片上传后可以横滑翻页，并与中栏缩略图双向定位', as
   await page.locator('[data-image-edit-index="1"]').click()
   await expect(page.locator('.image-carousel-count')).toHaveText('2 / 3')
   await expect(page.locator('[data-image-edit-index="1"] .xhs-thumb-select')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.xhs-image-note button.field-row')).toContainText('图 2 · ')
+  await expect(page.locator('.xhs-image-note button.field-row')).toContainText('＋ 添加')
 
   const track = page.locator('.image-carousel-track')
   await track.evaluate((element) => { element.scrollLeft = element.clientWidth * 2 })
@@ -63,16 +81,20 @@ test('图片上传后可以横滑翻页，并与中栏缩略图双向定位', as
   await expect(page.locator('.image-carousel-count')).toHaveText('2 / 3')
   await page.reload()
   await expect(page.locator('.xhs-thumb')).toHaveCount(3)
+  await expect(page.locator('.xhs-image-note button.field-row')).toContainText('封面 · 1 行')
   await page.locator('[data-image-edit-index="2"] .xhs-thumb-select').click()
   await expect(page.locator('.image-carousel-count')).toHaveText('3 / 3')
 
-  await page.locator('[data-image-edit-index="2"] .xhs-thumb-remove').click()
+  const third = page.locator('[data-image-edit-index="2"]')
+  await third.hover()
+  await third.locator('.image-actions-remove').click()
   await expect(page.locator('.xhs-thumb')).toHaveCount(2)
   await expect(page.locator('.image-carousel-count')).toHaveText('2 / 2')
   await expect.poll(async () => {
     const response = await request.get(`/api/xiaohongshu/${id}`)
-    return response.ok() ? (await response.json()).images.length : -1
-  }).toBe(2)
+    const detail = await response.json()
+    return response.ok() ? { images: detail.images.length, notes: detail.imageNotes?.length } : { images: -1, notes: -1 }
+  }).toEqual({ images: 2, notes: 2 })
   await page.reload()
   await expect(page.locator('.xhs-thumb')).toHaveCount(2)
   await expect(page.locator('.image-carousel-count')).toHaveText('1 / 2')
@@ -93,6 +115,15 @@ test('即刻图片、文字和话题按片段顺序保存，移动后预览同�
     const detail = await response.json()
     return detail.segments?.length
   }).toBe(3)
+  await page.locator('.segment-note button.field-row').click()
+  await page.locator('.segment-note textarea').fill('人物侧影，暖色背景。')
+  await page.locator('.segment-note textarea').blur()
+  await expect.poll(async () => {
+    const response = await request.get(`/api/jike/${id}`)
+    const detail = await response.json()
+    return detail.segments?.find((segment: { type: string }) => segment.type === 'image')?.note
+  }).toBe('人物侧影，暖色背景。')
+  await expect(page.locator('.segment-note button.field-row')).toContainText('1 行')
   await page.getByRole('button', { name: '下移内容片段', exact: true }).first().click()
   await expect.poll(async () => {
     const response = await request.get(`/api/jike/${id}`)
@@ -138,6 +169,14 @@ test('即刻图片、文字和话题按片段顺序保存，移动后预览同�
     const response = await request.get(`/api/jike/${id}`)
     return (await response.json()).segments?.map((segment: { type: string }) => segment.type)
   }).toEqual(['topic', 'text', 'image'])
+
+  const media = page.locator('.segment-media')
+  await media.hover()
+  await media.getByRole('button', { name: '删除图片', exact: true }).click()
+  await expect.poll(async () => {
+    const response = await request.get(`/api/jike/${id}`)
+    return (await response.json()).segments?.map((segment: { type: string }) => segment.type)
+  }).toEqual(['topic', 'text'])
 })
 
 test('普通稿件封面上传后保存到当前稿件，刷新仍显示', async ({ page, request }) => {
@@ -177,22 +216,32 @@ test('长文封面上传期间修改摘要，上传完成不会覆盖摘要', as
   await expect(summary).toHaveValue('上传期间写下的摘要')
   await page.reload()
   await expect(summary).toHaveValue('上传期间写下的摘要')
+  expect(await page.evaluate(() => {
+    const summaryNode = document.querySelector('[data-edit="field.meta.summary"]')
+    const coverNode = document.querySelector('[data-edit="head.cover"]')
+    const settings = document.querySelector('.publish-settings')
+    return Boolean(summaryNode && coverNode && settings)
+      && Boolean(summaryNode!.compareDocumentPosition(coverNode!) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && Boolean(coverNode!.compareDocumentPosition(settings!) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })).toBe(true)
+  await expect(page.locator('.publish-settings-card .publish-setting-label')).toHaveText(['分类', '标签'])
+  await expect(page.locator('.publish-settings select')).toHaveCount(0)
 })
 
-test('标签输入保留正在键入的分隔符，失焦后解析并保存', async ({ page, request }) => {
+test('标签输入成签，失焦后按中英文逗号和空白拆分并保存', async ({ page, request }) => {
   const id = await createDraft(page, 'juejin')
   await page.goto(`/juejin/articles/${id}`)
   const tags = page.getByRole('textbox', { name: '标签', exact: true })
-  await tags.focus()
-  await page.keyboard.type('React，效率', { delay: 20 })
-  await expect(tags).toHaveValue('React，效率')
+  await tags.fill('React，效率')
   await tags.blur()
-  await expect(tags).toHaveValue('React，效率')
+  await expect(tags).toHaveValue('')
+  await expect(page.locator('.topic-chip')).toHaveText(['React', '效率'])
   await expect.poll(async () => {
     const response = await request.get(`/api/juejin/${id}`)
     const detail = await response.json()
     return detail.tags
   }).toEqual(['React', '效率'])
+  await expect(page.getByRole('button', { name: '删除标签 React' })).toBeVisible()
 })
 
 test('即刻提供图片和话题片段，不显示虚构的数量上限', async ({ page }) => {
@@ -457,4 +506,79 @@ test('图片翻页不重挂载稿件标题输入', async ({ page, request }) => 
   await expect(page.locator('.image-carousel-count')).toHaveText('2 / 2')
   const sameNode = await title.evaluate((element, previous) => element === previous, handle)
   expect(sameNode).toBe(true)
+})
+
+test('公众号正文配图位共用四动作工具条，上传后保存生图说明、替换与删除图片', async ({ page, request }) => {
+  const fixture = createStagedArticle('_e2e-image-field-wechat')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify({
+      id: fixture.id,
+      title: '配图位测试稿',
+      status: 'draft',
+      cover: { art: 'cover.png' },
+      blocks: [{ type: 'figure', file: '', script: '', caption: '图注保留' }],
+    }, null, 2)}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    const coverNote = page.locator('.image-field-note')
+    await expect(coverNote.locator('button.field-row')).toContainText('封面 · ')
+    await coverNote.locator('button.field-row').click()
+    await coverNote.locator('textarea').fill('封面只留暖色窗光。')
+    await coverNote.locator('textarea').blur()
+    await expect.poll(async () => {
+      const response = await request.get(`/api/articles/${fixture.id}`)
+      return (await response.json()).coverNote
+    }).toBe('封面只留暖色窗光。')
+    const figure = page.locator('.body-figure').first()
+    await expect(figure.locator('.image-pick')).toBeVisible()
+    await figure.locator('.image-field input[type=file]').setInputFiles({ name: 'figure.png', mimeType: 'image/png', buffer: PNG })
+    await expect(figure.locator('.image-frame')).toBeVisible()
+    await expect.poll(async () => {
+      const response = await request.get(`/api/articles/${fixture.id}`)
+      const detail = await response.json()
+      return detail.blocks?.find((block: { type: string }) => block.type === 'figure')?.file
+    }).toBe('figure.png')
+
+    const frame = figure.locator('.image-frame')
+    await frame.hover()
+    await expect(frame.getByRole('button', { name: '替换图片' })).toBeVisible()
+    await expect(frame.getByRole('button', { name: '在文件管理器中显示' })).toBeVisible()
+    await expect(frame.getByRole('button', { name: '复制图' })).toBeVisible()
+    await expect(frame.getByRole('button', { name: '删除图片' })).toBeVisible()
+
+    await figure.locator('.body-figure-note button.field-row').click()
+    await figure.locator('.body-figure-note textarea').fill('一张桌面俯拍的素材图。')
+    await figure.locator('.body-figure-note textarea').blur()
+    await expect.poll(async () => {
+      const response = await request.get(`/api/articles/${fixture.id}`)
+      const detail = await response.json()
+      return detail.blocks?.find((block: { type: string }) => block.type === 'figure')?.script
+    }).toBe('一张桌面俯拍的素材图。')
+    await page.reload()
+    await expect(coverNote.locator('button.field-row')).toContainText('封面 · 1 行')
+    await expect(figure.locator('.body-figure-note button.field-row')).toContainText('1 行')
+
+    await figure.locator('.image-frame').hover()
+    await figure.locator('.image-frame input[type=file]').setInputFiles({ name: 'figure-2.png', mimeType: 'image/png', buffer: PNG })
+    await expect.poll(async () => {
+      const response = await request.get(`/api/articles/${fixture.id}`)
+      const detail = await response.json()
+      const block = detail.blocks?.find((item: { type: string }) => item.type === 'figure')
+      return { file: block?.file, script: block?.script, caption: block?.caption }
+    }).toEqual({ file: 'figure-2.png', script: '一张桌面俯拍的素材图。', caption: '图注保留' })
+
+    await figure.locator('.image-frame').hover()
+    await figure.locator('.image-frame .image-actions-remove').click()
+    await expect(figure.locator('.image-pick')).toBeVisible()
+    await expect.poll(async () => {
+      const response = await request.get(`/api/articles/${fixture.id}`)
+      const detail = await response.json()
+      const block = detail.blocks?.find((item: { type: string }) => item.type === 'figure')
+      return { file: block?.file, script: block?.script, caption: block?.caption }
+    }).toEqual({ file: '', script: '一张桌面俯拍的素材图。', caption: '图注保留' })
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
 })

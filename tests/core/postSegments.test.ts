@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parsePostSegments, postSegmentBody, postSegmentImages, postSegmentText, postSegmentTopics } from '../../src/core/postSegments.ts'
+import { alignImageNotes, parsePostSegments, postSegmentBody, postSegmentImages, postSegmentText, postSegmentTopics } from '../../src/core/postSegments.ts'
 
 const source = 'examples/jike/items/01/item.json'
 const segments = [
@@ -25,4 +25,26 @@ describe('即刻有序内容片段', () => {
     expect(() => parsePostSegments([{ type: 'image', file: '../secret.png' }], source)).toThrow('file 须是')
     expect(() => parsePostSegments([{ type: 'video', file: '01.mp4' }], source)).toThrow('type 不合法')
   })
+})
+
+test('即刻图片片段带生图说明，空说明不落字段，非字符串拒绝', () => {
+  const parsed = parsePostSegments(
+    [
+      { type: 'image', file: '01.png', note: '俯拍桌面，暖色窗光。' },
+      { type: 'image', file: '02.jpg', note: '' },
+    ],
+    source,
+  )
+  expect(parsed).toEqual([
+    { type: 'image', file: '01.png', note: '俯拍桌面，暖色窗光。' },
+    { type: 'image', file: '02.jpg' },
+  ])
+  expect(() => parsePostSegments([{ type: 'image', file: '01.png', note: 7 }], source)).toThrow('note 须是字符串')
+})
+
+test('配图说明按图片张数补齐与截断，旧数据缺省为空', () => {
+  expect(alignImageNotes(undefined, 2)).toEqual(['', ''])
+  expect(alignImageNotes(['封面说明'], 2)).toEqual(['封面说明', ''])
+  expect(alignImageNotes(['一', '二'], 1)).toEqual(['一'])
+  expect(alignImageNotes([7, '二'], 2)).toEqual(['', '二'])
 })

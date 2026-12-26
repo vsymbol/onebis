@@ -12,9 +12,9 @@ import { collectionLabel, isPiecePath, pathChannel } from '../lib/labels.ts'
 import { cn } from '../ui/cn.ts'
 import { dialogPlace, dialogWidth } from '../ui/Dialog.tsx'
 import { Kbd } from '../ui/Kbd.tsx'
+import { ModalMarker } from '../ui/ModalMarker.tsx'
 import { channelKitPalette } from '../lib/channelKit.ts'
 import { useCopy, useLocale } from '../lib/locale.tsx'
-import { setStudioModal } from '../lib/modalOpen.ts'
 import { isPaletteToggle, paletteQueryHit } from '../lib/palette.ts'
 import { keyFor } from '../lib/keymap.ts'
 import { railItems } from '../lib/queueAttention.ts'
@@ -128,11 +128,6 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
   const filtered = useMemo(() => filterGroups(groups, q), [groups, q])
 
   useEffect(() => {
-    setStudioModal('palette', open)
-    return () => setStudioModal('palette', false)
-  }, [open])
-
-  useEffect(() => {
     const chords: Record<string, Parameters<typeof emitDeskCommand>[0]> = {
       c: 'copy',
       p: 'preview',
@@ -178,8 +173,9 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="desk-scrim fixed inset-0 z-40 bg-scrim/30" />
-        <Dialog.Popup className={cn('cmd-palette p-3 shadow-dialog', dialogPlace, dialogWidth.md)}>
+        <Dialog.Backdrop className="desk-scrim fixed inset-0 bg-scrim/30" />
+        <Dialog.Popup aria-modal="true" className={cn('cmd-palette p-3 shadow-dialog', dialogPlace, dialogWidth.md)}>
+          <ModalMarker />
           <Dialog.Title className="sr-only">{copy.palette.title}</Dialog.Title>
           <Dialog.Description className="sr-only">{copy.palette.description}</Dialog.Description>
           <Autocomplete.Root

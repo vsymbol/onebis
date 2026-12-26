@@ -96,7 +96,7 @@ function isEmptyBlock(block: ArticleContent['blocks'][number]): boolean {
     case 'steps':
       return block.items.every(blank)
     case 'figure':
-      return blank(block.file) && blank(block.title) && blank(block.script) && blank(block.caption)
+      return blank(block.file) && blank(block.script) && blank(block.caption)
     case 'divider':
       return false
   }

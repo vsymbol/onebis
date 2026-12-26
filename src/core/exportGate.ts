@@ -58,17 +58,14 @@ function coverItem(cover: unknown, fileExists: (name: string) => boolean): Readi
   return { id: 'cover', done: true }
 }
 
-function figureRows(blocks: unknown): { file: string; title: string }[] {
+function figureRows(blocks: unknown): { file: string }[] {
   if (!Array.isArray(blocks)) return []
-  const rows: { file: string; title: string }[] = []
+  const rows: { file: string }[] = []
   for (const block of blocks) {
     if (!block || typeof block !== 'object' || Array.isArray(block)) continue
-    const row = block as { type?: unknown; file?: unknown; title?: unknown }
+    const row = block as { type?: unknown; file?: unknown }
     if (row.type !== 'figure') continue
-    rows.push({
-      file: typeof row.file === 'string' ? row.file.trim() : '',
-      title: typeof row.title === 'string' ? row.title.trim() : '',
-    })
+    rows.push({ file: typeof row.file === 'string' ? row.file.trim() : '' })
   }
   return rows
 }
@@ -98,7 +95,7 @@ function slotItem(
   if (id === 'figures') {
     const figures = figureRows(content.blocks)
     if (figures.length === 0) return null
-    const missing = figures.flatMap((figure) => (figure.file && fileExists(figure.file) ? [] : [figure.file || figure.title]))
+    const missing = figures.flatMap((figure) => (figure.file && fileExists(figure.file) ? [] : [figure.file]))
     return missing.length === 0 ? { id, done: true } : { id, done: false, missing }
   }
   const names = imageNames(content.images)

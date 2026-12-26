@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { contentRevision, itemDir } from '../../src/core/itemStore.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 type PreviewTarget = { anchor: string; top: number; scroll: number }
 
@@ -75,8 +76,92 @@ function writeItem(channel: string, id: string, content: { title: string }, meta
   return () => rmSync(dir, { recursive: true, force: true })
 }
 
+type FrameState = {
+  tag: string
+  hostScoped: boolean
+  zoom: number
+  borderWidth: number
+  rawBorderWidth: number
+  insets: [string, string, string, string]
+  insideHorizontal: boolean
+  insideVertical: boolean
+  frame: { left: number; right: number; top: number; bottom: number }
+  text: { left: number; right: number; top: number; bottom: number } | null
+  brickHeight: number
+  contentVisibility: string
+  markerOutside: boolean
+}
+
+/** 读右栏外框（宿主 ::after）与砖内文字行在视口里的位置，手机预览按整体缩放换算。 */
+function readFrameState(el: HTMLElement): FrameState | null {
+  const host = el.parentElement?.closest<HTMLElement>('.scope-frame-host') ?? el.parentElement
+  if (!(host instanceof HTMLElement)) return null
+  const phone = el.closest('.device-phone')
+  const zoom = phone ? Number.parseFloat(getComputedStyle(phone).zoom) || 1 : 1
+  const style = getComputedStyle(host, '::after')
+  const box = host.getBoundingClientRect()
+  const screen = el.closest('.device-screen-content')?.getBoundingClientRect() ?? null
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name))
+  const frame = {
+    left: box.left + px('left') * zoom,
+    right: box.right - px('right') * zoom,
+    top: box.top + px('top') * zoom,
+    bottom: box.bottom - px('bottom') * zoom,
+  }
+  let rawBorderWidth = px('border-top-width')
+  if (phone) {
+    const previous = phone.style.zoom
+    phone.style.zoom = '1'
+    rawBorderWidth = Number.parseFloat(getComputedStyle(host, '::after').borderTopWidth)
+    phone.style.zoom = previous
+  }
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  const range = el.ownerDocument.createRange()
+  let text: FrameState['text'] = null
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue
+    range.selectNodeContents(node)
+    for (const rect of range.getClientRects()) {
+      if (rect.width < 1 || rect.height < 1) continue
+      text = text
+        ? {
+            left: Math.min(text.left, rect.left),
+            right: Math.max(text.right, rect.right),
+            top: Math.min(text.top, rect.top),
+            bottom: Math.max(text.bottom, rect.bottom),
+          }
+        : { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+    }
+  }
+  return {
+    tag: el.tagName,
+    hostScoped: host.classList.contains('scope-frame-host'),
+    zoom,
+    borderWidth: px('border-top-width'),
+    rawBorderWidth,
+    insets: [style.top, style.right, style.bottom, style.left],
+    insideHorizontal: screen ? frame.left >= screen.left && frame.right <= screen.right : true,
+    insideVertical: screen ? frame.top >= screen.top && frame.bottom <= screen.bottom : true,
+    frame,
+    text,
+    brickHeight: el.getBoundingClientRect().height,
+    contentVisibility: getComputedStyle(el).contentVisibility,
+    markerOutside: getComputedStyle(el).listStylePosition === 'outside',
+  }
+}
+
+function textGaps(state: FrameState) {
+  if (!state.text) return null
+  return {
+    left: state.text.left - state.frame.left,
+    right: state.frame.right - state.text.right,
+    top: state.text.top - state.frame.top,
+    bottom: state.frame.bottom - state.text.bottom,
+  }
+}
+
 test('窄预览缩放后，短帖正文滚动仍与预览对齐，预览滚动不带动编辑区', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.evaluate(() => document.documentElement.style.setProperty('--spacing-preview', '280px'))
   const id = '_studio-post-follow-e2e'
   const title = '短帖滚动跟随'
@@ -119,7 +204,7 @@ test('窄预览缩放后，短帖正文滚动仍与预览对齐，预览滚动�
     await expect.poll(async () => (await gap())?.gap ?? 99).toBeLessThan(3)
     const followed = await gap()
     expect(followed?.preview).toBeGreaterThan(0)
-    await expect(page.locator('.pane-preview .is-focused')).toHaveCount(0)
+    await expect(page.locator('.pane-preview [data-focused]')).toHaveCount(0)
 
     const editorTop = followed?.editor ?? 0
     const previewMoved = await page.locator('.device-screen-content').evaluate((el) => {
@@ -136,7 +221,7 @@ test('窄预览缩放后，短帖正文滚动仍与预览对齐，预览滚动�
 })
 
 test('视频稿只显示真实成片和发布字段，不再出现口播与分镜', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   const id = '_studio-film-follow-e2e'
   const cleanup = writeItem(
     'douyin',
@@ -167,7 +252,7 @@ test('视频稿只显示真实成片和发布字段，不再出现口播与分�
 })
 
 test('点右栏一段时右栏不动，中栏只把顶边对齐', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   const fixture = createStagedArticle('_studio-preview-pick-e2e')
   writeFileSync(
     fixture.sourcePath,
@@ -243,7 +328,7 @@ test('点右栏一段时右栏不动，中栏只把顶边对齐', async ({ page 
       editorMoved: true,
       focused: true,
     })
-    await expect(page.locator(`.device-screen [data-preview="${target!.anchor}"].is-focused`)).toBeVisible()
+    await expect(page.locator(`.device-screen [data-preview="${target!.anchor}"][data-focused]`)).toBeVisible()
 
     await page.getByRole('list', { name: '目录' }).getByRole('button', { name: '标题', exact: true }).click()
     await expect.poll(() => page.evaluate(() => {
@@ -259,7 +344,7 @@ test('点右栏一段时右栏不动，中栏只把顶边对齐', async ({ page 
 })
 
 test('整块顶边高出中栏时，点右栏只对齐当前这一格', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   const fixture = createStagedArticle('_studio-preview-pick-step-e2e')
   const step = '这一步写长一点，让整份步骤的顶边滚出中栏之后，后面的步骤仍留在右栏里。'
   writeFileSync(
@@ -318,7 +403,646 @@ test('整块顶边高出中栏时，点右栏只对齐当前这一格', async ({
       editorMoved: true,
       focused: true,
     })
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    await expect(frame).toHaveCount(1)
   } finally {
     await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('列表卡顶边滚出中栏后聚焦一项，右栏外框围住该项并包住编号', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const fixture = createStagedArticle('_studio-list-frame-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '列表项外框',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          {
+            type: 'steps',
+            items: Array.from(
+              { length: 8 },
+              (_, index) => `第 ${index + 1} 项：${'这一段写长一点，让整张步骤卡的顶边滚出中栏，后面的步骤仍留在右栏里。'.repeat(2)}`,
+            ),
+          },
+          { type: 'paragraph', text: '列表之后的段落。' },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('列表项外框')
+    await page.evaluate(() => {
+      const item = document.querySelector('.ship-scroll [data-edit$=".i7"]')
+      item?.scrollIntoView({ block: 'end' })
+    })
+    await expect.poll(() => page.evaluate(() => {
+      const view = document.querySelector('.ship-scroll')?.getBoundingClientRect()
+      const card = document.querySelector('.ship-scroll .body-card')?.getBoundingClientRect()
+      return view && card ? card.top < view.top - 20 : false
+    })).toBe(true)
+    const field = page.locator('.ship-scroll [data-edit$=".i7"]').first()
+    await field.click({ position: { x: 20, y: 14 } })
+    await page.waitForTimeout(400)
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    await expect(frame).toHaveCount(1)
+    await expect(frame).toHaveAttribute('data-preview', '0.i7')
+    const state = await frame.evaluate(readFrameState)
+    expect(state?.tag).toBe('LI')
+    expect(state?.hostScoped).toBe(true)
+    expect(state?.markerOutside).toBe(true)
+    expect(state?.insideHorizontal).toBe(true)
+    const gaps = state ? textGaps(state) : null
+    expect(gaps).not.toBeNull()
+    // 外框左侧多出编号的悬挂缩进，右侧和下方到文字与正文一样留同样的白。
+    expect(gaps!.left > gaps!.right + 8).toBe(true)
+    expect(Math.round(gaps!.bottom / state!.zoom)).toBe(10)
+    expect(Math.round(gaps!.right / state!.zoom)).toBe(10)
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('点中列表下方的段落时，右栏外框留在当前段落而不是被顶部列表项抢走', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const fixture = createStagedArticle('_studio-focus-frame-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '聚焦外框落点',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          {
+            type: 'steps',
+            items: Array.from(
+              { length: 3 },
+              (_, index) => `第 ${index + 1} 步。${'这一段写长一点，让步骤卡片和下方段落之间拉开足够的滚动距离。'.repeat(2)}`,
+            ),
+          },
+          { type: 'paragraph', text: '列表之后的段落被点中时，右栏外框应该围住这一段，不能停在视口上沿的列表项。' },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('聚焦外框落点')
+    await page.locator('.ship-scroll [data-edit="1"]').click({ position: { x: 20, y: 14 } })
+    await page.waitForTimeout(400)
+    const brick = page.locator('.pane-preview [data-focused-brick]')
+    await expect(brick).toHaveCount(1)
+    await expect(brick).toHaveAttribute('data-preview', '1')
+    expect(await brick.evaluate((el) => el.tagName)).toBe('P')
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('聚焦字段滚出中栏后，右栏改按上沿继续跟随，外框仍留在聚焦字段', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const fixture = createStagedArticle('_studio-focus-scroll-follow-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '聚焦后滚动跟随',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: Array.from({ length: 24 }, (_, index) => ({
+          type: 'paragraph',
+          text: `第 ${index + 1} 段。这一段写长一点，让中栏和右栏都滚出足够的高度。`,
+        })),
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('聚焦后滚动跟随')
+    const field = page.locator('.ship-scroll textarea[data-edit="0"]')
+    await expect(field).toBeVisible()
+    await field.focus()
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    await expect(frame).toHaveCount(1)
+    await expect(frame).toHaveAttribute('data-preview', '0')
+
+    const box = await page.locator('.ship-scroll').boundingBox()
+    if (!box) throw new Error('没有中栏滚动区')
+    const previewBefore = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    for (let step = 0; step < 12; step += 1) await page.mouse.wheel(0, 240)
+
+    await expect.poll(() => page.locator('.device-screen-content').evaluate((el) => el.scrollTop)).toBeGreaterThan(previewBefore + 120)
+    await expect(frame).toHaveAttribute('data-preview', '0')
+    await expect.poll(() => page.evaluate(() => {
+      const brick = document.querySelector('.pane-preview [data-focused-brick]')
+      const editor = document.querySelector('.ship-scroll')
+      const field = document.querySelector('.ship-scroll [data-edit="0"]')
+      if (!(brick instanceof HTMLElement) || !(editor instanceof HTMLElement)) return false
+      const editorBox = editor.getBoundingClientRect()
+      const fieldBox = field instanceof HTMLElement ? field.getBoundingClientRect() : null
+      // 聚焦字段已经滚出中栏，右栏外框仍留在它上面，没有换给视口上沿的其他段落。
+      const fieldLeft = fieldBox === null || fieldBox.bottom <= editorBox.top || fieldBox.top >= editorBox.bottom
+      return fieldLeft && brick.getAttribute('data-preview') === '0'
+    })).toBe(true)
+    const settled = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
+    await page.waitForTimeout(600)
+    expect(await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)).toBeCloseTo(settled, 0)
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('长文按 End 滚到底后，聚焦卡片仍挂载，焦点和右栏外框都不掉', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const fixture = createStagedArticle('_studio-focus-window-keep-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '窗口化保留聚焦卡片',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: Array.from({ length: 24 }, (_, index) => ({
+          type: 'paragraph',
+          text: `第 ${index + 1} 段原文，用来检查长文窗口化下滚出视口后焦点和右栏外框是否还在。`,
+        })),
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('窗口化保留聚焦卡片')
+    const field = page.locator('.ship-scroll textarea[data-edit="0"]')
+    await field.click({ position: { x: 30, y: 14 } })
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    await expect(frame).toHaveCount(1)
+    await expect(frame).toHaveAttribute('data-preview', '0')
+
+    // macOS Chromium 里 End 会把最近的滚动容器滚到底；聚焦卡片若被虚拟列表卸下，焦点会掉回 body、右栏撤框。
+    await page.keyboard.press('End')
+    await expect.poll(() => page.locator('.ship-scroll').evaluate((el) => Math.round(el.scrollTop))).toBeGreaterThan(600)
+    await page.waitForTimeout(500)
+    const kept = await page.evaluate(() => {
+      const active = document.activeElement
+      const scroller = document.querySelector('.ship-scroll')
+      return {
+        active: active instanceof HTMLTextAreaElement ? active.getAttribute('data-edit') : active?.tagName ?? '',
+        mounted: Boolean(document.querySelector('.body-card-list [data-index="0"]')),
+        top: scroller instanceof HTMLElement ? Math.round(scroller.scrollTop) : -1,
+      }
+    })
+    expect(kept.active).toBe('0')
+    expect(kept.mounted).toBe(true)
+    await expect(frame).toHaveCount(1)
+    await expect(frame).toHaveAttribute('data-preview', '0')
+
+    // 继续打字仍写进原字段；自动保存落定后滚动位置不被带回上沿。
+    const original = '第 1 段原文，用来检查长文窗口化下滚出视口后焦点和右栏外框是否还在。'
+    await page.keyboard.type('续')
+    await expect.poll(() => field.inputValue()).toContain('续')
+    expect((await field.inputValue()).replace('续', '')).toBe(original)
+    await page.waitForTimeout(1500)
+    expect(await page.locator('.ship-scroll').evaluate((el) => Math.round(el.scrollTop))).toBe(kept.top)
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-edit') ?? '')).toBe('0')
+    await expect(frame).toHaveAttribute('data-preview', '0')
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('聚焦下方段落时，滚动不会把右栏外框换给上方的块', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-focus-frame-hold-e2e'
+  const cleanup = writeItem(
+    'sspai',
+    id,
+    {
+      title: '外框留在聚焦字段',
+      blocks: [
+        { type: 'quote', text: '利益相关声明：本文介绍的应用由作者本人独立开发，无第三方赞助。' },
+        ...Array.from({ length: 10 }, (_, index) => ({
+          type: 'paragraph',
+          text: `第 ${index + 1} 段。把引用块滚到中栏上沿后聚焦这一段，滚动时右栏外框不能换给上面的引用块。`,
+        })),
+      ],
+    } as { title: string },
+    { contentKind: 'text', contentType: 'article' },
+  )
+  try {
+    await page.goto(`/sspai/articles/${id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('外框留在聚焦字段')
+    // 引用块压在中栏上沿，下面一段是当前编辑的字段。
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.ship-scroll')
+      const quote = scroller?.querySelector('[data-edit="0"]')
+      if (!(scroller instanceof HTMLElement) || !(quote instanceof HTMLElement)) return
+      scroller.scrollTop += quote.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 12
+    })
+    const field = page.locator('.ship-scroll [data-edit="1"]')
+    await field.click({ position: { x: 30, y: 14 } })
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    await expect(frame).toHaveAttribute('data-preview', '1')
+    await page.waitForTimeout(400)
+
+    const box = await page.locator('.ship-scroll').boundingBox()
+    if (!box) throw new Error('没有中栏滚动区')
+    await page.mouse.move(box.x + 40, box.y + 200)
+    const before = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
+    await page.mouse.wheel(0, 1)
+    await page.waitForTimeout(400)
+    const after = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
+    // 微滚动时右栏仍对齐当前字段，外框仍围住这一段，没有跳到上面的引用块。
+    await expect(frame).toHaveAttribute('data-preview', '1')
+    expect(after - before).toBeGreaterThanOrEqual(0)
+    expect(after - before).toBeLessThan(4)
+    const gap = await page.evaluate(() => {
+      const scroller = document.querySelector('.ship-scroll')
+      const screen = document.querySelector('.device-screen-content')
+      const field = scroller?.querySelector('[data-edit="1"]')
+      const preview = screen?.querySelector('[data-preview="1"]')
+      if (!(scroller instanceof HTMLElement) || !(field instanceof HTMLElement) || !(preview instanceof HTMLElement)) return 99
+      const card = field.closest('.body-card')
+      const source =
+        card instanceof HTMLElement && card.getBoundingClientRect().top >= scroller.getBoundingClientRect().top - 1
+          ? card
+          : (field.closest('.body-block') ?? field)
+      return Math.abs(preview.getBoundingClientRect().top - source.getBoundingClientRect().top)
+    })
+    expect(gap).toBeLessThan(4)
+  } finally {
+    cleanup()
+  }
+})
+
+test('浏览器预览里排在第四块的步骤卡，聚焦后右栏外框完整可见', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-sspai-list-frame-e2e'
+  const cleanup = writeItem(
+    'sspai',
+    id,
+    {
+      title: '少数派列表外框',
+      blocks: [
+        ...Array.from({ length: 3 }, (_, index) => ({
+          type: 'paragraph',
+          text: `第 ${index + 1} 段。把步骤卡推到正文第四个块，检查浏览器预览里的外框不会被按需渲染裁掉。`,
+        })),
+        {
+          type: 'steps',
+          ordered: true,
+          items: [
+            '合作方在项目群里发消息：“这个小改动今天能顺便加上吗？应该不费事。”',
+            '伴侣晚间带着情绪问：“你根本不在乎我怎么想，对吧？”',
+            '导购在旁边催促：“这款今天最后一天打 9 折，现在开单吗？”',
+          ],
+        },
+      ],
+    } as { title: string },
+    { contentKind: 'text', contentType: 'article' },
+  )
+  try {
+    await page.goto(`/sspai/articles/${id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('少数派列表外框')
+    const field = page.locator('.ship-scroll [data-edit$=".i0"]').first()
+    await field.scrollIntoViewIfNeeded()
+    await expect(field).toBeVisible()
+    await field.click({ position: { x: 20, y: 14 } })
+    const brick = page.locator('.pane-preview [data-focused-brick]')
+    await expect(brick).toHaveCount(1)
+    await expect(page.locator('.pane-preview [data-focused][data-preview="3.i0"]')).toHaveCount(1)
+    const frame = await brick.evaluate(readFrameState)
+    expect(frame?.tag).toBe('OL')
+    expect(frame?.contentVisibility).toBe('visible')
+    expect(frame?.hostScoped).toBe(true)
+    expect(frame?.borderWidth).toBe(2)
+    expect(frame?.insideHorizontal).toBe(true)
+    expect(frame?.insideVertical).toBe(true)
+  } finally {
+    cleanup()
+  }
+})
+
+test('手机预览里排在第四块的步骤卡，聚焦后右栏外框完整可见', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const fixture = createStagedArticle('_studio-wechat-list-frame-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '公众号列表外框',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          ...Array.from({ length: 3 }, (_, index) => ({
+            type: 'paragraph',
+            text: `第 ${index + 1} 段。把步骤卡推到正文第四个块，检查手机预览里的外框不会被按需渲染裁掉。`,
+          })),
+          {
+            type: 'steps',
+            ordered: true,
+            items: [
+              '合作方在项目群里发消息：“这个小改动今天能顺便加上吗？应该不费事。”',
+              '伴侣晚间带着情绪问：“你根本不在乎我怎么想，对吧？”',
+              '导购在旁边催促：“这款今天最后一天打 9 折，现在开单吗？”',
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('公众号列表外框')
+    const field = page.locator('.ship-scroll [data-edit$=".i0"]').first()
+    await field.scrollIntoViewIfNeeded()
+    await expect(field).toBeVisible()
+    await field.click({ position: { x: 20, y: 14 } })
+    const brick = page.locator('.pane-preview [data-focused-brick]')
+    await expect(brick).toHaveCount(1)
+    await expect(page.locator('.pane-preview [data-focused][data-preview="3.i0"]')).toHaveCount(1)
+    const frame = await brick.evaluate(readFrameState)
+    expect(frame?.tag).toBe('OL')
+    expect(frame?.contentVisibility).toBe('visible')
+    expect(frame?.hostScoped).toBe(true)
+    expect(frame?.insideHorizontal).toBe(true)
+    expect(frame?.insideVertical).toBe(true)
+    // 手机外框会按预览缩放整体缩放；rawBorderWidth 按未缩放的 CSS 线宽核对与中栏同为 2px。
+    expect(frame?.rawBorderWidth).toBe(2)
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('浏览器预览里中栏滚动时右栏持续跟随，聚焦字段滚出中栏后改跟上沿', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-sspai-scroll-follow-e2e'
+  const cleanup = writeItem(
+    'sspai',
+    id,
+    {
+      title: '浏览器预览跟随',
+      blocks: Array.from({ length: 30 }, (_, index) => ({
+        type: 'paragraph',
+        text: `第 ${index + 1} 段。中栏滚动时右栏应该持续跟随，聚焦字段滚出中栏后再改按上沿跟随。`,
+      })),
+    } as { title: string },
+    { contentKind: 'text', contentType: 'article' },
+  )
+  try {
+    await page.goto(`/sspai/articles/${id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('浏览器预览跟随')
+    const previewScroll = () => page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
+    const box = await page.locator('.ship-scroll').boundingBox()
+    if (!box) throw new Error('没有中栏滚动区')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, 600)
+    await expect.poll(previewScroll).toBeGreaterThan(100)
+    const first = await previewScroll()
+    await page.mouse.wheel(0, 600)
+    await expect.poll(previewScroll).toBeGreaterThan(first + 100)
+    const field = page.locator('.ship-scroll [data-edit="12"]')
+    await field.scrollIntoViewIfNeeded()
+    await expect(field).toBeVisible()
+    await field.click({ position: { x: 30, y: 14 } })
+    await page.waitForTimeout(350)
+    const focused = await previewScroll()
+    await expect.poll(async () => page.locator('.pane-preview [data-focused-brick]').count()).toBe(1)
+    await page.mouse.wheel(0, 600)
+    await expect.poll(previewScroll).toBeGreaterThan(focused + 100)
+    const bar = await previewScroll()
+    await page.waitForTimeout(400)
+    expect(await previewScroll()).toBeCloseTo(bar, 0)
+  } finally {
+    cleanup()
+  }
+})
+
+test('点中长文后半段时，预览只平滑跟随且不出现逐帧回跳', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-preview-jitter-e2e'
+  const cleanup = writeItem(
+    'sspai',
+    id,
+    {
+      title: '预览不抖动',
+      blocks: Array.from({ length: 24 }, (_, index) => ({
+        type: 'paragraph',
+        text: `第 ${index + 1} 段。点击中栏这一段时，右栏预览里对应的文字只能平滑跟随，不能在排版切换时回跳。`,
+      })),
+    } as { title: string },
+    { contentKind: 'text', contentType: 'article' },
+  )
+  try {
+    await page.goto(`/sspai/articles/${id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('预览不抖动')
+    const field = page.locator('.ship-scroll [data-edit="12"]')
+    await field.scrollIntoViewIfNeeded()
+    await expect(field).toBeVisible()
+    await page.waitForTimeout(300)
+    await page.evaluate(() => {
+      const view = document.querySelector('.device-screen-content') as HTMLElement
+      const target = document.querySelector('.device-screen [data-preview="12"]') as HTMLElement
+      const samples: { scroll: number; top: number }[] = []
+      ;(window as unknown as { __jitterSamples: typeof samples }).__jitterSamples = samples
+      const started = performance.now()
+      const tick = () => {
+        samples.push({ scroll: view.scrollTop, top: target.getBoundingClientRect().top })
+        if (performance.now() - started < 800) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await field.click({ position: { x: 40, y: 16 } })
+    await page.waitForTimeout(850)
+    const brick = page.locator('.pane-preview [data-focused-brick]')
+    await expect(brick).toHaveAttribute('data-preview', '12')
+    const samples = await page.evaluate(
+      () => (window as unknown as { __jitterSamples: { scroll: number; top: number }[] }).__jitterSamples,
+    )
+    let movedUp = false
+    let reversals = 0
+    let previous = samples[0]?.top ?? 0
+    for (const sample of samples.slice(1)) {
+      if (sample.top < previous - 2) movedUp = true
+      else if (movedUp && sample.top > previous + 2) reversals += 1
+      previous = sample.top
+    }
+    expect(reversals).toBe(0)
+    const tail = samples.slice(-10).map((sample) => sample.top)
+    expect(Math.max(...tail) - Math.min(...tail)).toBeLessThan(2)
+  } finally {
+    cleanup()
+  }
+})
+
+test('短帖正文聚焦时右栏描出聚焦外框', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-post-frame-e2e'
+  const cleanup = writeItem(
+    'x',
+    id,
+    { title: '短帖外框', body: '正文聚焦后，右栏的文字外面应该有一圈圆角外框。' } as { title: string },
+    { contentKind: 'text', contentType: 'post' },
+  )
+  try {
+    await page.goto(`/x/posts/${id}`)
+    const body = page.locator('.ship-scroll [data-edit="field.body"] textarea')
+    await expect(body).toBeVisible()
+    await body.click({ position: { x: 30, y: 12 } })
+    const brick = page.locator('.pane-preview [data-focused-brick]')
+    await expect(brick).toHaveCount(1)
+    const frame = await brick.evaluate(readFrameState)
+    expect(frame?.hostScoped).toBe(true)
+    expect(frame?.rawBorderWidth).toBe(2)
+    // 四周都有按内容量出的内缩量，不是挂在砖盒上的旧固定值。
+    for (const inset of frame?.insets ?? []) {
+      expect(inset).toMatch(/^-?\d+(\.\d+)?px$/)
+    }
+  } finally {
+    cleanup()
+  }
+})
+
+test('中栏取消聚焦后右栏撤掉聚焦外框，随后落定的保存也不会把它描回来', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-blur-frame-e2e'
+  const cleanup = writeItem(
+    'sspai',
+    id,
+    {
+      title: '取消聚焦撤框',
+      blocks: [
+        { type: 'quote', text: '上方的引用块。' },
+        ...Array.from({ length: 6 }, (_, index) => ({
+          type: 'paragraph',
+          text: `第 ${index + 1} 段：取消聚焦后右栏应该撤掉聚焦外框，保存落定也不能把它描回来。`,
+        })),
+      ],
+    } as { title: string },
+    { contentKind: 'text', contentType: 'article' },
+  )
+  try {
+    await page.goto(`/sspai/articles/${id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('取消聚焦撤框')
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    const field = page.locator('.ship-scroll [data-edit="1"]')
+    await field.click({ position: { x: 30, y: 14 } })
+    await expect(frame).toHaveAttribute('data-preview', '1')
+    await page.keyboard.press('End')
+    await page.keyboard.type('改')
+    // 点中栏页头空白：焦点离开卡片，中栏蓝框和右栏外框一起撤掉。
+    const head = await page.locator('.ship-head').boundingBox()
+    if (!head) throw new Error('没有中栏页头')
+    await page.mouse.click(head.x + 8, head.y + 8)
+    await expect(page.locator('.body-card:focus-within')).toHaveCount(0)
+    await expect(frame).toHaveCount(0)
+    // 失焦时提交的保存（以及随后到点的自动保存）落定后，外框仍停在右栏之外。
+    await page.waitForTimeout(500)
+    await expect(frame).toHaveCount(0)
+    await page.waitForTimeout(900)
+    await expect(frame).toHaveCount(0)
+    // 重新聚焦这一块，外框回到它上面。
+    await field.click({ position: { x: 30, y: 14 } })
+    await expect(frame).toHaveAttribute('data-preview', '1')
+  } finally {
+    cleanup()
+  }
+})
+
+test('卡片里打开写浮层再关掉，右栏外框跟着中栏卡片的焦点走', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const fixture = createStagedArticle('_studio-card-overlay-frame-e2e')
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('Origin 测试稿')
+    const frame = page.locator('.pane-preview [data-focused-brick]')
+    await page.locator('.ship-title').click()
+    await expect(frame).toHaveAttribute('data-preview', 'head.title')
+    await page.locator('.llm-write-trigger').first().click()
+    await expect(page.locator('.llm-write-pop')).toBeVisible()
+    // 焦点进浮层后卡片不再有焦点蓝框，右栏外框同步撤掉；关掉浮层焦点回到卡片里的触发按钮，两边一起回来。
+    await expect(page.locator('.body-card:focus-within')).toHaveCount(0)
+    await expect(frame).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.llm-write-pop')).toHaveCount(0)
+    await expect(page.locator('.body-card:focus-within')).toHaveCount(1)
+    await expect(frame).toHaveAttribute('data-preview', 'head.title')
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('标题和引用块的外框按可见内容四边等距，不把平台的 padding 和折行余量算进外框', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
+  const id = '_studio-frame-bounds-e2e'
+  const cleanup = writeItem(
+    'sspai',
+    id,
+    {
+      title: '外框四边留白',
+      blocks: [
+        { type: 'quote', text: '利益相关声明：本文介绍的应用“帷幄锦囊”由作者本人独立开发，无第三方赞助。' },
+        { type: 'section', no: '一', title: '不借助工具，怎么处理高难度的即时沟通？' },
+        { type: 'paragraph', text: '很多人觉得表达能力靠的是即兴措辞，事实恰恰相反。人在压力下，最容易退回到习惯的书面表达。' },
+        { type: 'heading', text: '第一步：不按话题分类，先判断沟通关系' },
+        { type: 'paragraph', text: '很多沟通教程喜欢按话题分类，比如议价、汇报、道歉。但这种分类方法经常失效。' },
+      ],
+    } as { title: string },
+    { contentKind: 'text', contentType: 'article' },
+  )
+  try {
+    await page.goto(`/sspai/articles/${id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('外框四边留白')
+    const readFrame = async (anchor: string) => {
+      const field = page.locator(`.ship-scroll [data-edit="${anchor}"]`).first()
+      await field.scrollIntoViewIfNeeded()
+      await field.click({ position: { x: 30, y: 14 } })
+      const brick = page.locator(`.pane-preview [data-focused-brick][data-preview="${anchor}"]`)
+      await expect(brick).toHaveCount(1)
+      return await brick.evaluate(readFrameState)
+    }
+
+    // 二级标题：平台自带的 24px padding-top 和折行余量都不进外框，四边到文字都是同一份留白。
+    const section = await readFrame('1')
+    expect(section?.tag).toBe('H2')
+    expect(section?.borderWidth).toBe(2)
+    for (const gap of Object.values(textGaps(section!)!)) expect(Math.abs(gap - 10)).toBeLessThanOrEqual(1.5)
+
+    // 三级标题：16px padding-top 同样不算进外框。
+    const heading = await readFrame('3')
+    expect(heading?.tag).toBe('H3')
+    for (const gap of Object.values(textGaps(heading!)!)) expect(Math.abs(gap - 10)).toBeLessThanOrEqual(1.5)
+
+    // 引用块：外框围住竖线、引号和文字本身，上下不再跟着块级 padding 撑大。
+    // 竖线从 padding 区里向上、向下各伸出一段，下沿可能比最后一行文字再低几像素，但远小于 24px 的块底 padding。
+    const quote = await readFrame('0')
+    expect(quote?.tag).toBe('BLOCKQUOTE')
+    const quoteGaps = textGaps(quote!)!
+    expect(Math.abs(quoteGaps.right - 10)).toBeLessThanOrEqual(1.5)
+    expect(quoteGaps.bottom).toBeGreaterThanOrEqual(8)
+    expect(quoteGaps.bottom).toBeLessThanOrEqual(16)
+    expect(quote!.frame.bottom - quote!.frame.top).toBeLessThan(quote!.brickHeight - 20)
+  } finally {
+    cleanup()
   }
 })

@@ -32,12 +32,12 @@ export function FieldCard({
   const headExtra = extra ? <div className="body-op">{extra}</div> : null
   const cluster =
     cardChrome && (cardMoves || hoverTools) ? (
-      <div className="body-op body-card-actions">
+      <div className="body-op body-card-actions dock-actions">
         {hoverTools}
         {cardMoves}
       </div>
     ) : null
-  const blockBar = !cardChrome && hoverTools ? <div className="body-op body-card-actions">{hoverTools}</div> : null
+  const blockBar = !cardChrome && hoverTools ? <div className="body-op body-card-actions dock-actions">{hoverTools}</div> : null
   return (
     <>
       {cardChrome ? (
@@ -57,7 +57,7 @@ export function FieldCard({
           {fieldLabelText ? <p className="body-col">{fieldLabelText}</p> : null}
           <div className="body-field-main">
             {prefix}
-            {children}
+            <div className="body-field-slot">{children}</div>
           </div>
         </div>
         {issue ? (

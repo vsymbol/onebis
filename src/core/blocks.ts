@@ -2,15 +2,14 @@ import katex from 'katex'
 import type { ImagePixelSize } from './imageSize.ts'
 import type { PreviewRole } from './preview.ts'
 
-/** 文中配图。file 为空表示图像还没落到稿件里。标题和画面说明只在稿件台使用，图注才进读者看见的正文。 */
+/** 文中配图。file 为空表示图像还没落到稿件里。生图说明只在稿件台使用，图注才进读者看见的正文。 */
 export type FigureRecord = {
   file: string
-  title: string
   script: string
   caption: string
 }
 
-const FIGURE_FILE = /^[\w.-]+\.(svg|png|jpe?g)$/
+const FIGURE_FILE = /^[\w.-]+\.(svg|png|jpe?g|webp|gif)$/i
 
 export type Block =
   | { type: 'section'; no: string; title: string }
@@ -50,7 +49,6 @@ function parseFigure(raw: unknown, sourcePath: string): FigureRecord {
   if (file !== '' && !FIGURE_FILE.test(file)) throw new Error(`${sourcePath}.file 不合法`)
   return {
     file,
-    title: blockString(row.title, 'title', sourcePath),
     script: blockString(row.script, 'script', sourcePath),
     caption: blockString(row.caption, 'caption', sourcePath),
   }
@@ -160,7 +158,7 @@ const FIGURE_RADIUS_PX = 14
 const FIGURE_COLUMN_PX = 358
 
 export function isBitmapFigure(file: string): boolean {
-  return /\.(png|jpe?g)$/i.test(file)
+  return /\.(png|jpe?g|webp|gif)$/i.test(file)
 }
 
 export function figureCornerRadius(imageWidth: number, imageHeight: number): number {
@@ -319,7 +317,7 @@ export function blocksText(blocks: Block[]): string {
     .map((b) => {
       switch (b.type) {
         case 'section':
-          return `${b.no} ${b.title}`
+          return `${b.no} ${b.title}`.trim()
         case 'term':
           return `${b.name} ${b.text}`
         case 'heading':
@@ -343,7 +341,7 @@ export function blocksText(blocks: Block[]): string {
 
 export function articleFigures(blocks: Block[]): FigureRecord[] {
   return blocks.flatMap((b) => {
-    if (b.type === 'figure') return [{ file: b.file, title: b.title, script: b.script, caption: b.caption }]
+    if (b.type === 'figure') return [{ file: b.file, script: b.script, caption: b.caption }]
     return []
   })
 }
@@ -556,12 +554,17 @@ function mark(anchor: string | undefined): string {
   return anchor ? ` data-preview="${esc(anchor)}"` : ''
 }
 
+/** 图注是读者在成稿里唯一能看到的配图文字，有无图像都按同一套 figcaption 排版。 */
+function figureCaption(figure: FigureRecord, anchor: string | undefined, studio: boolean): string {
+  const html = figure.caption.trim() ? renderInline(figure.caption, studio) : ''
+  if (!html) return ''
+  return `<figcaption${mark(anchor ? `${anchor}.caption` : undefined)} style="margin:10px 0 0;color:${readingMuted(studio)};font-size:${SIZE.caption};line-height:1.6;font-family:${readingFont(studio)};">${html}</figcaption>`
+}
+
 function renderPendingFigure(figure: FigureRecord, margin: string, anchor: string | undefined, studio: boolean): string {
-  const title = figure.title.trim() ? renderInline(figure.title, studio) : ''
   const script = figure.script.trim() ? renderInline(figure.script, studio) : ''
-  const titleHtml = `<p${mark(anchor ? `${anchor}.title` : undefined)} style="margin:8px 0 0;min-height:1.45em;color:${readingInk(studio)};font-family:${readingFont(studio)};font-size:${SIZE.body};font-weight:600;line-height:1.45;text-align:center;">${title}</p>`
   const frame = `<div${mark(anchor ? `${anchor}.script` : undefined)} style="box-sizing:border-box;min-height:9em;margin:0;padding:12px 14px;background:${readingFill(studio)};border:1px solid ${readingLine(studio)};border-radius:${FIGURE_RADIUS_PX}px;color:${readingMuted(studio)};font-family:${readingFont(studio)};font-size:${SIZE.caption};line-height:1.6;white-space:pre-wrap;">${script}</div>`
-  return `<figure style="margin:${margin};padding:0;">${frame}${titleHtml}</figure>`
+  return `<figure${mark(anchor)} style="margin:${margin};padding:0;">${frame}${figureCaption(figure, anchor, studio)}</figure>`
 }
 
 function renderFigure(
@@ -579,14 +582,11 @@ function renderFigure(
     return `<p${mark(anchor)} style="margin:${margin};color:${readingMuted(studio)};font-family:${FONT};line-height:1.85;font-size:${SIZE.body};">【配图，粘贴后在此处上传】${captionHtml}</p>`
   }
   if (!ready) return renderPendingFigure(figure, margin, anchor, studio)
-  const figcaption = captionHtml
-    ? `<figcaption${mark(anchor ? `${anchor}.caption` : undefined)} style="margin:10px 0 0;color:${readingMuted(studio)};font-size:${SIZE.caption};line-height:1.6;font-family:${readingFont(studio)};">${captionHtml}</figcaption>`
-    : ''
   const imgRadius = isBitmapFigure(figure.file) ? `border-radius:${FIGURE_RADIUS_PX}px;` : ''
   const imagePath = articleId ? `${esc(articleId)}/${esc(figure.file)}` : esc(figure.file)
   const lazy = studio ? ' loading="lazy" decoding="async"' : ''
   const ratio = studio && box ? ` width="${box.width}" height="${box.height}"` : ''
-  return `<figure${mark(anchor)} style="margin:${margin};padding:0;"><img${lazy}${ratio} src="/wechat-article-images/${imagePath}" alt="${esc(figure.caption)}" style="display:block;width:100%;height:auto;${imgRadius}"/>${figcaption}</figure>`
+  return `<figure${mark(anchor)} style="margin:${margin};padding:0;"><img${lazy}${ratio} src="/wechat-article-images/${imagePath}" alt="${esc(figure.caption)}" style="display:block;width:100%;height:auto;${imgRadius}"/>${figureCaption(figure, anchor, studio)}</figure>`
 }
 
 const JS_KEYWORDS = new Set([
@@ -676,8 +676,10 @@ function renderBlock(
   sizes?: Readonly<Record<string, ImagePixelSize>>,
 ): string {
   switch (b.type) {
-    case 'section':
-      return `<section${mark(anchor)} style="margin:2.2em 0 1em;padding:14px 16px;background:${INK};"><h2 style="margin:0;font-family:${readingFont(studio)};font-size:${SIZE.section};color:#fff;font-weight:600;line-height:1.35;"><span style="color:${BRICK};margin-right:0.4em;">${esc(b.no)}</span>${studio ? renderInline(b.title, true) : esc(b.title)}</h2></section>`
+    case 'section': {
+      const no = b.no.trim() ? `<span style="color:${BRICK};margin-right:0.4em;">${esc(b.no)}</span>` : ''
+      return `<section${mark(anchor)} style="margin:2.2em 0 1em;padding:14px 16px;background:${INK};"><h2 style="margin:0;font-family:${readingFont(studio)};font-size:${SIZE.section};color:#fff;font-weight:600;line-height:1.35;">${no}${studio ? renderInline(b.title, true) : esc(b.title)}</h2></section>`
+    }
     case 'term':
       return `<p style="margin:0 0 ${BLOCK_GAP};padding:12px 14px;background:${readingFill(studio)};font-family:${readingFont(studio)};line-height:1.7;"><span${mark(anchor ? `${anchor}.name` : undefined)} style="font-weight:600;color:${readingInk(studio)};font-size:${SIZE.term};margin-right:0.5em;">${studio ? renderInline(b.name, true) : esc(b.name)}&nbsp;</span><span${mark(anchor ? `${anchor}.text` : undefined)} style="font-size:${SIZE.term};color:${readingMuted(studio)};">${renderInline(b.text, studio)}</span></p>`
     case 'heading':

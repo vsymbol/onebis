@@ -42,7 +42,7 @@ test('按压层用一份变量分级代替五份重复的 active 清单', () => 
   expect(components).toContain('--press-scale: 0.96')
   expect(components).toContain('--press-scale: 1')
   expect(components).toContain('--press-damp')
-  // 文本行不再用缩放缓动，改用 8% 缩进底色 + 1px 内描边
+  // 按压层统一叠 10% 墨色状态层；薄底控件保留 1px 内描边，悬停外描线的条目改在 studioUsability 里断言保留 2px 外框
   expect(components).toContain('background-color: var(--color-fill-active)')
   expect(components).toContain('box-shadow: inset 0 0 0 1px var(--color-line)')
   // .pick-list a 的旧缩放规则已删除
@@ -128,7 +128,7 @@ test('完备性入口在缺项时是状态文字而非按钮形态，只有清�
   expect(base).toContain('font-weight: var(--font-weight-normal)')
   expect(base).not.toContain('var(--color-fill)')
   const panel = read('editor/ReadinessPanel.tsx')
-  expect(panel).toContain('{allClear ? <ChevronDown')
+  expect(panel).toContain('{allClear ? <DESK_MARK.chevronDown')
 })
 
 test('庆祝粒子：减弱动态下不创建光环、纸屑与画布', () => {

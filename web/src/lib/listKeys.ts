@@ -3,9 +3,11 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return Boolean(target.closest('input, textarea, select, option, [contenteditable="true"]'))
 }
 
-export function listKeyDirection(key: string): 1 | -1 | 0 {
-  if (key === 'j' || key === 'ArrowDown') return 1
-  if (key === 'k' || key === 'ArrowUp') return -1
+/** 带 ⌘/⌃/⌥ 的按键属于别的快捷键（例如 ⌘K 打开命令面板），不按列表导航处理。 */
+export function listKeyDirection(e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }): 1 | -1 | 0 {
+  if (e.metaKey || e.ctrlKey || e.altKey) return 0
+  if (e.key === 'j' || e.key === 'ArrowDown') return 1
+  if (e.key === 'k' || e.key === 'ArrowUp') return -1
   return 0
 }
 

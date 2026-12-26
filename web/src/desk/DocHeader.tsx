@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { Ellipsis, Focus, History, Redo2, Undo2 } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
 import { RevisionPanel } from '../editor/RevisionPanel.tsx'
 import type { RevisionUi } from '../editor/useRevisionBook.ts'
 import { SaveStatusLine } from '../components/saveStatus.tsx'
@@ -20,9 +20,8 @@ import { exportHold } from '../../../src/core/exportHold.ts'
 import { ReadinessPanel } from '../editor/ReadinessPanel.tsx'
 import { Tip } from '../ui/Tooltip.tsx'
 import { Kbd } from '../ui/Kbd.tsx'
+import { MenuItem, MenuShell } from '../ui/Menu'
 import { DeletePieceDialog, type PieceTarget } from './DeletePieceDialog.tsx'
-
-const MENU_ITEM = 'menu-hit cursor-default px-2 py-1.5 text-sm data-[disabled]:text-disabled'
 
 type Tool = {
   key: string
@@ -30,7 +29,7 @@ type Tool = {
   title: string
   disabled: boolean
   pressed?: boolean
-  icon: typeof Undo2
+  icon: ComponentType<SVGProps<SVGSVGElement>>
   onClick: () => void
 }
 
@@ -71,8 +70,8 @@ export type DocHeaderProps = {
   }
   /** 主操作，排在左列阶段和发布说明的右侧。 */
   extra?: ReactNode
-  /** 实时状态，排在右列预览按钮的左侧。 */
-  status?: ReactNode
+  /** 底部阅读状态，固定在稿纸下沿，不随正文滚动。 */
+  footer?: ReactNode
   /** 当前这篇稿。删除整篇只出现在「更多」底部。 */
   piece: PieceTarget
   previewOpen: boolean
@@ -83,9 +82,9 @@ export type DocHeaderProps = {
 
 /**
  * 稿纸页头分三列。左列是阶段、发布说明和复制。中列是撤销、重做、版本和保存状态。
- * 右列是缺少项、实时状态、预览和更多。保存状态紧挨在版本右侧，占位固定，只换文字。
+ * 右列是缺少项、预览和更多。保存状态紧挨在版本右侧，占位固定，只换文字。
  * 顶栏窄于 600px 时，撤销、重做和版本收进「更多」，保存状态仍留在中列。
- * 删除整篇只在这个菜单底部，用红字。
+ * 阅读统计放在稿纸底部状态栏，和保存状态分开。删除整篇只在「更多」菜单底部，用红字。
  */
 export function DocHeader({
   file,
@@ -108,7 +107,7 @@ export function DocHeader({
   onJump,
   stage,
   extra,
-  status,
+  footer,
   piece,
   previewOpen,
   onTogglePreview,
@@ -142,7 +141,7 @@ export function DocHeader({
       label: copy.wechat.undo,
       title: copy.wechat.undoTitle,
       disabled: Boolean(history.disabled) || !history.canUndo,
-      icon: Undo2,
+      icon: DESK_MARK.undo,
       onClick: history.onUndo,
     })
     tools.push({
@@ -150,7 +149,7 @@ export function DocHeader({
       label: copy.wechat.redo,
       title: copy.wechat.redoTitle,
       disabled: Boolean(history.disabled) || !history.canRedo,
-      icon: Redo2,
+      icon: DESK_MARK.redo,
       onClick: history.onRedo,
     })
   }
@@ -161,7 +160,7 @@ export function DocHeader({
       title: copy.revisions.versionsTitle,
       disabled: Boolean(revisions.disabled),
       pressed: revisions.open,
-      icon: History,
+      icon: DESK_MARK.history,
       onClick: revisions.toggle,
     })
   }
@@ -258,7 +257,6 @@ export function DocHeader({
           openSignal={checkSignal}
         />
       ) : null}
-      {status}
       <button
         type="button"
         className={focusActive ? 'icon-btn focus-exit-btn' : 'icon-btn'}
@@ -268,7 +266,7 @@ export function DocHeader({
         title={focusActive ? copy.focus.exit : copy.focus.enter}
         onClick={() => emitDeskCommand('focus')}
       >
-        <Focus aria-hidden />
+        <DESK_MARK.focus aria-hidden />
         {focusActive ? (
           <>
             <span className="focus-exit-label">{copy.focus.exit}</span>
@@ -278,36 +276,26 @@ export function DocHeader({
       </button>
       <PreviewToggle open={previewOpen} onToggle={onTogglePreview} />
       <div className="ship-head-more">
-        <Menu.Root>
-          <Menu.Trigger className="icon-btn" aria-label={copy.more}>
-            <Ellipsis aria-hidden />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner align="end" sideOffset={6}>
-              <Menu.Popup className="menu-popup">
-                {folded
-                  ? tools.map((tool) => (
-                      <Menu.Item
-                        key={tool.key}
-                        className={MENU_ITEM}
-                        disabled={tool.disabled}
-                        onClick={tool.onClick}
-                      >
-                        {tool.label}
-                      </Menu.Item>
-                    ))
-                  : null}
-                {overflow ? <div className="menu-sep" role="separator" /> : null}
-                <Menu.Item
-                  className={`${MENU_ITEM} is-danger`}
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  {copy.deletePiece.action}
-                </Menu.Item>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+        <MenuShell
+          trigger={
+            <Menu.Trigger className="icon-btn" aria-label={copy.more}>
+              <DESK_MARK.more aria-hidden />
+            </Menu.Trigger>
+          }
+          label={copy.more}
+        >
+          {folded
+            ? tools.map((tool) => (
+                <MenuItem key={tool.key} disabled={tool.disabled} onClick={tool.onClick}>
+                  {tool.label}
+                </MenuItem>
+              ))
+            : null}
+          {overflow ? <div className="menu-sep" role="separator" /> : null}
+          <MenuItem className="is-danger" onClick={() => setConfirmDelete(true)}>
+            {copy.deletePiece.action}
+          </MenuItem>
+        </MenuShell>
       </div>
     </>
   )
@@ -324,6 +312,7 @@ export function DocHeader({
         <FindBar />
         {revisions ? <RevisionPanel revisions={revisions} /> : null}
         {children}
+        {footer ? <div className="ship-statusbar">{footer}</div> : null}
       </div>
       <DeletePieceDialog piece={piece} open={confirmDelete} onOpenChange={setConfirmDelete} />
     </>

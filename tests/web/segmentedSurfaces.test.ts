@@ -46,7 +46,8 @@ test('预览场景只有一个状态来源和一个设备挂载入口', () => {
     'pages/DouyinDesk.tsx',
   ].map(src).join('\n')
 
-  expect(frame.match(/<PreviewScenes \/>/g)).toHaveLength(2)
+  // 手机外框和浏览器工具栏各挂一处场景切换条（浏览器那处尾部接宽屏开关）。
+  expect(frame.match(/<PreviewScenes(?=[\s/>])/g)).toHaveLength(2)
   expect(frame).toMatch(/<PreviewSceneProvider/)
   expect(scenes.match(/morphPreview\(/g)).toHaveLength(1)
   expect(platforms).not.toMatch(/<PreviewScenes/)

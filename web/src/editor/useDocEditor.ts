@@ -24,6 +24,7 @@ import { advanceBlockBaseline, advanceFieldBaseline, mergeBlocks, mergeFields } 
 import { changedMeta, metaOf, sameMeta, type PublishMetaShot } from '../lib/publishMeta.ts'
 import { publishMetaRevisionRows } from '../components/PublishMetaFields.tsx'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
+import type { ArticleCover } from '../../../src/core/article.ts'
 
 type EditorSnapshot = DocSnapshot & { sourceUrl: string; meta: PublishMetaShot }
 
@@ -47,6 +48,8 @@ export type DocPatch = ShipMetaPatch & Partial<PublishMetaShot> & {
   sourceUrl?: string
   blocks?: Block[]
   blockEdit?: { index: number; block: Block }
+  /** 公众号封面：只有换图、删图时单独带上的即时保存请求，不进正文快照。 */
+  cover?: ArticleCover
   generatedText?: string
 }
 
@@ -298,7 +301,12 @@ export function useDocEditor({
     release()
   }, [])
 
-  usePreviewFollow(editRef, previewRef, focusRef)
+  const rememberFocus = useCallback((anchor: string) => {
+    setFocus(anchor)
+    if (anchor && !anchor.startsWith('head.')) lastAnchorRef.current = anchor
+  }, [])
+
+  usePreviewFollow(editRef, previewRef, focusRef, rememberFocus)
 
   useEffect(() => {
     const root = editRef.current
@@ -553,15 +561,16 @@ export function useDocEditor({
         }
         history.close()
         // 保存响应返回前用户可能已经撤销或改到别处；旧请求的锚点只对当时那版正文有效。
+        // 保存后的定位与聚焦外框只留给仍停在原字段上的保存，已经离开的字段不因保存回来重新描框。
         if (anchor && !quiet && stillCurrent) {
           setFlash({ anchor, token: Date.now() })
-          seek(anchor)
+          if (focusRef.current === anchor) seek(anchor)
         }
       },
     }
   }
 
-  function saveMeta(patch: ShipMetaPatch, label: string) {
+  function saveMeta(patch: DocPatch, label: string) {
     void save.saveAfterDraft({
       patch,
       label,

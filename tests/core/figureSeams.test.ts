@@ -169,8 +169,8 @@ test('缺少当前稿引用的图片时校验失败', async () => {
         status: 'draft',
         cover: { art: 'missing-cover.png' },
         blocks: [
-          { type: 'figure', file: 'missing-figure.jpg', title: '', script: '', caption: '' },
-          { type: 'figure', file: 'missing-hook.jpg', title: '', script: '', caption: '' },
+          { type: 'figure', file: 'missing-figure.jpg', script: '', caption: '' },
+          { type: 'figure', file: 'missing-hook.jpg', script: '', caption: '' },
         ],
       }),
     )

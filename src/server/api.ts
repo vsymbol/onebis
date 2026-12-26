@@ -61,6 +61,8 @@ import {
   type OutboxItem,
   type OutboxLine,
 } from '../core/outbox.ts'
+import { resolveExistingMediaAsset } from '../core/mediaAssets.ts'
+import { revealFile } from '../core/revealFile.ts'
 import { json, requestPath, type ApiRequest, type ApiResult } from '../http.ts'
 import { apiText, type ApiMessageKey } from '../locale/apiCopy.ts'
 import type { StudioLocale } from '../locale.ts'
@@ -293,8 +295,8 @@ function pipelineFields(channel: string, id: string) {
 
 function outboxDetail(item: OutboxItem) {
   const pipeline = pipelineFields(item.line, item.id)
-  if (isBlockItem(item)) return { ...outboxListItem(item), blocks: item.blocks, generated: item.generated, node: item.node, category: item.category, tags: item.tags, summary: item.summary, coverFile: item.coverFile, declaration: item.declaration, websiteUrl: item.websiteUrl, price: item.price, ...pipeline }
-  return { ...outboxListItem(item), body: item.body, segments: item.segments, images: item.images, topics: item.topics, node: item.node, category: item.category, tags: item.tags, summary: item.summary, coverFile: item.coverFile, declaration: item.declaration, websiteUrl: item.websiteUrl, price: item.price, generated: item.generated, ...pipeline }
+  if (isBlockItem(item)) return { ...outboxListItem(item), blocks: item.blocks, generated: item.generated, node: item.node, category: item.category, tags: item.tags, summary: item.summary, coverFile: item.coverFile, coverNote: item.coverNote, declaration: item.declaration, websiteUrl: item.websiteUrl, price: item.price, ...pipeline }
+  return { ...outboxListItem(item), body: item.body, segments: item.segments, images: item.images, imageNotes: item.imageNotes, topics: item.topics, node: item.node, category: item.category, tags: item.tags, summary: item.summary, coverFile: item.coverFile, coverNote: item.coverNote, declaration: item.declaration, websiteUrl: item.websiteUrl, price: item.price, generated: item.generated, ...pipeline }
 }
 
 function readJsonBody(raw: string, locale: StudioLocale): { ok: true; body: Record<string, unknown> } | { ok: false; result: ApiResult } {
@@ -413,6 +415,7 @@ function filmDetail(film: Film) {
     caption: film.caption,
     video: film.video,
     cover: film.cover,
+    coverNote: film.coverNote,
     topics: film.topics,
     location: film.location,
     ship: film.ship,
@@ -729,6 +732,18 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
     const result = browseDirectory(dir)
     if (!result.ok) return fail(400, result.error, locale)
     return json(200, { entries: result.entries })
+  }
+  if (p === '/api/reveal-file' && method === 'POST') {
+    const parsed = readJsonBody(req.body ?? '', locale)
+    if (!parsed.ok) return parsed.result
+    const channel = typeof parsed.body.channel === 'string' ? parsed.body.channel.trim() : ''
+    const id = typeof parsed.body.id === 'string' ? parsed.body.id.trim() : ''
+    const file = typeof parsed.body.file === 'string' ? parsed.body.file.trim() : ''
+    if (!channel || !id || !file) return fail(400, 'badRequest', locale)
+    const asset = resolveExistingMediaAsset(channel, id, file)
+    if (!asset) return fail(404, 'imageUnreadable', locale)
+    revealFile(asset.abs)
+    return json(200, { ok: true })
   }
   if (p === '/api/activity') {
     if (method === 'GET') {

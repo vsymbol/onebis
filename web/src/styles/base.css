@@ -27,6 +27,11 @@
     color-scheme: light;
   }
 
+  /* Base UI 要求应用根建立层叠上下文：Portal 浮层总在页面内容之上，页面内的 z-index 互不干扰。 */
+  #root {
+    isolation: isolate;
+  }
+
   body {
     margin: 0;
     background: var(--color-grouped);
@@ -35,6 +40,12 @@
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* 拖选文字用单独一档 accent 32%，正文仍留 ink；聚焦外框只描外框，不与选区撞色。 */
+  ::selection {
+    background: var(--color-text-selection);
+    color: var(--color-ink);
   }
 
   :focus-visible {
@@ -268,14 +279,14 @@
 
   .is-preview-morph .preview-surface-host > .preview-surface-layer {
     background: var(--color-surface);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--ring-hairline-strong), var(--shadow-card);
   }
 
   .is-preview-morph .wechat-message-card > .preview-surface-layer,
   .is-preview-morph .wechat-home-card > .preview-surface-layer,
   .is-preview-morph .share-card > .preview-surface-layer {
     border: 0;
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--ring-hairline-strong), var(--shadow-card);
   }
 
   .is-preview-morph .wechat-article-scene > .preview-surface-layer {
@@ -685,7 +696,7 @@
 
   /* 侧栏、稿纸顶栏和预览栏都有自己的定位层级；遮罩要盖在它们之上，对话框再排在遮罩之后。 */
   .desk-scrim {
-    z-index: 40;
+    z-index: var(--z-overlay);
     transition: opacity var(--duration-fast) var(--ease-effect);
   }
 

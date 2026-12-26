@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type MouseEventHandler, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useLocation } from 'react-router'
-import { Lock, Minimize2, Maximize2 } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
 import { copyOf } from '../lib/copy/index.ts'
 import { pathChannel, previewChrome, previewHost } from '../lib/labels.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
+import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { PreviewFeedback, PreviewInteractionProvider } from './PreviewControls.tsx'
 import { PreviewSceneProvider, PreviewScenes } from './PreviewScenes.tsx'
 
@@ -64,7 +65,7 @@ export function PreviewFrame({
     if (!wide) return
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return
-      if (document.querySelector('.lightbox, dialog[open], [role="dialog"][data-open], [role="alertdialog"][data-open], .ship-save-detail')) return
+      if (isStudioModalOpen()) return
       event.preventDefault()
       setWide(false)
     }
@@ -81,6 +82,19 @@ export function PreviewFrame({
   }
 
   const screen = children
+  const wideToggle = wideAvailable ? (
+    <button
+      type="button"
+      className="seg__item preview-wide-toggle"
+      aria-pressed={wide}
+      aria-controls="desk-preview-screen"
+      aria-label={wide ? copy.preview.exitWide : copy.preview.wide}
+      title={wide ? copy.preview.exitWide : copy.preview.wide}
+      onClick={() => setWide((value) => !value)}
+    >
+      {wide ? <DESK_MARK.shrink aria-hidden /> : <DESK_MARK.expand aria-hidden />}
+    </button>
+  ) : null
 
   return (
     <PreviewInteractionProvider resetKey={pathname}>
@@ -97,19 +111,6 @@ export function PreviewFrame({
       onDoubleClick={onDoubleClick}
       onErrorCapture={onErrorCapture}
     >
-      {wideAvailable ? (
-        <button
-          type="button"
-          className="preview-wide-toggle icon-btn"
-          aria-pressed={wide}
-          aria-controls="desk-preview-screen"
-          aria-label={wide ? copy.preview.exitWide : copy.preview.wide}
-          title={wide ? copy.preview.exitWide : copy.preview.wide}
-          onClick={() => setWide((value) => !value)}
-        >
-          {wide ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-        </button>
-      ) : null}
       {chrome === 'phone' ? (
         <div className={`device-phone device-channel-${channel}`}>
           <div className="device-screen" id="desk-preview-screen">
@@ -129,10 +130,10 @@ export function PreviewFrame({
               <span className="is-zoom" />
             </span>
             <p className="device-address">
-              <Lock aria-hidden />
+              <DESK_MARK.lock aria-hidden />
               {previewHost(channel)}
             </p>
-            <PreviewScenes />
+            <PreviewScenes trailing={wideToggle} />
           </div>
           <div className="device-screen" id="desk-preview-screen">
             <div className="device-screen-content">{screen}</div>

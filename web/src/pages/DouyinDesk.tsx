@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Field } from '@base-ui/react/field'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { ChevronLeft, Forward, Heart, Maximize2, Menu, MessageCircleMore, MessageSquare, PictureInPicture2, Plus, Search, Share2, SquarePlus, Star, ThumbsUp, UserRound } from 'lucide-react'
@@ -8,7 +9,8 @@ import { Markdown } from '../components/MdRead.tsx'
 import { ShipPanel } from '../components/ShipPanel.tsx'
 import { DocTrail } from '../editor/DocTrail.tsx'
 import { MarkedField } from '../editor/MarkedField.tsx'
-import { BodyCard, Field } from './ArticleBodyFields'
+import { BodyCard } from './ArticleBodyFields'
+import { FieldCard } from '../editor/FieldCard.tsx'
 import { focusEdit } from '../editor/previewSync.ts'
 import { LocationLine, PreviewTopics } from '../editor/PostPreview.tsx'
 import { PreviewSceneContent, previewOpenClick, usePreviewScene } from '../editor/PreviewScenes.tsx'
@@ -35,7 +37,6 @@ import { listStageHref, matchesListStage, parseListStage, firstWorkRow } from '.
 import { usePatchWithCheckMutation } from '../lib/mutations.ts'
 import { useManuscriptSave, type SaveRequest } from '../editor/useManuscriptSave.ts'
 import { advanceFieldBaseline, mergeFields } from '../editor/manuscriptMerge.ts'
-import { ManuscriptStatus, videoStatus } from '../components/ManuscriptStatus.tsx'
 import { type Stage } from '../../../src/core/status.ts'
 import { labeledText } from '../../../src/core/revisions.ts'
 import { VIDEO_CAPTION_MAX, type VideoLine } from '../../../src/core/kindBase.ts'
@@ -55,9 +56,10 @@ import { useDeskPreview } from '../desk/useDeskPreview.ts'
 import { useDeskListNav, useOpenFirstRow } from '../desk/useDeskListNav.ts'
 import { useCreateManuscript } from '../desk/useCreateManuscript.ts'
 import { scrollToAnchor, useDocOutlineSpy } from '../desk/useDocOutline.ts'
-import { parseTagsInput } from '../lib/publishMeta.ts'
+import { ChipInput } from '../components/ChipInput.tsx'
 import { composePublishText, formatTopicList } from '../../../src/core/platformContent.ts'
-import { CoverImageField } from '../components/CoverImageField.tsx'
+import { COVER_ACCEPT, ImageField } from '../components/ImageField.tsx'
+import { copyMediaImage } from '../lib/imageCopy.ts'
 import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton, usePreviewInteraction } from '../editor/PreviewControls.tsx'
 
 type FilmRow = {
@@ -75,6 +77,7 @@ type FilmDetail = FilmRow & ShipFields & {
   generated: string[]
   video: string
   cover: string
+  coverNote: string
   topics: string[]
   location: string
   artifacts?: ArtifactInfo[]
@@ -311,9 +314,9 @@ function FilmPreviewBody(props: {
                 </div>
               ) : null}
               <div className="film-phone-actions">
-                <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<ThumbsUp />} action="channels-thumb" fillActive />
+                <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<ThumbsUp />} action="channels-thumb" kind="like" fillActive />
                 <PreviewActionButton className="film-action" label={copy.platformPreview.shareAction} icon={<Forward />} action="channels-share" feedback="share" />
-                <PreviewActionButton className="film-action" label={copy.platformPreview.love} icon={<Heart />} action="channels-heart" fillActive />
+                <PreviewActionButton className="film-action" label={copy.platformPreview.love} icon={<Heart />} action="channels-heart" kind="love" fillActive />
                 <PreviewActionButton className="film-action" label={copy.platformPreview.comments} icon={<MessageSquare />} action="channels-comments" feedback="comment" />
               </div>
             </div>
@@ -325,9 +328,9 @@ function FilmPreviewBody(props: {
                   {!following ? <span className="film-rail-plus"><Plus size={12} /></span> : null}
                 </button>
               ) : null}
-              <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<Heart />} action="douyin-like" fillActive />
+              <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<Heart />} action="douyin-like" kind="like" fillActive />
               <PreviewActionButton className="film-action" label={copy.platformPreview.comments} icon={<MessageCircleMore />} action="douyin-comments" feedback="comment" />
-              <PreviewActionButton className="film-action" label={copy.platformPreview.save} icon={<Star />} action="douyin-save" fillActive />
+              <PreviewActionButton className="film-action" label={copy.platformPreview.save} icon={<Star />} action="douyin-save" kind="save" fillActive />
               <PreviewActionButton className="film-action" label={copy.platformPreview.shareAction} icon={<Share2 />} action="douyin-share" feedback="share" />
               <span className="film-music-disc" aria-hidden />
             </div>
@@ -350,18 +353,19 @@ function FilmPreviewBody(props: {
   )
 }
 
-type FilmShot = { title: string; caption: string; video: string; cover: string; topics: string[]; location: string }
+type FilmShot = { title: string; caption: string; video: string; cover: string; coverNote: string; topics: string[]; location: string }
 type FilmPatch = ShipMetaPatch & {
   title?: string
   caption?: string
   video?: string
   cover?: string
+  coverNote?: string
   topics?: string[]
   location?: string
 }
 
 function sameFilm(a: FilmShot, b: FilmShot) {
-  return a.title === b.title && a.caption === b.caption && a.video === b.video && a.cover === b.cover &&
+  return a.title === b.title && a.caption === b.caption && a.video === b.video && a.cover === b.cover && a.coverNote === b.coverNote &&
     a.location === b.location && a.topics.length === b.topics.length && a.topics.every((topic, index) => topic === b.topics[index])
 }
 
@@ -407,6 +411,7 @@ function FilmDoc({
   const { saving, savedAt, note, retry } = saveQueue
   const [video, setVideo] = useState(detail.video ?? '')
   const [cover, setCover] = useState(detail.cover ?? '')
+  const [coverNote, setCoverNote] = useState(detail.coverNote ?? '')
   const [topics, setTopics] = useState<string[]>(detail.topics ?? [])
   const [location, setLocation] = useState(detail.location ?? '')
   const [uploading, setUploading] = useState(false)
@@ -420,14 +425,16 @@ function FilmDoc({
   videoRef.current = video
   const coverRef = useRef(cover)
   coverRef.current = cover
+  const coverNoteRef = useRef(coverNote)
+  coverNoteRef.current = coverNote
   const topicsRef = useRef(topics)
   topicsRef.current = topics
   const locationRef = useRef(location)
   locationRef.current = location
   const [filmRemote, setFilmRemote] = useState<FilmShot & { revision: string } | null>(null)
-  const initialFilm = (): FilmShot => ({ title: detail.title, caption: detail.caption ?? '', video: detail.video ?? '', cover: detail.cover ?? '', topics: detail.topics ?? [], location: detail.location ?? '' })
+  const initialFilm = (): FilmShot => ({ title: detail.title, caption: detail.caption ?? '', video: detail.video ?? '', cover: detail.cover ?? '', coverNote: detail.coverNote ?? '', topics: detail.topics ?? [], location: detail.location ?? '' })
   const shotRef = useRef<FilmShot>(initialFilm())
-  shotRef.current = { title, caption, video, cover, topics, location }
+  shotRef.current = { title, caption, video, cover, coverNote, topics, location }
   const restoreFilmRef = useRef<(value: FilmShot) => void>(() => {})
   const history = useEditStack<FilmShot>({
     current: () => shotRef.current,
@@ -469,13 +476,14 @@ function FilmDoc({
       { label: copy.douyin.caption, text: value.caption },
       { label: copy.field.topics, text: value.topics.join(' ') },
       { label: copy.platformField.label.cover, text: value.cover },
+      { label: copy.blockUi.figureScript, text: value.coverNote },
       { label: copy.platformField.label.location, text: value.location },
       { label: copy.douyin.cutUrl, text: value.video },
     ]),
     onRestore: restoreFilm,
   })
   const outline = useMemo(() => filmOutline(copy), [copy])
-  const unsaved = !sameFilm({ title: title.trim(), caption, video, cover, topics, location }, savedShot)
+  const unsaved = !sameFilm({ title: title.trim(), caption, video, cover, coverNote, topics, location }, savedShot)
   const exportReady = !saving && !unsaved && Boolean(check?.exportReady)
   useDeskDirty(unsaved)
 
@@ -485,11 +493,12 @@ function FilmDoc({
       caption: next.caption ?? '',
       video: next.video ?? '',
       cover: next.cover ?? '',
+      coverNote: next.coverNote ?? '',
       topics: next.topics ?? [],
       location: next.location ?? '',
     }
     const local = shotRef.current
-    const fields = ['title', 'caption', 'video', 'cover', 'topics', 'location'] as const
+    const fields = ['title', 'caption', 'video', 'cover', 'coverNote', 'topics', 'location'] as const
     const merged = mergeFields(serverBase.current, local, remote, [...fields])
     if (merged.conflicts.length > 0 || !allowAutoMerge) {
       setFilmRemote({ ...remote, revision: next.revision })
@@ -506,6 +515,7 @@ function FilmDoc({
     captionRef.current = merged.value.caption
     videoRef.current = merged.value.video
     coverRef.current = merged.value.cover
+    coverNoteRef.current = merged.value.coverNote
     topicsRef.current = merged.value.topics
     locationRef.current = merged.value.location
     history.record(local, merged.value, 'external-merge')
@@ -513,6 +523,7 @@ function FilmDoc({
     if (merged.value.caption !== local.caption) setCaption(merged.value.caption)
     if (merged.value.video !== local.video) setVideo(merged.value.video)
     if (merged.value.cover !== local.cover) setCover(merged.value.cover)
+    if (merged.value.coverNote !== local.coverNote) setCoverNote(merged.value.coverNote)
     if (merged.value.topics !== local.topics) setTopics(merged.value.topics)
     if (merged.value.location !== local.location) setLocation(merged.value.location)
     return 'merged' as const
@@ -536,6 +547,7 @@ function FilmDoc({
       caption: next.caption ?? '',
       video: next.video ?? '',
       cover: next.cover ?? '',
+      coverNote: next.coverNote ?? '',
       topics: next.topics ?? [],
       location: next.location ?? '',
     }
@@ -544,6 +556,7 @@ function FilmDoc({
     if (patch.caption != null && captionRef.current === sent.caption) saved.caption = next.caption ?? ''
     if (patch.video != null && videoRef.current === sent.video) saved.video = next.video ?? ''
     if (patch.cover != null && coverRef.current === sent.cover) saved.cover = next.cover ?? ''
+    if (patch.coverNote != null && coverNoteRef.current === sent.coverNote) saved.coverNote = next.coverNote ?? ''
     if (patch.topics != null && sent.topics && topicsRef.current.join('\n') === sent.topics.join('\n')) saved.topics = next.topics ?? []
     if (patch.location != null && locationRef.current === sent.location) saved.location = next.location ?? ''
     adoptSavedShot(saved)
@@ -558,6 +571,7 @@ function FilmDoc({
     const nextCaption = captionRef.current
     const nextVideo = videoRef.current
     const nextCover = coverRef.current
+    const nextCoverNote = coverNoteRef.current
     const nextTopics = topicsRef.current
     const nextLocation = locationRef.current
     const fullWrite = saveQueue.fullWriteAfterConflictRef.current
@@ -565,11 +579,12 @@ function FilmDoc({
     if (fullWrite || nextCaption !== savedCaption) patch.caption = nextCaption
     if (fullWrite || nextVideo !== savedVideo) patch.video = nextVideo
     if (fullWrite || nextCover !== savedShot.cover) patch.cover = nextCover
+    if (fullWrite || nextCoverNote !== savedShot.coverNote) patch.coverNote = nextCoverNote
     if (fullWrite || nextLocation !== savedShot.location) patch.location = nextLocation
     if (fullWrite || nextTopics.join('\n') !== savedShot.topics.join('\n')) patch.topics = nextTopics
-    if (patch.title == null && patch.caption == null && patch.video == null && patch.cover == null && patch.topics == null && patch.location == null) return null
+    if (patch.title == null && patch.caption == null && patch.video == null && patch.cover == null && patch.coverNote == null && patch.topics == null && patch.location == null) return null
     const field = patch.title != null ? copy.field.title : patch.caption != null ? copy.douyin.caption : copy.douyin.cutUrl
-    const sent = { title: nextTitle, caption: nextCaption, video: nextVideo, cover: nextCover, topics: [...nextTopics], location: nextLocation }
+    const sent = { title: nextTitle, caption: nextCaption, video: nextVideo, cover: nextCover, coverNote: nextCoverNote, topics: [...nextTopics], location: nextLocation }
     return { patch, label: field, onSaved: (next) => markFilmSaved(next, patch, sent) }
   }
 
@@ -594,6 +609,7 @@ function FilmDoc({
     if (patch.caption != null) { captionRef.current = patch.caption; setCaption(patch.caption) }
     if (patch.video != null) { videoRef.current = patch.video; setVideo(patch.video) }
     if (patch.cover != null) { coverRef.current = patch.cover; setCover(patch.cover) }
+    if (patch.coverNote != null) { coverNoteRef.current = patch.coverNote; setCoverNote(patch.coverNote) }
     if (patch.topics != null) { topicsRef.current = patch.topics; setTopics(patch.topics) }
     if (patch.location != null) { locationRef.current = patch.location; setLocation(patch.location) }
     saveQueue.scheduleAutosave()
@@ -605,12 +621,14 @@ function FilmDoc({
     captionRef.current = value.caption
     videoRef.current = value.video
     coverRef.current = value.cover
+    coverNoteRef.current = value.coverNote
     topicsRef.current = value.topics
     locationRef.current = value.location
     setTitle(value.title)
     setCaption(value.caption)
     setVideo(value.video)
     setCover(value.cover)
+    setCoverNote(value.coverNote)
     setTopics(value.topics)
     setLocation(value.location)
     saveQueue.scheduleAutosave()
@@ -722,6 +740,7 @@ function FilmDoc({
             setTitle(remote.title)
             setVideo(remote.video)
             setCover(remote.cover)
+            setCoverNote(remote.coverNote)
             setTopics(remote.topics)
             setLocation(remote.location)
             setCaption(remote.caption)
@@ -768,14 +787,6 @@ function FilmDoc({
               onCopy={copyFilm}
             />
           }
-          status={
-            <ManuscriptStatus
-              segments={videoStatus(copy, {
-                caption: [...caption].length,
-                captionMax: VIDEO_CAPTION_MAX,
-              })}
-            />
-          }
           piece={{ line, id, title, api, listPath: `/${line}/films` }}
           previewOpen={previewOpen}
           onTogglePreview={onTogglePreview}
@@ -783,7 +794,7 @@ function FilmDoc({
           <div className="ship-scroll" ref={scrollRef}>
           <div className="body-edit">
             <BodyCard name={copy.douyin.videoFile} tone="gray">
-              <Field>
+              <FieldCard>
                 <div className="video-upload-field" data-edit={FIELD_ANCHOR.cut}>
                   <input
                     id={`video-file-${line}-${id}`}
@@ -802,13 +813,13 @@ function FilmDoc({
                   </button>
                   {video ? <span className="video-file-name">{video}</span> : <span className="muted">{copy.douyin.cutHint}</span>}
                 </div>
-              </Field>
+              </FieldCard>
               {video ? <div className="body-card-foot">
                 <Button size="sm" variant="ghost" disabled={uploading || saving} onClick={() => editFilm({ video: '' }, editGroup(FIELD_ANCHOR.cut))}>{copy.douyin.removeVideo}</Button>
               </div> : null}
             </BodyCard>
             <BodyCard name={copy.field.title} tone="head">
-              <Field>
+              <FieldCard>
                 <MarkedField
                   generated={detail.generated}
                   className="ship-input ship-title body-grow"
@@ -826,10 +837,10 @@ function FilmDoc({
                     saveTitle()
                   }}
                 />
-              </Field>
+              </FieldCard>
             </BodyCard>
             <BodyCard name={copy.douyin.caption} tone="paragraph">
-              <Field>
+              <FieldCard>
                 <MarkedField
                   generated={detail.generated}
                   className="ship-input body-grow"
@@ -845,46 +856,71 @@ function FilmDoc({
                   }}
                 />
                 <span className="body-stats muted">{copy.douyin.captionCount([...caption].length, VIDEO_CAPTION_MAX)}</span>
-              </Field>
+              </FieldCard>
               <p className="muted">{copy.douyin.captionHint}</p>
             </BodyCard>
             <BodyCard name={copy.platformField.label.cover} tone="figure">
-              <Field>
-                <CoverImageField
+              <FieldCard>
+                <ImageField
                   line={line}
                   id={id}
                   value={cover}
+                  accept={COVER_ACCEPT}
+                  ratio="3 / 4"
+                  fit="cover"
+                  className="image-field-narrow"
+                  label={copy.platformField.label.cover}
+                  pickLabel={copy.platformField.uploadCover}
+                  note={coverNote}
+                  notePrefix={`${copy.platformField.label.cover} · `}
+                  onNoteChange={(text) => editFilm({ coverNote: text }, editGroup(`${FIELD_ANCHOR.meta}.coverNote`))}
+                  onNoteCommit={save}
+                  onCopy={() => copyMediaImage(line, id, cover)}
                   onUploaded={(file) => { editFilm({ cover: file }, editGroup(`${FIELD_ANCHOR.meta}.cover`)); save() }}
                   onRemove={() => { editFilm({ cover: '' }, editGroup(`${FIELD_ANCHOR.meta}.cover`)); save() }}
                 />
-              </Field>
+              </FieldCard>
             </BodyCard>
-            <BodyCard name={copy.field.topics} tone="gray">
-              <Field>
-                <input
-                  className="ship-input"
-                  aria-label={copy.field.topics}
-                  value={topics.join('，')}
-                  data-edit={FIELD_ANCHOR.topics}
-                  placeholder={copy.platformField.placeholder.tags}
-                  onChange={(event) => editFilm({ topics: parseTagsInput(event.target.value) }, editGroup(FIELD_ANCHOR.topics))}
-                  onBlur={save}
-                />
-              </Field>
-            </BodyCard>
-            <BodyCard name={copy.platformField.label.location} tone="gray">
-              <Field>
-                <input
-                  className="ship-input"
-                  aria-label={copy.platformField.label.location}
-                  value={location}
-                  data-edit={`${FIELD_ANCHOR.meta}.location`}
-                  placeholder={copy.platformField.placeholder.location}
-                  onChange={(event) => editFilm({ location: event.target.value }, editGroup(`${FIELD_ANCHOR.meta}.location`))}
-                  onBlur={save}
-                />
-              </Field>
-            </BodyCard>
+            <section className="publish-settings" aria-labelledby={`film-settings-${line}-${id}`}>
+              <h2 className="publish-settings-title" id={`film-settings-${line}-${id}`}>{copy.platformField.settingsGroup}</h2>
+              <div className="publish-settings-card">
+                <Field.Root className="publish-setting">
+                  <Field.Label className="publish-setting-label" htmlFor={`film-topics-${line}-${id}`}>
+                    {copy.field.topics}
+                  </Field.Label>
+                  <div className="publish-setting-control">
+                    <ChipInput
+                      id={`film-topics-${line}-${id}`}
+                      value={topics}
+                      ariaLabel={copy.outbox.topics}
+                      placeholder={copy.outbox.topicPlaceholder}
+                      prefix="#"
+                      removeLabel={copy.outbox.removeTopic}
+                      dataEdit={FIELD_ANCHOR.topics}
+                      onChange={(next) => editFilm({ topics: next }, editGroup(FIELD_ANCHOR.topics))}
+                      onBlur={save}
+                    />
+                  </div>
+                </Field.Root>
+                <Field.Root className="publish-setting">
+                  <Field.Label className="publish-setting-label" htmlFor={`film-location-${line}-${id}`}>
+                    {copy.platformField.label.location}
+                  </Field.Label>
+                  <div className="publish-setting-control">
+                    <input
+                      id={`film-location-${line}-${id}`}
+                      className="ship-input"
+                      aria-label={copy.platformField.label.location}
+                      value={location}
+                      data-edit={`${FIELD_ANCHOR.meta}.location`}
+                      placeholder={copy.platformField.placeholder.location}
+                      onChange={(event) => editFilm({ location: event.target.value }, editGroup(`${FIELD_ANCHOR.meta}.location`))}
+                      onBlur={save}
+                    />
+                  </div>
+                </Field.Root>
+              </div>
+            </section>
           </div>
           <div data-edit={FIELD_ANCHOR.ship}>
             <ShipPanel line={line} meta={detail} saving={saving} onSave={saveMeta} />

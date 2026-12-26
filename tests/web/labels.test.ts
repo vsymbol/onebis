@@ -26,9 +26,9 @@ import {
   statusPickerClass,
 } from '../../web/src/lib/labels.ts'
 
-test('已保存说明带块名和摘句', () => {
+test('已保存说明只报块名，不引原文', () => {
   const blocks: Block[] = [{ type: 'paragraph', text: '用户确认要购买这一项。' }]
-  expect(describeSaved(blocks, '0')).toBe('段落“用户确认要购买这一项。”')
+  expect(describeSaved(blocks, '0')).toBe('段落')
 })
 
 test('没有锚点时只说正文', () => {
@@ -39,10 +39,10 @@ test('没有锚点时只说正文', () => {
 test('开篇段落和配图分开说', () => {
   const blocks: Block[] = [
     { type: 'paragraph', text: '上了线。' },
-    { type: 'figure', file: 'a.jpg', title: '摊开的手机', script: '', caption: '对方面前摊开手机。' },
+    { type: 'figure', file: 'a.jpg', script: '', caption: '对方面前摊开手机。' },
   ]
-  expect(describeSaved(blocks, '0')).toBe('段落“上了线。”')
-  expect(describeSaved(blocks, '1')).toBe('配图“摊开的手机”')
+  expect(describeSaved(blocks, '0')).toBe('段落')
+  expect(describeSaved(blocks, '1')).toBe('配图')
 })
 
 test('开篇随后段保存时说段落', () => {
@@ -50,12 +50,12 @@ test('开篇随后段保存时说段落', () => {
     { type: 'paragraph', text: '上了线。' },
     { type: 'paragraph', text: '第二段。' },
   ]
-  expect(describeSaved(blocks, '1')).toBe('段落“第二段。”')
+  expect(describeSaved(blocks, '1')).toBe('段落')
 })
 
 test('步骤带序号', () => {
   const blocks: Block[] = [{ type: 'steps', items: ['先听完', '再开口'] }]
-  expect(describeSaved(blocks, '0.i1')).toBe('步骤 2“再开口”')
+  expect(describeSaved(blocks, '0.i1')).toBe('步骤 2')
 })
 
 test('排版名和职责名分开', () => {
@@ -98,7 +98,7 @@ test('开篇随后段不重复段落名，配图块打断连续段落后再标�
   const marks = bodyFieldMarks([
     { type: 'paragraph', text: '一。' },
     { type: 'paragraph', text: '二。' },
-    { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '' },
+    { type: 'figure', file: 'a.jpg', script: '', caption: '' },
     { type: 'paragraph', text: '三。' },
   ])
   expect(marks).toEqual([
@@ -113,7 +113,7 @@ test('配图打断连续段落后再标段落，黄砖仍是段落', () => {
   const marks = bodyFieldMarks([
     { type: 'paragraph', text: '一。' },
     { type: 'paragraph', text: '二。' },
-    { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '' },
+    { type: 'figure', file: 'a.jpg', script: '', caption: '' },
     { type: 'paragraph', text: '先确认。', theme: '黄砖', cost: '人回来不等于买成。' },
   ])
   expect(marks).toEqual([
@@ -130,10 +130,10 @@ test('段落、代价和名词释义保存时分开说', () => {
     { type: 'paragraph', text: '先确认两件事。', theme: '黄砖', cost: '人回来不等于买成。' },
     { type: 'term', name: '同步返回', text: '付款页把人送回来。' },
   ]
-  expect(describeSaved(blocks, '0')).toBe('段落“先确认两件事。”')
-  expect(describeSaved(blocks, '0.cost')).toBe('代价“人回来不等于买成。”')
-  expect(describeSaved(blocks, '1.name')).toBe('名词“同步返回”')
-  expect(describeSaved(blocks, '1.text')).toBe('释义“付款页把人送回来。”')
+  expect(describeSaved(blocks, '0')).toBe('段落')
+  expect(describeSaved(blocks, '0.cost')).toBe('代价')
+  expect(describeSaved(blocks, '1.name')).toBe('名词')
+  expect(describeSaved(blocks, '1.text')).toBe('释义')
 })
 
 test('稿件路径不再由状态推导', () => {
@@ -157,8 +157,8 @@ test('出站稿件路径按渠道拼', () => {
 
 test('对照表左右格保存时分开说', () => {
   const blocks: Block[] = [{ type: 'compare', rows: [{ left: '当场能说', right: '事后再补' }] }]
-  expect(describeSaved(blocks, '0.r0l')).toBe('对照项“当场能说”')
-  expect(describeSaved(blocks, '0.r0r')).toBe('说明“事后再补”')
+  expect(describeSaved(blocks, '0.r0l')).toBe('对照项')
+  expect(describeSaved(blocks, '0.r0r')).toBe('说明')
 })
 
 test('分割线保存时只说模块名', () => {
@@ -183,7 +183,7 @@ test('选择器 class 按状态', () => {
   expect(statusPickerClass('published')).toBe('status-picker-published')
 })
 
-test('顶栏只区分保存中和已保存，摘句和失败走 toast', () => {
+test('顶栏只区分保存中和已保存，字段名和失败走 toast', () => {
   expect(savePhase(true)).toBe('saving')
   expect(savePhase(false)).toBe('saved')
   expect(savePhaseClass('saving')).toBe('ship-save-status is-saving')
@@ -194,7 +194,7 @@ test('顶栏只区分保存中和已保存，摘句和失败走 toast', () => {
   expect(saveStatusTitle('saved', 'wechat/articles/01.json')).toBe('已保存 · wechat/articles/01.json')
   expect(saveToastText({ text: '', error: false })).toBe('')
   expect(saveToastText({ text: '标题', error: false })).toBe('已保存 · 标题')
-  expect(saveToastText({ text: '段落“拒审带来返工，迫使开发者在客户端…”', error: false })).toBe('已保存 · 段落“拒审带来返工，迫使开发者在客户端…”')
+  expect(saveToastText({ text: '步骤 2', error: false })).toBe('已保存 · 步骤 2')
   expect(saveToastText({ text: '', error: true })).toBe('保存失败')
   expect(saveToastText({ text: '保存失败', error: true })).toBe('保存失败')
   expect(saveToastText({ text: '夹具不能写回', error: true })).toBe('保存失败 · 夹具不能写回')

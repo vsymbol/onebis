@@ -29,6 +29,7 @@ export type ArticlePatch = {
   digest?: unknown
   sourceUrl?: unknown
   cover?: unknown
+  coverNote?: unknown
   figureCaption?: unknown
   blocks?: unknown
   blockEdit?: unknown
@@ -115,6 +116,7 @@ export function docPayload(article: Article) {
       return [box ? { ...figure, ...box } : figure]
     }),
     cover: article.cover == null ? null : coverBox ? { ...article.cover, ...coverBox } : article.cover,
+    coverNote: article.coverNote,
     digest: articleDigest(article),
     sourceUrl: article.sourceUrl,
     blocks: article.blocks,
@@ -167,6 +169,10 @@ export function saveWechatArticle(
     locale,
     mutate(file) {
       if (patch.cover !== undefined) file.cover = patch.cover
+      if (patch.coverNote !== undefined) {
+        if (typeof patch.coverNote !== 'string') return 'coverNote 须是字符串'
+        file.coverNote = patch.coverNote
+      }
       if (patch.title != null) {
         if (typeof patch.title !== 'string' || patch.title.trim() === '') return apiText(locale, 'titleInvalid')
         file.title = patch.title.trim()

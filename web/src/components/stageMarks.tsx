@@ -43,7 +43,7 @@ export function ReviewMark() {
   )
 }
 
-/** 发布：线框飞机，沿用选型页发送键的路径，机头朝右上，机身不填色。 */
+/** 发布：线框飞机，机头朝右上，机身不填色。 */
 export function PublishMark() {
   return (
     <Mark className="status-icon">

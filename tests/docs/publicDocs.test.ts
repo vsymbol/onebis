@@ -8,7 +8,7 @@ const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 function markdownFiles(dir: string): string[] {
   const found: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', 'release', '.venv'].includes(entry.name)) continue
+    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'release'].includes(entry.name)) continue
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) found.push(...markdownFiles(full))
     else if (entry.name.endsWith('.md')) found.push(full)

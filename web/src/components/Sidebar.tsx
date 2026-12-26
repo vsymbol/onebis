@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useLocation } from 'react-router'
-import { Keyboard, PanelLeft, Settings } from 'lucide-react'
+import { ArrowUpRight, Keyboard, PanelLeft, Settings } from 'lucide-react'
 import { ChannelMark } from './channelMark.tsx'
 import type { QueuePayload } from '../lib/http.ts'
 import { AiChip } from './AiChip.tsx'
@@ -10,6 +10,7 @@ import { SchemeChip } from './SchemeChip.tsx'
 import { defaultPlatformRail, MANUSCRIPT_KINDS } from '../../../src/core/manuscript.ts'
 import { queueCountFor, railNavGroups, visibleRailItems, type RailGroup } from '../lib/queueAttention.ts'
 import { useCopy, useLocale } from '../lib/locale.tsx'
+import { cssEasing, cssTimeMs, prefersReducedMotion } from '../lib/motion.ts'
 import { settingsQuery } from '../lib/query.ts'
 import { cn } from '../ui/cn'
 
@@ -39,11 +40,14 @@ function NavGroups({
               <span className="desk-sidebar-link__label" data-label={item.label}>
                 <span className="truncate">{item.label}</span>
               </span>
-              {count > 0 ? (
-                <span className="desk-sidebar-link__count" data-count={count}>
-                  <span>{count}</span>
-                </span>
-              ) : null}
+              <span className="desk-sidebar-link__tail">
+                {count > 0 ? (
+                  <span className="desk-sidebar-link__count" data-count={count}>
+                    <span>{count}</span>
+                  </span>
+                ) : null}
+                <ArrowUpRight className="desk-sidebar-link__go" aria-hidden />
+              </span>
             </NavLink>
           )
         })}
@@ -72,9 +76,14 @@ export function Sidebar({
   const nav = railNavGroups(visibleRailItems(locale, platformRail), copy.manuscript)
   const sidebarLabel = collapsed ? copy.expandSidebar : copy.collapseSidebar
   const { pathname } = useLocation()
+  const navRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
+  const lastPath = useRef(pathname)
+  const spot = useRef<{ x: number; y: number; hit: HTMLElement | null; raf: number }>({ x: 0, y: 0, hit: null, raf: 0 })
+  const flip = useRef<{ rail: boolean; dock: number; boxes: Map<Element, DOMRect> } | null>(null)
+  const flipAnims = useRef<Animation[]>([])
   const [hoverPreview, setHoverPreview] = useState(false)
   const [focusPreview, setFocusPreview] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -87,6 +96,22 @@ export function Sidebar({
     setFocusPreview(false)
     if (!collapsed) suppressHover.current = false
   }, [collapsed])
+
+  useEffect(() => () => {
+    cancelAnimationFrame(spot.current.raf)
+    flipAnims.current.forEach((animation) => animation.cancel())
+  }, [])
+
+  // 悬停高光跟随光标：每帧最多写一次行内的 --mx / --my，::before 里的径向高光按这两个坐标就位。
+  function paintSpot() {
+    spot.current.raf = 0
+    const hit = spot.current.hit
+    if (!hit || !navRef.current?.contains(hit)) return
+    const rect = hit.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    hit.style.setProperty('--mx', `${(((spot.current.x - rect.left) / rect.width) * 100).toFixed(1)}%`)
+    hit.style.setProperty('--my', `${(((spot.current.y - rect.top) / rect.height) * 100).toFixed(1)}%`)
+  }
 
   function toggle(event: React.MouseEvent<HTMLButtonElement>) {
     if (!collapsed) {
@@ -121,7 +146,42 @@ export function Sidebar({
     }
   }, [locale, platformRail])
 
-  // 当前项的选中底是一块独立填充，只上下移动，导航行本身不动。
+  // 展开/收起（含悬停预览）时底栏在横排与竖排间切换：提交后让底栏高度平滑变化，列表底边随之一同滑动；
+  // 底栏内容贴底，新位置在提交瞬间就能量到，工具按旧位置做 FLIP 滑过去而不是瞬移。
+  useLayoutEffect(() => {
+    const root = navRef.current
+    const dock = root?.querySelector<HTMLElement>('.desk-side-dock')
+    if (!root || !dock) return
+    const prev = flip.current
+    const changed = prev !== null && prev.rail !== railCollapsed
+    const running = changed && flipAnims.current.length > 0
+    const measure = () => new Map(
+      [...root.querySelectorAll<Element>('.desk-side-dock .desk-sidebar-link, .desk-side-dock .desk-side-chip, .desk-side-dock .desk-side-tools__divider')]
+        .map((el) => [el, el.getBoundingClientRect()]),
+    )
+    // 过渡中反向时，从当前视觉位置接着走，不跳回上一段的目标端点。
+    const fromDock = running ? dock.getBoundingClientRect().height : prev?.dock
+    const fromBoxes = running ? measure() : prev?.boxes
+    if (changed) flipAnims.current.forEach((animation) => animation.cancel())
+    flipAnims.current = []
+    const boxes = measure()
+    const height = dock.getBoundingClientRect().height
+    flip.current = { rail: railCollapsed, dock: height, boxes }
+    if (!changed || !prev || prefersReducedMotion() || fromDock === undefined) return
+    const duration = cssTimeMs('--duration-panel', 240)
+    const easing = cssEasing('--ease-eff-default', 'cubic-bezier(0.34, 0.8, 0.34, 1)')
+    flipAnims.current.push(dock.animate([{ height: `${fromDock}px` }, { height: `${height}px` }], { duration, easing }))
+    for (const [el, rect] of boxes) {
+      const before = fromBoxes?.get(el)
+      if (!before) continue
+      const x = before.left - rect.left
+      const y = before.top - rect.top
+      if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue
+      flipAnims.current.push(el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration, easing }))
+    }
+  }, [railCollapsed, locale, platformRail])
+
+  // 当前项的选中底是一块独立填充，只上下移动，导航行本身不动；换到新的一项时让它的图标轻弹一下。
   useLayoutEffect(() => {
     const scroll = scrollRef.current
     const pill = pillRef.current
@@ -141,20 +201,49 @@ export function Sidebar({
         pill.dataset.ready = 'true'
       })
     }
+    if (lastPath.current !== pathname) {
+      lastPath.current = pathname
+      if (!prefersReducedMotion()) {
+        current.querySelector('.desk-rail-slot')?.animate(
+          [{ transform: 'scale(1.04)' }, { transform: 'scale(1.13)', offset: 0.4 }, { transform: 'scale(1)' }],
+          { duration: cssTimeMs('--duration-exp-fast', 350), easing: cssEasing('--ease-effect', 'cubic-bezier(0.22, 1, 0.36, 1)') },
+        )
+      }
+    }
   }, [pathname, railCollapsed, locale, platformRail])
 
   return (
     <nav
+      ref={navRef}
       aria-label={copy.nav}
       className="desk-sidebar min-h-0"
       data-rail-collapsed={railCollapsed ? '' : undefined}
       data-preview-open={previewOpen ? '' : undefined}
+      onPointerMove={(event) => {
+        if (event.pointerType !== 'mouse') return
+        const hit = event.target instanceof Element
+          ? event.target.closest<HTMLElement>('.desk-sidebar-link, .desk-side-chip, .desk-sidebar-toggle')
+          : null
+        if (!hit || !navRef.current?.contains(hit)) {
+          spot.current.hit = null
+          return
+        }
+        spot.current.x = event.clientX
+        spot.current.y = event.clientY
+        spot.current.hit = hit
+        if (!spot.current.raf) spot.current.raf = requestAnimationFrame(paintSpot)
+      }}
       onPointerEnter={(event) => {
         if (event.pointerType !== 'mouse' || !collapsed || !canToggle || suppressHover.current) return
         setHoverPreview(true)
       }}
       onPointerLeave={(event) => {
         if (event.pointerType !== 'mouse') return
+        if (spot.current.raf) {
+          cancelAnimationFrame(spot.current.raf)
+          spot.current.raf = 0
+        }
+        spot.current.hit = null
         suppressHover.current = false
         setHoverPreview(false)
       }}

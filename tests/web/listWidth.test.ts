@@ -11,6 +11,7 @@ import {
   persistListWidth,
   persistPreviewWidth,
   PREVIEW_WIDTH_KEY,
+  restoreListWidth,
 } from '../../web/src/lib/listWidth.ts'
 
 function useLocalStorage() {
@@ -48,6 +49,21 @@ test('拖拽期间只写 CSS 变量，pointerup 才落 localStorage', () => {
     expect(localStorage.getItem(LIST_WIDTH_KEY)).toBe('340')
     expect(localStorage.getItem(PREVIEW_WIDTH_KEY)).toBe('480')
   } finally {
+    restore()
+  }
+})
+
+test('恢复默认列表宽度不写内联样式，有存储值才写', () => {
+  const restore = useLocalStorage()
+  try {
+    document.documentElement.style.removeProperty('--spacing-list')
+    expect(restoreListWidth()).toBe(LIST_WIDTH_DEFAULT)
+    expect(document.documentElement.style.getPropertyValue('--spacing-list')).toBe('')
+    localStorage.setItem(LIST_WIDTH_KEY, '340')
+    expect(restoreListWidth()).toBe(340)
+    expect(document.documentElement.style.getPropertyValue('--spacing-list')).toBe('340px')
+  } finally {
+    document.documentElement.style.removeProperty('--spacing-list')
     restore()
   }
 })

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
-import { Trash2 } from 'lucide-react'
+import { TOOL_MARK } from './toolMarks.tsx'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { normalizePyramidLayers, nextPyramidLayerName, pyramidLayerShape, PYRAMID_LAYER_MAX, type PyramidLayer } from '../../../src/core/pyramid.ts'
 import { patchJson } from '../lib/http.ts'
@@ -272,7 +272,7 @@ export function PyramidEditor({ layers }: { layers: PyramidLayer[] }) {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => removeAt(index)}
               >
-                <Trash2 aria-hidden />
+                <TOOL_MARK.remove aria-hidden />
               </button>
             </li>
           )

@@ -90,7 +90,7 @@
 
 /* 工作台层（components.css）给 p、标题、引用等元素设了界面字号、颜色和内边距，
    直接命中预览正文就会压掉目标平台继承下来的正文字号。这里按元素收回全部排版属性，
-   只让正文容器上的字号向下继承；下方各平台的块级规则再逐项按实测值覆写。 */
+   只让正文容器上的字号向下继承；下方各平台的块级规则再逐项按平台样式覆写。 */
 .device-screen .outbox-block-preview .outbox-block-body :where(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, li, figure, figcaption, hr) {
   margin: 0;
   padding: 0;
@@ -174,7 +174,8 @@
 .zhihu-author-row .preview-author { min-width: 0; margin: 0; }
 .zhihu-author-row .preview-author-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zhihu-author-row .preview-avatar { width: 38px; height: 38px; }
-.zhihu-author-row .preview-follow-button { margin-left: auto; }
+.zhihu-author-row .preview-follow-button { margin-left: auto; border-color: var(--color-preview-zhihu); background: var(--color-preview-zhihu); color: var(--color-white); }
+.zhihu-author-row .preview-follow-button.is-following { border-color: var(--color-line-strong); background: transparent; color: var(--color-muted); }
 .zhihu-author-row > .preview-action-button { flex: none; }
 
 /* 知乎移动端回答正文：ztext 排版规则（字号继承 17px，行高 1.6）。 */
@@ -356,8 +357,8 @@
 .device-phone .platform-zhihu .preview-actions-answer > .preview-action-button:last-child { background: transparent; color: var(--color-ink-2); }
 .device-phone .platform-zhihu .preview-actions-answer svg { width: --spacing(6); height: --spacing(6); }
 .device-phone .outbox-block-preview.platform-zhihu:has(.zhihu-detail-actions) { padding-bottom: 0; }
-.device-phone .platform-zhihu .zhihu-detail-actions { position: sticky; z-index: 7; bottom: 0; display: flex; align-items: center; gap: 0; box-sizing: border-box; width: auto; margin-right: calc(--spacing(4) * -1); margin-left: calc(--spacing(4) * -1); padding: --spacing(2) --spacing(3) calc(--spacing(2) + 4%) --spacing(3.5); border-top: 1px solid var(--preview-line); background: var(--color-surface); }
-.zhihu-main-tabs { position: sticky; z-index: 7; bottom: 0; display: flex; align-items: center; justify-content: space-around; box-sizing: border-box; height: --spacing(14); padding-bottom: --spacing(2.5); border-top: 1px solid var(--preview-line); background: var(--color-surface); color: var(--preview-muted); }
+.device-phone .platform-zhihu .zhihu-detail-actions { position: sticky; z-index: var(--preview-z-dock); bottom: 0; display: flex; align-items: center; gap: 0; box-sizing: border-box; width: auto; margin-right: calc(--spacing(4) * -1); margin-left: calc(--spacing(4) * -1); padding: --spacing(2) --spacing(3) calc(--spacing(2) + 4%) --spacing(3.5); border-top: 1px solid var(--preview-line); background: var(--color-surface); }
+.zhihu-main-tabs { position: sticky; z-index: var(--preview-z-dock); bottom: 0; display: flex; align-items: center; justify-content: space-around; box-sizing: border-box; height: --spacing(14); padding-bottom: --spacing(2.5); border-top: 1px solid var(--preview-line); background: var(--color-surface); color: var(--preview-muted); }
 .zhihu-main-tabs .preview-action-button { flex: 1; flex-direction: column; gap: 0; min-width: 0; min-height: --spacing(10); font-size: var(--text-2xs); }
 .zhihu-main-tabs .preview-action-button[data-active="true"] { color: var(--color-ink); }
 .zhihu-kanshan-icon { width: --spacing(7.5); height: --spacing(7.5); background: currentColor; mask: url('../assets/channel/zhihu-kanshan.png') center / contain no-repeat; }
@@ -1254,10 +1255,13 @@
   border-top: 0;
 }
 
+.platform-juejin .juejin-feed-footer .preview-actions .preview-action-button {
+  color: #8a919f;
+}
+
 .platform-juejin .juejin-feed-footer .preview-actions svg {
   width: 15px;
   height: 15px;
-  color: #8a919f;
 }
 
 .platform-juejin .juejin-feed-footer .preview-tags {
@@ -1519,6 +1523,31 @@
   font-size: 14px;
   line-height: 22px;
 }
+
+/* 各平台互动按钮点亮色。
+   这份样式不在 components 层里，能盖过平台自身的灰色默认态。 */
+.platform-xiaohongshu .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-xhs-brand); }
+.platform-xiaohongshu .preview-action-button[data-preview-kind="save"].is-active { color: var(--color-xhs-favorite); }
+.platform-x .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-preview-x-like); }
+.platform-x .preview-action-button[data-preview-kind="save"].is-active { color: var(--color-preview-x-link); }
+.platform-threads .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-preview-threads-like); }
+.platform-bluesky .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-preview-bluesky-like); }
+.platform-bluesky .preview-action-button[data-preview-kind="save"].is-active { color: var(--color-preview-bluesky-save); }
+.platform-mastodon .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-preview-mastodon-favorite); }
+.platform-mastodon .preview-action-button[data-preview-kind="save"].is-active { color: var(--color-preview-mastodon-bookmark); }
+.platform-weibo .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-preview-weibo); }
+.platform-jike .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-preview-jike-like); }
+.wechat-article-scene .preview-action-button[data-preview-kind="like"].is-active,
+.wechat-article-scene .preview-action-button[data-preview-kind="love"].is-active,
+.film-phone-wechat-channels .preview-action-button[data-preview-kind="like"].is-active,
+.film-phone-wechat-channels .preview-action-button[data-preview-kind="love"].is-active,
+.platform-wechat-pic .preview-action-button[data-preview-kind="like"].is-active,
+.platform-wechat-pic .preview-action-button[data-preview-kind="love"].is-active { color: var(--color-wechat-like); }
+.platform-zhihu .preview-actions-answer .preview-action-button[data-preview-kind].is-active { color: var(--color-preview-zhihu); }
+.platform-juejin .preview-actions .preview-action-button[data-preview-kind].is-active { color: var(--color-preview-juejin); }
+.platform-sspai .preview-actions .preview-action-button[data-preview-kind].is-active { color: var(--color-preview-sspai); }
+.film-phone-douyin .preview-action-button[data-preview-kind="like"].is-active { color: var(--color-douyin-brand); }
+.film-phone-douyin .preview-action-button[data-preview-kind="save"].is-active { color: var(--color-douyin-save); }
 
 /* 窄预览栏与窄屏：隐藏非必要侧栏概念，所有主栏占满可用宽度。 */
 @container (max-width: 900px) {

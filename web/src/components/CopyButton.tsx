@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, LoaderCircle } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { Button, type ButtonSize, type ButtonVariant } from '../ui/Button'
 import { Tip } from '../ui/Tooltip.tsx'
@@ -13,6 +13,8 @@ export function CopyButton({
   disabled,
   idle,
   tip,
+  ariaLabel,
+  title,
   onCopy,
 }: {
   variant?: ButtonVariant
@@ -22,6 +24,9 @@ export function CopyButton({
   idle: string
   /** 停用时的说明。停用按钮本身接不到悬停，所以套在外层。 */
   tip?: string
+  /** 可见文案只有“复制”时，给读屏和悬停提示补全复制对象。 */
+  ariaLabel?: string
+  title?: string
   onCopy: () => Promise<void>
 }) {
   const copy = useCopy()
@@ -33,6 +38,8 @@ export function CopyButton({
       size={size}
       className={shake > 0 ? [className, 'copy-shake'].filter(Boolean).join(' ') : className}
       disabled={disabled || phase === 'working'}
+      aria-label={ariaLabel}
+      title={title}
       aria-live="polite"
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget && shake > 0) setShake(0)
@@ -53,9 +60,9 @@ export function CopyButton({
       }}
     >
       {phase === 'working' ? (
-        <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+        <DESK_MARK.spinner aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
       ) : (
-        <Copy className="size-3.5" aria-hidden />
+        <DESK_MARK.copy className="size-3.5" aria-hidden />
       )}
       {phase === 'working' ? copy.copying : idle}
     </Button>

@@ -1,5 +1,5 @@
 import type { ComponentType, MouseEvent, ReactNode } from 'react'
-import { BadgeCheck, BarChart3, Bell, Bookmark, Camera, ChevronDown, ChevronLeft, ChevronRight, Forward, Hash, Headphones, Heart, Home, LayoutGrid, Mail, Menu, MessageCircle, MessageCircleMore, MessageSquare, MoreHorizontal, Pencil, Plus, Repeat2, Search, Send, Settings, Share2, SquarePen, Star, ThumbsUp, Tv, UserRound, Users } from 'lucide-react'
+import { BadgeCheck, BarChart3, Bell, Bookmark, Camera, ChevronDown, ChevronLeft, ChevronRight, Forward, Hash, Headphones, Heart, Home, LayoutGrid, Mail, Menu, MessageCircle, MessageCircleMore, MessageSquare, MoreHorizontal, PencilLine, Plus, Repeat2, Search, Send, Settings, Share2, SquarePen, Star, ThumbsUp, Tv, UserRound, Users } from 'lucide-react'
 import { ChannelMark } from '../components/channelMark.tsx'
 import { HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import { renderPreviewText } from '../../../src/core/blocks.ts'
@@ -11,10 +11,30 @@ import { publishedTimeLabel } from '../lib/activityView.ts'
 import type { PostSegment } from '../../../src/core/postSegments.ts'
 import { PreviewSceneContent, previewOpenClick, usePreviewScene } from './PreviewScenes.tsx'
 import { usePreviewIdentity } from './usePreviewIdentity.ts'
-import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton, type PreviewFeedbackKind } from './PreviewControls.tsx'
+import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton, type PreviewActionKind, type PreviewFeedbackKind } from './PreviewControls.tsx'
 
 function GrokIcon({ size = 23 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815" /></svg>
+}
+
+/** 小红书评论气泡是两点的圆气泡，Lucide 只有三点版本，这里单独绘制。 */
+function XhsCommentIcon({ size = 26 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="2 2 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+      <circle cx="8.8" cy="12" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="15.2" cy="12" r="1.15" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** 小红书顶栏的转发箭头是带回弯尾巴的弧形箭头，Lucide 的 Forward 太扁，这里单独绘制。 */
+function XhsShareIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="3.2 3.2 19.3 19.3" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14.5 4.8 21.5 12 14.5 19.2V14.6C9.8 14.6 6.4 16.4 4.2 20.2 4.2 13.2 8.4 7.2 14.5 6.4Z" />
+    </svg>
+  )
 }
 
 const DETAIL_TIME_FORMATS: Record<string, 'calendar' | 'longCalendar' | 'datetime' | 'relative'> = {
@@ -25,6 +45,7 @@ type ActionIcon = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true
 type SocialAction = {
   icon: ActionIcon
   label: string
+  kind?: PreviewActionKind
   feedback?: PreviewFeedbackKind
   fillActive?: boolean
 }
@@ -66,16 +87,16 @@ function TimelineActions({ line }: { line: string }) {
     x: [
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
-      { icon: Heart, label: copy.like, fillActive: true },
+      { icon: Heart, label: copy.like, kind: 'like', fillActive: true },
       { icon: BarChart3, label: copy.views, feedback: 'preview' },
     ],
     weibo: [
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
       { icon: MessageCircleMore, label: copy.comments, feedback: 'comment' },
-      { icon: ThumbsUp, label: copy.like, fillActive: true },
+      { icon: ThumbsUp, label: copy.like, kind: 'like', fillActive: true },
     ],
     threads: [
-      { icon: Heart, label: copy.like, fillActive: true },
+      { icon: Heart, label: copy.like, kind: 'like', fillActive: true },
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
       { icon: Send, label: copy.shareAction, feedback: 'share' },
@@ -83,26 +104,26 @@ function TimelineActions({ line }: { line: string }) {
     bluesky: [
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
-      { icon: Heart, label: copy.like, fillActive: true },
+      { icon: Heart, label: copy.like, kind: 'like', fillActive: true },
     ],
     mastodon: [
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
-      { icon: Heart, label: copy.like, fillActive: true },
+      { icon: Heart, label: copy.like, kind: 'like', fillActive: true },
     ],
     jike: [
-      { icon: ThumbsUp, label: copy.like, fillActive: true },
+      { icon: ThumbsUp, label: copy.like, kind: 'like', fillActive: true },
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
     ],
   }
   const items = groups[line]
   const trailing: SocialAction[] = line === 'x'
-    ? [{ icon: Bookmark, label: copy.save, fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }]
+    ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }]
     : line === 'bluesky'
-      ? [{ icon: Bookmark, label: copy.save, fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
+      ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
       : line === 'mastodon'
-        ? [{ icon: Share2, label: copy.shareAction, feedback: 'share' }, { icon: Bookmark, label: copy.save, fillActive: true }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
+        ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
         : line === 'jike'
           ? [{ icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
       : []
@@ -117,7 +138,7 @@ function SocialActionRows({ line, items, trailing }: {
 }) {
   const copy = useCopy().platformPreview
   const renderAction = (action: SocialAction) => {
-    const { icon: Icon, label, feedback, fillActive } = action
+    const { icon: Icon, label, kind, feedback, fillActive } = action
     return (
       <PreviewActionButton
         key={label}
@@ -125,6 +146,7 @@ function SocialActionRows({ line, items, trailing }: {
         label={label}
         icon={<Icon size={19} aria-hidden />}
         action={`${line}-${label}`}
+        kind={kind}
         feedback={feedback}
         fillActive={fillActive}
       />
@@ -415,18 +437,18 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                   {index === 0 ? <span className="preview-surface-layer" data-preview-role={PREVIEW_ROLE.surface} aria-hidden="true" /> : null}
                   <FeedCover src={image.url} alt={title} anchor={`${FIELD_ANCHOR.images}.${index}`} />
                   <div className="note-preview-copy"><h2 data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title || props.noTitle}</h2>{!isXhs ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole={index === 0} /> : null}</div>
-                  {isXhs ? <div className="note-feed-author"><PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole={index === 0} /><PreviewActionButton className="note-feed-like" label={allCopy.platformPreview.like} icon={<Heart size={15} aria-hidden />} action={`xhs-feed-like-${index}`} fillActive /></div> : null}
+                  {isXhs ? <div className="note-feed-author"><PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole={index === 0} /><PreviewActionButton className="note-feed-like" label={allCopy.platformPreview.like} icon={<Heart size={15} aria-hidden />} action={`xhs-feed-like-${index}`} kind="like" fillActive /></div> : null}
                 </article>)}
               </div> : <>
                 {isXhs ? (
                   <header className="note-detail-bar">
-                    <PreviewActionButton className="note-back" label={allCopy.platformPreview.backToFeed} icon={<ChevronLeft size={22} aria-hidden />} action="xhs-back" onActivate={() => changeScene('feed')} />
+                    <PreviewActionButton className="note-back" label={allCopy.platformPreview.backToFeed} icon={<ChevronLeft size={34} strokeWidth={1.4} aria-hidden />} action="xhs-back" onActivate={() => changeScene('feed')} />
                     <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
                     <PreviewFollowButton className="note-follow" />
                     <PreviewActionButton
                       className="note-share"
                       label={allCopy.platformPreview.shareAction}
-                      icon={<Share2 size={20} aria-hidden />}
+                      icon={<XhsShareIcon size={24} />}
                       action="xhs-share"
                       feedback="share"
                     />
@@ -445,10 +467,10 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                 </div>
                 {isXhs ? (
                   <footer className="note-detail-actions preview-dock" aria-label={allCopy.platformPreview.actions}>
-                    <span className="note-comment-input"><Pencil size={15} aria-hidden /><PreviewCommentEntry /></span>
-                    <PreviewActionButton label={allCopy.platformPreview.like} icon={<Heart size={23} aria-hidden />} action="xhs-like" fillActive />
-                    <PreviewActionButton label={allCopy.platformPreview.save} icon={<Star size={23} aria-hidden />} action="xhs-save" fillActive />
-                    <PreviewActionButton label={allCopy.platformPreview.comments} icon={<MessageCircleMore size={23} aria-hidden />} action="xhs-comments" feedback="comment" />
+                    <span className="note-comment-input"><PencilLine size={24} strokeWidth={1.8} aria-hidden /><PreviewCommentEntry /></span>
+                    <PreviewActionButton label={allCopy.platformPreview.like} icon={<Heart size={30} strokeWidth={1.7} aria-hidden />} action="xhs-like" kind="like" fillActive activeChildren={<span className="note-detail-action-text">1</span>}><span className="note-detail-action-text">{allCopy.platformPreview.likeAction}</span></PreviewActionButton>
+                    <PreviewActionButton label={allCopy.platformPreview.save} icon={<Star size={30} strokeWidth={1.7} aria-hidden />} action="xhs-save" kind="save" fillActive activeChildren={<span className="note-detail-action-text">1</span>}><span className="note-detail-action-text">{allCopy.platformPreview.save}</span></PreviewActionButton>
+                    <PreviewActionButton label={allCopy.platformPreview.comments} icon={<XhsCommentIcon size={26} />} action="xhs-comments" feedback="comment"><span className="note-detail-action-text">{allCopy.platformPreview.comments}</span></PreviewActionButton>
                   </footer>
                 ) : (
                   <footer className="wechat-pic-actions preview-dock" aria-label={allCopy.platformPreview.actions}>
@@ -457,9 +479,9 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                       <PreviewFollowButton className="wechat-pic-follow" />
                     </div>
                     <div className="wechat-pic-action-group">
-                      <PreviewActionButton label={allCopy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wxp-like" fillActive />
+                      <PreviewActionButton label={allCopy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wxp-like" kind="like" fillActive />
                       <PreviewActionButton label={allCopy.platformPreview.shareAction} icon={<Forward size={21} aria-hidden />} action="wxp-share" feedback="share" />
-                      <PreviewActionButton label={allCopy.platformPreview.love} icon={<Heart size={21} aria-hidden />} action="wxp-love" fillActive />
+                      <PreviewActionButton label={allCopy.platformPreview.love} icon={<Heart size={21} aria-hidden />} action="wxp-love" kind="love" fillActive />
                       <PreviewActionButton label={allCopy.platformPreview.comments} icon={<MessageSquare size={21} aria-hidden />} action="wxp-comments" feedback="comment" />
                     </div>
                   </footer>
@@ -475,7 +497,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
 
   if (isTimeline) {
     const authorTrailing = line === 'weibo' && isDetail
-      ? <PreviewFollowButton className="weibo-detail-follow" />
+      ? <PreviewFollowButton className="weibo-detail-follow" labels={{ follow: `+${allCopy.platformPreview.follow}` }} />
       : line === 'x'
         ? <>
           {isDetail ? <PreviewFollowButton className="x-detail-follow" /> : <PreviewActionButton className="x-author-grok" label={allCopy.platformPreview.xGrok} icon={<GrokIcon size={18} />} action="x-feed-grok" feedback="preview" />}

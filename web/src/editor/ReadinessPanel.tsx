@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover'
-import { Check, ChevronDown, ChevronRight, Circle } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { Block } from '../../../src/core/blocks.ts'
 import type { Readiness, ReadinessItem } from '../../../src/core/exportGate.ts'
@@ -39,12 +39,12 @@ function CheckMark({ done, met }: { done: boolean; met: string }) {
   if (done) {
     return (
       <>
-        <Check className="mt-0.5 size-4 shrink-0 text-published" aria-hidden />
+        <DESK_MARK.check className="mt-0.5 size-4 shrink-0 text-published" aria-hidden />
         <span className="sr-only">{met}</span>
       </>
     )
   }
-  return <Circle className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+  return <DESK_MARK.circle className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
 }
 
 /**
@@ -54,7 +54,7 @@ function CheckMark({ done, met }: { done: boolean; met: string }) {
  * 缺口清零后先变成「已齐 · 可导出」绿色徽章（带描边、底色与箭头），2.4s 收束后再用 150ms 淡出收束并卸载，
  * 不在顶栏留常驻入口（清单还开着时不淡出，等关掉后再走同一段退场）。
  * 首帧就已齐全（打开一篇可导出的稿）不渲染，也不播庆祝。
- * 清零那一刻播放一次 C 方案里程碑庆祝（勾号 + 光环 + ≤12 片纸屑 + 约 1.7s 彩带雨，
+ * 清零那一刻播放一次里程碑庆祝（勾号 + 光环 + ≤12 片纸屑 + 约 1.7s 彩带雨，
  * 减弱动态下不创建粒子也不加弹入类，只切静态 ✓ 与文案）。
  */
 export function ReadinessPanel({
@@ -184,21 +184,21 @@ export function ReadinessPanel({
         >
           {allClear ? (
             <span key={`allclear-${burst?.key ?? 'static'}`} className="check-trigger-face">
-              <Check className="status-icon check-trigger-mark check-trigger-check" aria-hidden />
+              <DESK_MARK.check className="status-icon check-trigger-mark check-trigger-check" aria-hidden />
               <span className="check-trigger-label">{copy.check.allClear}</span>
             </span>
           ) : (
             <>
-              <Circle className="status-icon check-trigger-mark" aria-hidden />
+              <DESK_MARK.circle className="status-icon check-trigger-mark" aria-hidden />
               <span key={`${gaps}-${bump}`} className={bump > 0 ? 'check-count is-bumped' : 'check-count'}>
                 {gaps > 0 ? copy.check.count(gaps) : copy.check.unparsed}
               </span>
             </>
           )}
-          {allClear ? <ChevronDown className="status-picker-caret" aria-hidden /> : null}
+          {allClear ? <DESK_MARK.chevronDown className="status-picker-caret" aria-hidden /> : null}
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Positioner sideOffset={8} align="end">
+          <Popover.Positioner sideOffset={8} align="end" className="overlay-positioner">
             <Popover.Popup
               className="glass-panel pop-panel check-panel rounded-lg p-3 shadow-pop"
               finalFocus={() => {
@@ -243,7 +243,7 @@ export function ReadinessPanel({
                               {body}
                               <span className="check-jump-go">
                                 {copy.check.locate}
-                                <ChevronRight className="size-3.5" aria-hidden />
+                                <DESK_MARK.chevronRight className="size-3.5" aria-hidden />
                               </span>
                             </Popover.Close>
                           ) : (

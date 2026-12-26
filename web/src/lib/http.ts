@@ -90,6 +90,11 @@ export function mediaAssetUrl(line: string, id: string, file: string): string {
   return `/media/${encodeURIComponent(line)}/${encodeURIComponent(id)}/assets/${encodeURIComponent(file)}`
 }
 
+/** 在系统文件管理器中打开配图所在位置并选中文件。 */
+export async function revealMedia(line: string, id: string, file: string): Promise<void> {
+  await postJson('/api/reveal-file', { channel: line, id, file })
+}
+
 export async function deletePiece(api: string, id: string): Promise<void> {
   const r = await studioFetch(`${api}/${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (!r.ok) throw await errorFrom(r, failText('deleteFailed'))
@@ -149,6 +154,7 @@ export type ArticleDetail = ArticleRow & {
   pasteHtml: string
   figures: ArticleFigure[]
   cover: (ArticleCover & { width?: number; height?: number }) | null
+  coverNote: string
   digest: string
   sourceUrl: string
   blocks: Block[]
@@ -171,6 +177,7 @@ export type ArticlePatch = ShipMetaPatch & {
   blocks?: Block[]
   blockEdit?: { index: number; block: Block }
   cover?: ArticleCover | null
+  coverNote?: string
   generatedText?: string
 }
 

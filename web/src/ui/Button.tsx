@@ -5,11 +5,16 @@ import { cn } from './cn'
 const filledDisabled =
   'disabled:border-line disabled:bg-transparent disabled:text-disabled disabled:hover:bg-transparent'
 const textDisabled = 'disabled:text-disabled disabled:hover:bg-transparent'
+const bareBase = `button-bare border border-transparent ${textDisabled}`
 
 const VARIANT = {
   primary: `border border-transparent bg-accent text-on-accent hover:bg-accent/90 ${filledDisabled}`,
   secondary: `border border-line-strong bg-surface text-ink hover:bg-hover ${filledDisabled}`,
   ghost: `border border-transparent bg-transparent text-ink-2 hover:bg-hover hover:text-ink ${textDisabled}`,
+  /** 卡片工具条这类只描悬停框的按钮：悬停不铺底色，轮廓由 components.css 统一绘制。 */
+  bare: `${bareBase} text-ink-2 hover:text-ink`,
+  /** 危险动作沿用同一套悬停描线，不铺底色，只用警示色区分。 */
+  bareDanger: `${bareBase} text-danger hover:text-danger`,
   danger: `border border-transparent bg-transparent text-danger hover:bg-hover ${textDisabled}`,
 } as const
 
@@ -41,7 +46,7 @@ function sizeClass(size: ButtonSize, className?: string) {
 
 export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md', className?: string) {
   return cn(
-    'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-[color,background-color,scale] disabled:active:scale-100',
+    'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-[color,background-color,scale,box-shadow] disabled:active:scale-100',
     controlMotion,
     VARIANT[variant],
     sizeClass(size, className),

@@ -1,9 +1,15 @@
 import { isImageAssetFileName } from './assetNames.ts'
 import { parseTopics, parseTopicDraft } from './xhsTopics.ts'
 
+/** 配图生图说明与图片一一对应：缺的补空，多的截掉；旧数据没有说明字段时按空处理。 */
+export function alignImageNotes(notes: unknown, count: number): string[] {
+  const list = Array.isArray(notes) ? notes : []
+  return Array.from({ length: count }, (_, index) => (typeof list[index] === 'string' ? list[index] : ''))
+}
+
 export type PostSegment =
   | { type: 'text'; text: string }
-  | { type: 'image'; file: string }
+  | { type: 'image'; file: string; note?: string }
   | { type: 'topic'; topic: string }
 
 export function parsePostSegments(value: unknown, sourcePath: string): PostSegment[] {
@@ -21,7 +27,11 @@ export function parsePostSegments(value: unknown, sourcePath: string): PostSegme
       if (typeof segment.file !== 'string' || !isImageAssetFileName(segment.file)) {
         throw new Error(`${sourcePath} segments[${index}].file 须是当前稿件 assets 中的图片文件名`)
       }
-      return { type: 'image', file: segment.file }
+      if (segment.note != null && typeof segment.note !== 'string') {
+        throw new Error(`${sourcePath} segments[${index}].note 须是字符串`)
+      }
+      const note = typeof segment.note === 'string' ? segment.note : ''
+      return note ? { type: 'image', file: segment.file, note } : { type: 'image', file: segment.file }
     }
     if (segment.type === 'topic') {
       if (typeof segment.topic !== 'string') throw new Error(`${sourcePath} segments[${index}].topic 须是字符串`)

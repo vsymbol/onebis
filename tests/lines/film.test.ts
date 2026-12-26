@@ -128,3 +128,25 @@ test('连续新建两部片子各有编号', () => {
     if (second.ok) removeFilmFile(second.film)
   }
 })
+
+test('片子封面生图说明缺省为空，非字符串拒绝', () => {
+  const film = parseFilm(
+    JSON.stringify({ id: 'x', title: '当场开口', recipe: 'education', status: 'draft', script: '', shots: [], cut: null }),
+    'x.json',
+    'douyin',
+  )
+  expect(film.coverNote).toBe('')
+  const noted = parseFilm(
+    JSON.stringify({ id: 'x', title: '当场开口', recipe: 'education', status: 'draft', script: '', shots: [], cut: null, coverNote: '人物正面近景。' }),
+    'x.json',
+    'douyin',
+  )
+  expect(noted.coverNote).toBe('人物正面近景。')
+  expect(() =>
+    parseFilm(
+      JSON.stringify({ id: 'x', title: '当场开口', recipe: 'education', status: 'draft', script: '', shots: [], cut: null, coverNote: 1 }),
+      'x.json',
+      'douyin',
+    ),
+  ).toThrow(/coverNote/)
+})

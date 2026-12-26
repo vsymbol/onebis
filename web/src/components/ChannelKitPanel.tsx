@@ -1,4 +1,4 @@
-import { ChevronLeft } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import type { ChannelKitModuleKind, ChannelKitSpec } from '../lib/channelKit.ts'
 import type { KitExhibit } from '../lib/channelKitData.ts'
 import { useCopy } from '../lib/locale.tsx'
@@ -43,7 +43,7 @@ export function ChannelKitPanel({
   return (
     <div className="channel-kit-scroll scroll-fade-y" role="region" aria-label={copy.channelKit.panelLabel(label)}>
       <button type="button" className="channel-kit-back" onClick={onBack}>
-        <ChevronLeft className="size-3.5" aria-hidden />
+        <DESK_MARK.chevronLeft className="size-3.5" aria-hidden />
         {copy.channelKit.back}
       </button>
       <p className="channel-kit-title">{copy.channelKit.name}</p>

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { keymapSections } from '../lib/keymap.ts'
 import { isTypingTarget } from '../lib/listKeys.ts'
 import { useCopy } from '../lib/locale.tsx'
-import { setStudioModal } from '../lib/modalOpen.ts'
 import { DialogPopup, DialogRoot } from '../ui/Dialog'
 import { Kbd } from '../ui/Kbd'
 
@@ -13,9 +12,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const sections = useMemo(() => keymapSections(copy, filter), [copy, filter])
 
   useEffect(() => {
-    setStudioModal('shortcuts', open)
     if (!open) setFilter('')
-    return () => setStudioModal('shortcuts', false)
   }, [open])
 
   useEffect(() => {

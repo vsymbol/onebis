@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 
-import { copyPng, copyText } from '../../web/src/lib/shipPng.ts'
+import { copyImageFile, copyPng, copyText } from '../../web/src/lib/shipPng.ts'
 
 class FakeClipboardItem {
   data: Record<string, Blob | Promise<Blob>>
@@ -123,6 +123,43 @@ test('已经是 PNG 的文件原样写入，不再画进画布', async () => {
     globalThis.document = previous.document
     globalThis.ClipboardItem = previous.ClipboardItem
     globalThis.createImageBitmap = previous.createImageBitmap
+    if (previous.clipboard) Object.defineProperty(globalThis.navigator, 'clipboard', previous.clipboard)
+    else delete (globalThis.navigator as { clipboard?: unknown }).clipboard
+  }
+})
+
+test('浏览器不能写位图时复制图片退回下载', async () => {
+  const previous = {
+    document: globalThis.document,
+    clipboard: Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard'),
+    createObjectURL: URL.createObjectURL,
+    revokeObjectURL: URL.revokeObjectURL,
+  }
+  let clicked = false
+  const anchor = { href: '', download: '', click: () => undefined }
+  Object.defineProperty(globalThis.navigator, 'clipboard', {
+    configurable: true,
+    value: {},
+  })
+  globalThis.document = {
+    createElement: () =>
+      Object.assign(anchor, {
+        click() {
+          clicked = true
+        },
+      }),
+  } as unknown as Document
+  URL.createObjectURL = () => 'blob:preview'
+  URL.revokeObjectURL = () => undefined
+  try {
+    const result = await copyImageFile(new Blob(['png-bytes'], { type: 'image/png' }), '配图.png')
+    expect(result).toBe('downloaded')
+    expect(clicked).toBe(true)
+    expect(anchor.download).toBe('配图.png')
+  } finally {
+    globalThis.document = previous.document
+    URL.createObjectURL = previous.createObjectURL
+    URL.revokeObjectURL = previous.revokeObjectURL
     if (previous.clipboard) Object.defineProperty(globalThis.navigator, 'clipboard', previous.clipboard)
     else delete (globalThis.navigator as { clipboard?: unknown }).clipboard
   }

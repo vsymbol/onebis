@@ -209,12 +209,8 @@ function pushFigureHits(
   anchor: string,
   figure: FigureRecord,
 ) {
-  if (figure.file === '') {
-    hits.push({ anchor: `${anchor}.title`, kind: LAYOUT_LABEL.figure, text: figure.title })
-    hits.push({ anchor: `${anchor}.script`, kind: LAYOUT_LABEL.figure, text: figure.script })
-    return
-  }
-  hits.push({ anchor, kind: LAYOUT_LABEL.figure, text: figure.title })
+  hits.push({ anchor, kind: LAYOUT_LABEL.figure, text: figure.caption })
+  if (figure.file === '') hits.push({ anchor: `${anchor}.script`, kind: LAYOUT_LABEL.figure, text: figure.script })
   if (figure.caption.trim()) hits.push({ anchor: `${anchor}.caption`, kind: LAYOUT_LABEL.figure, text: figure.caption })
 }
 

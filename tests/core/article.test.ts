@@ -183,7 +183,7 @@ test('开篇配图位已删除，配图写成 figure', () => {
   )
   expect(a.blocks[0]).toEqual({ type: 'paragraph', text: '第一段。' })
   expect(a.blocks[2]).toEqual({ type: 'paragraph', text: '第三段。' })
-  expect(a.blocks[3]).toEqual({ type: 'figure', file: 'scene.jpg', title: '', script: '', caption: '只配一张图。' })
+  expect(a.blocks[3]).toEqual({ type: 'figure', file: 'scene.jpg', script: '', caption: '只配一张图。' })
 })
 
 test('空段落可以接着写', () => {
@@ -260,4 +260,11 @@ test('loadArticles 读取 content.json，并要求目录名与 id 一致', async
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('封面生图说明缺省为空，非字符串拒绝', () => {
+  expect(parseArticle(sample, '01.json').coverNote).toBe('')
+  const withNote = parseArticle(sample.replace('"blocks":', '"coverNote": "桌面俯拍，暖色窗光。",\n  "blocks":'), '01.json')
+  expect(withNote.coverNote).toBe('桌面俯拍，暖色窗光。')
+  expect(() => parseArticle(sample.replace('"blocks":', '"coverNote": 3,\n  "blocks":'), '01.json')).toThrow(/coverNote/)
 })

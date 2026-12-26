@@ -18,7 +18,7 @@ function previewAnchors(html: string): string[] {
 
 const mixed: Block[] = [
   { type: 'paragraph', text: '上了线。' },
-  { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '摊开手机。' },
+  { type: 'figure', file: 'a.jpg', script: '', caption: '摊开手机。' },
   { type: 'term', name: '同步返回', text: '付款页把人送回来。' },
   { type: 'compare', rows: [{ left: '当场能说', right: '事后再补' }] },
   { type: 'paragraph', text: '先确认。', theme: '黄砖', cost: '人回来不等于买成。' },
@@ -96,7 +96,7 @@ test('名词释义、对照、黄砖、步骤的标记', () => {
 
 test('写稿栏位：开篇第一段和黄砖判断不写在页边上', () => {
   const blocks: Block[] = [
-    { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '' },
+    { type: 'figure', file: 'a.jpg', script: '', caption: '' },
     { type: 'paragraph', text: '上了线。' },
     { type: 'paragraph', text: '第二段。' },
     { type: 'section', no: '01', title: '章' },

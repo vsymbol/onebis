@@ -18,12 +18,13 @@ import { cn } from '../ui/cn'
 
 const SIDEBAR_KEY = 'studio-sidebar'
 
-/** 侧栏收起看的是正文栏宽度。页头铺到预览上时，稿纸外框比正文栏宽。 */
+/** 侧栏收起看的是正文栏宽度。页头铺到预览上时，稿纸外框比正文栏宽。
+    平台资料展开时编辑区用 Activity 隐藏但仍在 DOM 里，只量当前可见的中栏。 */
 function writingColumn(root: ParentNode): HTMLElement | null {
-  const column = root.querySelector('.ship-column')
-  if (column instanceof HTMLElement) return column
-  const doc = root.querySelector('.pane-doc')
-  return doc instanceof HTMLElement ? doc : null
+  for (const column of root.querySelectorAll<HTMLElement>('.ship-column, .pane-doc')) {
+    if (column.getClientRects().length > 0) return column
+  }
+  return null
 }
 
 function readSidebar(): 'open' | 'collapsed' {
@@ -122,6 +123,8 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
     }
     const rawDelta = length('--spacing-sidebar') - length('--spacing-sidebar-collapsed')
     const delta = Number.isFinite(rawDelta) && rawDelta > 0 ? rawDelta : 144
+    const fold = length('--container-ship-fold')
+    const unfold = length('--container-ship-unfold')
     let widths: ResizeObserver | null = null
     // 布局阶段直接调用时不能 flushSync：那会在 React 提交过程中再次同步渲染。
     // 只有 ResizeObserver 回调（在渲染步骤里、React 已退出）才强制同帧落位。
@@ -131,11 +134,17 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
       const panes = desk.querySelector('.panes')
       let previewAdjust = 0
       if (panes instanceof HTMLElement) {
-        const raw = getComputedStyle(panes).getPropertyValue('--active-preview-width').trim()
-        const previewNow = raw.endsWith('rem') ? parseFloat(raw) * rootSize : parseFloat(raw)
-        const previewOpenWidth = length('--spacing-preview')
-        const previewTarget = panes.classList.contains('is-preview-closed') ? 0 : previewOpenWidth
-        if (Number.isFinite(previewNow) && Number.isFinite(previewTarget)) previewAdjust = previewNow - previewTarget
+        const style = getComputedStyle(panes)
+        // 预览是浮层时不占网格轨道，开合不会改中栏宽度，不能按并排轨道的目标宽补偿。
+        const overlay = style.getPropertyValue('--preview-overlay').trim() === '1'
+        if (!overlay) {
+          const raw = style.getPropertyValue('--active-preview-width').trim()
+          const previewNow = raw.endsWith('rem') ? parseFloat(raw) * rootSize : parseFloat(raw)
+          const rawTarget = style.getPropertyValue('--pane-preview-target').trim()
+          const previewOpenWidth = rawTarget.endsWith('rem') ? parseFloat(rawTarget) * rootSize : parseFloat(rawTarget)
+          const previewTarget = panes.classList.contains('is-preview-closed') ? 0 : previewOpenWidth
+          if (Number.isFinite(previewNow) && Number.isFinite(previewTarget)) previewAdjust = previewNow - previewTarget
+        }
       }
       const measured = paper.getBoundingClientRect().width + previewAdjust
       if (measured <= 0) return
@@ -146,7 +155,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
       const settled = Number.isFinite(used) && Number.isFinite(target) ? measured + used - target : measured
       const collapsedWidth = desk.classList.contains('is-collapsed') ? settled : settled + delta
       const apply = () => {
-        const next = paperNarrowRef.current ? collapsedWidth < 744 : settled < 600
+        const next = paperNarrowRef.current ? collapsedWidth < unfold : settled < fold
         if (!snapDone.current && next !== paperNarrowRef.current) {
           snapDone.current = true
           requestAnimationFrame(() => setInsetSnap(false))
@@ -161,13 +170,12 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
     const watch = (paper: HTMLElement) => {
       widths?.disconnect()
       widths = new ResizeObserver(() => {
-        if (!paper.isConnected) {
+        if (!paper.isConnected || paper.getClientRects().length === 0) {
           const next = writingColumn(desk)
-          if (next instanceof HTMLElement && next.isConnected) {
+          if (next instanceof HTMLElement && next.isConnected && next !== paper) {
             watch(next)
-            measure(next, false)
+            return
           }
-          return
         }
         measure(paper, true)
       })

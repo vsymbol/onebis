@@ -9,40 +9,20 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentType,
   type FocusEvent,
   type MutableRefObject,
   type ReactElement,
   type ReactNode,
   type RefObject,
-  type SVGProps,
 } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
-import {
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  Code,
-  Columns2,
-  GripVertical,
-  Heading1,
-  Heading2,
-  Image,
-  ListOrdered,
-  Lock,
-  Pilcrow,
-  Plus,
-  Quote,
-  Tag,
-  TextQuote,
-  Trash2,
-} from 'lucide-react'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Menu } from '@base-ui/react/menu'
 import { hasFigureImage, type Block, type FigureRecord } from '../../../src/core/blocks.ts'
 import type { ImagePixelSize } from '../../../src/core/imageSize.ts'
 import {
+  BODY_CONVERT_OPTIONS,
   BODY_INSERT_OPTIONS,
   bodySlots,
   brickOf,
@@ -63,15 +43,17 @@ import { useFindBarOpen } from '../lib/findBar.ts'
 import { moveBlockKeyDirection } from '../lib/listKeys.ts'
 import { notePointerDrag } from '../lib/settleShift.ts'
 import { LlmFieldWrite } from '../components/LlmFieldWrite.tsx'
+import { DESK_MARK } from '../components/deskMarks.tsx'
+import { MODULE_MARK } from '../components/moduleMarks.tsx'
+import { TOOL_MARK } from '../components/toolMarks.tsx'
 import { FieldCard } from '../editor/FieldCard.tsx'
 import { alignEditToPreview, focusEdit, holdPreviewPosition, keepId, placeEdit, type BodyApi } from '../editor/previewSync.ts'
 import { MarkedField } from '../editor/MarkedField.tsx'
 import { Button } from '../ui/Button'
-import { SegmentedControl } from '../ui/SegmentedControl'
-import { ActionMenu, MenuCheck, type MenuEntry } from '../ui/Menu'
-import { notifyImageCopyFailed, notifyImageCopyResult } from '../lib/copyFeedback.ts'
+import { MenuChoiceItem, MenuItem, MenuShell } from '../ui/Menu'
 import { Tip } from '../ui/Tooltip'
-import { ZoomImg } from '../components/ImageLightbox.tsx'
+import { IMAGE_ACCEPT, ImageField, ImageNoteField } from '../components/ImageField.tsx'
+import { copyArticleFigure } from '../lib/imageCopy.ts'
 import type { StudioCopy } from '../lib/copy/index.ts'
 import {
   LAYOUT_LABEL,
@@ -144,53 +126,47 @@ function writeMark(key: string, mark: ScrollMark): void {
   }
 }
 
-const MENU_ITEM_CLASS = 'menu-hit cursor-default px-2 py-1.5 text-sm data-[disabled]:text-disabled'
-
-/** 模块名单的线图标。插入和更换用同一套，文字从同一列起笔。 */
-const MODULE_ICON: Record<InsertableType, ComponentType<SVGProps<SVGSVGElement>>> = {
-  section: Heading1,
-  paragraph: Pilcrow,
-  heading: Heading2,
-  term: Tag,
-  quote: Quote,
-  steps: ListOrdered,
-  compare: Columns2,
-  code: Code,
-  figure: Image,
-}
-
 function ModuleMenuItem({
   type,
   label,
+  selected,
   onPick,
 }: {
   type: InsertableType
   label: string
+  /** 转换菜单里标出当前类型；插入菜单没有选中项。 */
+  selected?: boolean
   onPick: (type: InsertableType) => void
 }) {
-  const Icon = MODULE_ICON[type]
-  return (
-    <Menu.Item className={MENU_ITEM_CLASS} onClick={() => onPick(type)}>
-      <Icon className="size-4" aria-hidden />
+  const Icon = MODULE_MARK[type]
+  const row = (
+    <>
+      <Icon className="size-4" />
       <span>{label}</span>
-    </Menu.Item>
+    </>
+  )
+  if (selected == null) return <MenuItem onClick={() => onPick(type)}>{row}</MenuItem>
+  return (
+    <MenuChoiceItem selected={selected} onClick={() => onPick(type)}>
+      {row}
+    </MenuChoiceItem>
   )
 }
 
 export const ArticleBodyFields = memo(function ArticleBodyFields({
+  line,
   articleId,
   blocks,
   locked,
-  copyEnabled,
   write,
   issues,
   onChange,
   onSeek,
   onZoom,
-  onCopyImage,
   onCommit,
   onJump,
   savedAnchor,
+  focusAnchor,
   imageSizes,
   generated,
   onGenerated,
@@ -198,19 +174,20 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
   bodyApiRef,
   scrollSaveKey,
 }: {
+  line: string
   articleId: string
   blocks: Block[]
   locked: boolean
-  copyEnabled: boolean
   write?: { stage: string }
   issues?: BodyIssue[]
   onChange: (blocks: Block[], reason?: 'edit' | 'structure', focus?: string) => void
   onSeek: (anchor: string) => void
   onZoom: (src: string) => void
-  onCopyImage?: (file: string) => Promise<'copied' | 'downloaded'>
   onCommit: (anchor: string) => void
   onJump?: (anchor: string) => void
   savedAnchor: string
+  /** 当前聚焦字段的锚点；窗口化时让这张卡留在渲染范围里，滚远也不卸下焦点。 */
+  focusAnchor?: string
   imageSizes?: Readonly<Record<string, ImagePixelSize>>
   generated?: readonly string[]
   onGenerated?: (text: string) => void
@@ -254,7 +231,11 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
     hit?: HTMLElement | null
     release?: () => void
   } | null>(null)
-  const pendingRestoreRef = useRef<{ index: number; offset: number; tries: number } | null>(null)
+  const pendingRestoreRef = useRef<{
+    index: number
+    offset: number
+    tries: number
+  } | null>(null)
   const restoredKeyRef = useRef<string | null>(null)
 
   const indexOfAnchor = useCallback((anchor: string): number => {
@@ -262,6 +243,19 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
     if (!Number.isInteger(at)) return -1
     return cardsRef.current.findIndex((card) => card.rows.some((row) => row.index === at))
   }, [])
+
+  // 聚焦字段所在的卡片始终留在渲染范围里：滚出视口也不卸下，焦点和右栏外框才不会掉。
+  // 虚拟器按 rangeExtractor 的引用记忆渲染范围，所以这个函数要随 focusIndex 换引用。
+  const focusIndex = focusAnchor ? indexOfAnchor(focusAnchor) : -1
+  const rangeExtractor = useCallback(
+    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
+      const next = defaultRangeExtractor(range)
+      if (focusIndex < 0 || focusIndex >= range.count) return next
+      if (focusIndex >= next[0] && focusIndex <= next[next.length - 1]) return next
+      return focusIndex < next[0] ? [focusIndex, ...next] : [...next, focusIndex]
+    },
+    [focusIndex],
+  )
 
   const blocksRef = useRef(blocks)
   blocksRef.current = blocks
@@ -307,6 +301,15 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
     )
     onCommitRef.current(focus)
   }, [])
+
+  const setStepsOrdered = useCallback(
+    (index: number, ordered: boolean) => {
+      const block = blocksRef.current[index]
+      if (!block || block.type !== 'steps' || (block.ordered !== false) === ordered) return
+      replaceBlock(index, { ...block, ordered })
+    },
+    [replaceBlock],
+  )
 
   function moveGroup(groupIndex: number, direction: -1 | 1) {
     const group = groupsRef.current[groupIndex]
@@ -384,6 +387,7 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
     scrollMargin,
     // 保存回写会换掉 block 对象，身份编号跟着变；行 key 只认文档位置，避免整篇重挂。
     getItemKey: (index) => cards[index]?.key ?? index,
+    rangeExtractor,
     initialOffset: initialMark ? initialMark.index * (ESTIMATED_ROW + ROW_GAP) + initialMark.offset : 0,
   })
   // 监听器只挂一次，保存时从 ref 读最新测量值，避免因测量数组变化反复解绑重挂。
@@ -507,7 +511,9 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
         onSeekRef.current(anchor)
         return true
       }
-      virtualizer.scrollToIndex(index, { align: mode === 'start' ? 'start' : 'auto' })
+      virtualizer.scrollToIndex(index, {
+        align: mode === 'start' ? 'start' : 'auto',
+      })
       pendingRevealRef.current = { anchor, mode }
       return true
     },
@@ -522,12 +528,15 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
     }
   }, [bodyApiRef, reveal])
 
-  useEffect(() => () => {
-    const pending = pendingRevealRef.current
-    if (pending?.mode !== 'align') return
-    pendingRevealRef.current = null
-    pending.release?.()
-  }, [])
+  useEffect(
+    () => () => {
+      const pending = pendingRevealRef.current
+      if (pending?.mode !== 'align') return
+      pendingRevealRef.current = null
+      pending.release?.()
+    },
+    [],
+  )
 
   // scrollToIndex 之后卡片才挂载。等到它出现，再按同一套语义聚焦。右栏点选只对齐中栏，不带动预览。
   useLayoutEffect(() => {
@@ -549,9 +558,7 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
   })
 
   function renderCard(card: BodyCardGroup, cardIndex: number) {
-    const inCard = groups.flatMap((group, groupIndex) =>
-      group.cardIndex === cardIndex ? [{ group, groupIndex }] : [],
-    )
+    const inCard = groups.flatMap((group, groupIndex) => (group.cardIndex === cardIndex ? [{ group, groupIndex }] : []))
     const header = inCard.length === 1 ? inCard[0] : undefined
     return (
       <BodyCard
@@ -565,13 +572,12 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
         staticId={card.key}
       >
         {card.rows.map((row) => {
-          const onRow = header
-            ? undefined
-            : inCard.find((item) => item.group.start === row.index && row.slotAt === 0)
-          const mover = row === card.rows[0] ? (header ?? onRow) : onRow
+          /** 同一张卡里的每一行都指向同一个内容块，工具条上的移动和转换作用在整块上，不随行变化。 */
+          const mover = header ?? inCard.find((item) => item.group.start === row.index)
           return (
             <BlockView
               key={`${row.index}-${row.slot || row.block.type}`}
+              line={line}
               articleId={articleId}
               opening={row.index === lead}
               row={row}
@@ -579,12 +585,10 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
               hits={hits}
               issueTexts={issueTexts}
               locked={locked}
-              copyEnabled={copyEnabled}
               write={write}
               onChange={replaceBlock}
               onSeek={onSeek}
               onZoom={onZoom}
-              onCopyImage={onCopyImage}
               onCommit={onCommit}
               onJump={onJump}
               savedAnchor={savedAnchor}
@@ -596,6 +600,7 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
               onInsert={insertAfter}
               onRemove={removeAt}
               onConvert={convertAt}
+              onSetOrdered={setStepsOrdered}
               imageSizes={imageSizes}
               generated={generated}
               onGenerated={onGenerated}
@@ -659,11 +664,6 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
   )
 })
 
-export type CardCopy = {
-  disabled: boolean
-  onCopy: () => Promise<'copied' | 'downloaded'>
-}
-
 function removeHintFor(block: Block, slot: string, copy: StudioCopy): string | undefined {
   if (!clearOnlySlotHint(block, slot)) return undefined
   if (block.type === 'term') return copy.blockUi.removeTerm
@@ -671,43 +671,18 @@ function removeHintFor(block: Block, slot: string, copy: StudioCopy): string | u
   return clearOnlySlotHint(block, slot)
 }
 
-function cardMenuItems(imageCopy: CardCopy | undefined, copy: StudioCopy): MenuEntry[] {
-  if (!imageCopy) return []
-  return [
-    {
-      value: 'copy-image',
-      label: copy.blockUi.copyImage,
-      disabled: imageCopy.disabled,
-      onClick: () => {
-        if (imageCopy.disabled) return
-        void imageCopy.onCopy().then(
-          notifyImageCopyResult,
-          notifyImageCopyFailed,
-        )
-      },
-    },
-  ]
-}
-
 function FieldLock({ reason }: { reason: string }) {
   return (
     <Tip
       trigger={
         <button type="button" className="body-card-lock" aria-label={reason}>
-          <Lock className="size-3" aria-hidden />
+          <DESK_MARK.lock className="size-3" aria-hidden />
         </button>
       }
     >
       {reason}
     </Tip>
   )
-}
-
-function MoreActions({ copy: imageCopy }: { copy?: CardCopy }) {
-  const copy = useCopy()
-  const items = cardMenuItems(imageCopy, copy)
-  if (items.length === 0) return null
-  return <ActionMenu label={copy.more} trigger={copy.more} align="end" sideOffset={10} items={items} />
 }
 
 function attachCardChrome(children: ReactNode, cardChrome: ReactNode, cardMoves: ReactNode, chromeKey: string) {
@@ -719,7 +694,11 @@ function attachCardChrome(children: ReactNode, cardChrome: ReactNode, cardMoves:
     children: kids.map((child, index) => {
       if (index !== hostIndex || !isValidElement(child)) return child
       return cloneElement(
-        child as ReactElement<{ cardChrome?: ReactNode; cardMoves?: ReactNode; chromeKey?: string }>,
+        child as ReactElement<{
+          cardChrome?: ReactNode
+          cardMoves?: ReactNode
+          chromeKey?: string
+        }>,
         {
           cardChrome,
           cardMoves,
@@ -736,10 +715,11 @@ export function BodyCard({
   kind,
   tone,
   lockReason,
-  copy: imageCopy,
   sortableId,
   staticId,
   keep,
+  count,
+  countOver,
   children,
 }: {
   name: string
@@ -747,11 +727,14 @@ export function BodyCard({
   kind?: string
   tone: 'head' | 'paragraph' | 'yellow' | 'figure' | 'gray'
   lockReason?: string
-  copy?: CardCopy
   sortableId?: string
   staticId?: string
   /** 块对象的稳定身份。下标变了之后，滚动锚点仍能找到这一张卡。 */
   keep?: string
+  /** 跟在卡片类型名下面的计数，例如 185 / 1000。 */
+  count?: string
+  /** 计数超出上限时标红加粗。 */
+  countOver?: boolean
   children: ReactNode
 }) {
   const copy = useCopy()
@@ -764,10 +747,7 @@ export function BodyCard({
     animateLayoutChanges: () => false,
   })
   const sortableActive = Boolean(sortableId)
-  const showMore = Boolean(imageCopy)
-  const transform = sortable.transform
-    ? `translate3d(${sortable.transform.x}px, ${sortable.transform.y}px, 0)`
-    : undefined
+  const transform = sortable.transform ? `translate3d(${sortable.transform.x}px, ${sortable.transform.y}px, 0)` : undefined
   const listenersRef = useRef(sortable.listeners)
   listenersRef.current = sortable.listeners
   const chromeKey = [
@@ -776,7 +756,8 @@ export function BodyCard({
     shownStyle,
     sortableActive ? (sortableId ?? '') : '',
     lockReason ?? '',
-    imageCopy ? (imageCopy.disabled ? 'copy-off' : 'copy-on') : '',
+    count ?? '',
+    countOver ? 'over' : '',
   ].join('|')
   const nameRow = name ? (
     <div className="body-card-name">
@@ -790,20 +771,19 @@ export function BodyCard({
             {...sortable.attributes}
             onPointerDown={(event) => listenersRef.current?.onPointerDown?.(event)}
           >
-            <GripVertical className="size-3" aria-hidden />
+            <DESK_MARK.grip className="size-3" aria-hidden />
           </button>
         </span>
       ) : null}
-      <CardGlyph tone={tone} />
       <span className="body-card-name-line">
         <span>{shownName}</span>
         {lockReason ? <FieldLock reason={lockReason} /> : null}
       </span>
       {shownStyle ? <span className="body-card-style">{shownStyle}</span> : null}
+      {count != null ? <span className={`body-stats muted${countOver ? ' ship-count-over' : ''}`}>{count}</span> : null}
     </div>
   ) : null
-  const menu = showMore ? <MoreActions copy={imageCopy} /> : null
-  const hosted = attachCardChrome(children, nameRow, menu, chromeKey)
+  const hosted = attachCardChrome(children, nameRow, null, chromeKey)
   return (
     <div
       ref={sortableActive ? sortable.setNodeRef : undefined}
@@ -812,14 +792,83 @@ export function BodyCard({
       data-keep={keep || undefined}
       className={`body-card body-card-${tone}${sortable.isDragging ? ' is-dragging' : ''}`}
     >
-      {hosted.hostIndex < 0 && (nameRow || menu) ? (
-        <div className="body-card-toolbar">
-          {nameRow}
-          {menu ? <div className="body-op body-card-actions">{menu}</div> : null}
-        </div>
-      ) : null}
+      {hosted.hostIndex < 0 && nameRow ? <div className="body-card-toolbar">{nameRow}</div> : null}
       {hosted.children}
     </div>
+  )
+}
+
+const TOOL_BUTTON_CLASS = 'h-6 min-h-6 w-6 rounded-sm px-0'
+
+function ToolIconButton({
+  label,
+  tip = label,
+  className,
+  variant = 'bare',
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string
+  tip?: string
+  className: string
+  variant?: 'bare' | 'bareDanger'
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  const button = (
+    <Button
+      variant={variant}
+      size="sm"
+      className={`${className} ${TOOL_BUTTON_CLASS}`}
+      disabled={disabled}
+      aria-label={label}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+  // 停用的按钮收不到悬停，套一层外层承接气泡。
+  return <Tip trigger={disabled ? <span className="inline-flex">{button}</span> : button}>{tip}</Tip>
+}
+
+function ToolMenuButton({
+  label,
+  menuLabel = label,
+  className,
+  icon,
+  popupClassName,
+  children,
+}: {
+  label: string
+  menuLabel?: string
+  className: string
+  icon: ReactNode
+  popupClassName: string
+  children: ReactNode
+}) {
+  return (
+    <MenuShell
+      trigger={
+        <Tip
+          trigger={
+            <Menu.Trigger
+              render={<Button variant="bare" size="sm" className={`${className} ${TOOL_BUTTON_CLASS}`} aria-label={label} />}
+            >
+              {icon}
+            </Menu.Trigger>
+          }
+        >
+          {label}
+        </Tip>
+      }
+      label={menuLabel}
+      popupClassName={popupClassName}
+      sideOffset={10}
+    >
+      {children}
+    </MenuShell>
   )
 }
 
@@ -833,7 +882,7 @@ function StructureTools({
   removeHint,
   convert,
   theme,
-  copyImage,
+  listStyle,
 }: {
   disabled?: boolean
   locked?: boolean
@@ -843,165 +892,120 @@ function StructureTools({
   onRemove?: () => void
   removeHint?: string
   convert?: { current: string; onConvert: (type: InsertableType) => void }
-  theme?: { current: BrickName | null; yellow: boolean; onYellow: () => void }
-  copyImage?: CardCopy
+  theme?: { current: BrickName | null; onYellow: () => void }
+  listStyle?: { ordered: boolean; onOrdered: (ordered: boolean) => void }
 }) {
   const copy = useCopy()
   const { locale } = useLocale()
   if (locked || disabled || !onInsert) return null
   const insert = onInsert
   const ui = copy.blockUi
-  const showTheme = theme?.yellow === true
-  const showMore = Boolean(onRemove || convert || showTheme || copyImage)
 
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              className="body-insert h-6 min-h-6 rounded-sm px-1.75"
-              aria-label={ui.insert}
-              title={ui.insert}
-            />
-          }
-        >
-          <Plus className="size-3.5" aria-hidden />
-          {ui.insertShort}
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Positioner sideOffset={10} align="end">
-            <Menu.Popup className="menu-popup body-module-menu" aria-label={ui.insertShort}>
-              {BODY_INSERT_OPTIONS.map((row) => (
-                <ModuleMenuItem
-                  key={row.type}
-                  type={row.type}
-                  label={displayKind(row.label, locale)}
-                  onPick={insert}
-                />
-              ))}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+      <ToolMenuButton
+        label={ui.insert}
+        menuLabel={ui.insertShort}
+        className="body-insert"
+        popupClassName="body-module-menu"
+        icon={<TOOL_MARK.insert className="size-3.5" />}
+      >
+        {BODY_INSERT_OPTIONS.map((row) => (
+          <ModuleMenuItem key={row.type} type={row.type} label={displayKind(row.label, locale)} onPick={insert} />
+        ))}
+      </ToolMenuButton>
       {move && onMove ? (
         <>
           <MoveButton direction={-1} enabled={move.up} onMove={onMove} />
           <MoveButton direction={1} enabled={move.down} onMove={onMove} />
         </>
       ) : null}
-      {showMore ? (
-        <Menu.Root>
-          <Menu.Trigger
-            render={
-              <Button variant="ghost" size="sm" className="body-more h-6 min-h-6 rounded-sm px-1.75" aria-label={copy.more} title={copy.more} />
-            }
-          >
-            {copy.more}
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner sideOffset={10} align="end">
-              <Menu.Popup className="menu-popup body-more-menu" aria-label={copy.more}>
-                {convert ? (
-                  <Menu.SubmenuRoot>
-                    <Menu.SubmenuTrigger className={`${MENU_ITEM_CLASS} body-convert`} aria-label={ui.convert}>
-                      <span>{ui.convertShort}</span>
-                      <ChevronRight className="menu-sub-chevron size-3.5" aria-hidden />
-                    </Menu.SubmenuTrigger>
-                    <Menu.Portal>
-                      <Menu.Positioner side="right" align="start" sideOffset={6}>
-                        <Menu.Popup className="menu-popup body-module-menu" aria-label={ui.convert}>
-                          {BODY_INSERT_OPTIONS.filter((row) => row.type !== 'figure' && row.type !== convert.current).map(
-                            (row) => (
-                              <ModuleMenuItem
-                                key={row.type}
-                                type={row.type}
-                                label={displayKind(row.label, locale)}
-                                onPick={convert.onConvert}
-                              />
-                            ),
-                          )}
-                        </Menu.Popup>
-                      </Menu.Positioner>
-                    </Menu.Portal>
-                  </Menu.SubmenuRoot>
-                ) : null}
-                {showTheme && theme ? (
-                  <Menu.SubmenuRoot>
-                    <Menu.SubmenuTrigger className={`${MENU_ITEM_CLASS} body-theme`} aria-label={ui.theme}>
-                      <span>{ui.theme}</span>
-                      <ChevronRight className="menu-sub-chevron size-3.5" aria-hidden />
-                    </Menu.SubmenuTrigger>
-                    <Menu.Portal>
-                      <Menu.Positioner side="right" align="start" sideOffset={6}>
-                        <Menu.Popup className="menu-popup" aria-label={ui.theme}>
-                          {(
-                            [
-                              { name: BRICK_LABEL.black, label: ui.brickBlack },
-                              { name: BRICK_LABEL.yellow, label: ui.brickYellow },
-                              { name: BRICK_LABEL.gray, label: ui.brickGray },
-                            ] as const
-                          ).map((row) => {
-                            const selected = theme.current === row.name
-                            const enabled = row.name === BRICK_LABEL.yellow
-                            return (
-                              <Menu.Item
-                                key={row.name}
-                                className={`${MENU_ITEM_CLASS} menu-choice`}
-                                disabled={!enabled}
-                                aria-checked={selected}
-                                data-selected={selected ? '' : undefined}
-                                onClick={() => {
-                                  if (enabled) theme.onYellow()
-                                }}
-                              >
-                                <span>{row.label}</span>
-                                {selected ? <MenuCheck /> : null}
-                              </Menu.Item>
-                            )
-                          })}
-                        </Menu.Popup>
-                      </Menu.Positioner>
-                    </Menu.Portal>
-                  </Menu.SubmenuRoot>
-                ) : null}
-                {copyImage ? (
-                  <Menu.Item
-                    className={MENU_ITEM_CLASS}
-                    disabled={copyImage.disabled}
-                    onClick={() => {
-                      if (copyImage.disabled) return
-                      void copyImage.onCopy().then(
-                        notifyImageCopyResult,
-                        notifyImageCopyFailed,
-                      )
-                    }}
-                  >
-                    <span>{ui.copyImage}</span>
-                  </Menu.Item>
-                ) : null}
-                {onRemove && (convert || showTheme || copyImage) ? <Menu.Separator className="menu-sep" /> : null}
-                {onRemove ? (
-                  <Menu.Item
-                    className={`${MENU_ITEM_CLASS} body-list-remove text-danger`}
-                    disabled={removeHint != null}
-                    title={removeHint}
-                    aria-label={copy.delete}
-                    onClick={() => {
-                      if (removeHint) return
-                      onRemove()
-                    }}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                    <span>{copy.delete}</span>
-                  </Menu.Item>
-                ) : null}
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+      {listStyle ? (
+        <ToolMenuButton
+          label={ui.listStyle}
+          className="body-list-style"
+          popupClassName="body-list-style-menu"
+          icon={<TOOL_MARK.listStyle className="size-3.5" />}
+        >
+          {(
+            [
+              { ordered: true, label: ui.ordered },
+              { ordered: false, label: ui.unordered },
+            ] as const
+          ).map((row) => {
+            const selected = listStyle.ordered === row.ordered
+            return (
+              <MenuChoiceItem
+                key={String(row.ordered)}
+                selected={selected}
+                onClick={() => listStyle.onOrdered(row.ordered)}
+              >
+                <span>{row.label}</span>
+              </MenuChoiceItem>
+            )
+          })}
+        </ToolMenuButton>
+      ) : null}
+      {convert ? (
+        <ToolMenuButton
+          label={ui.convert}
+          className="body-convert"
+          popupClassName="body-module-menu"
+          icon={<TOOL_MARK.convert className="size-3.5" />}
+        >
+          {BODY_CONVERT_OPTIONS.map((row) => (
+            <ModuleMenuItem
+              key={row.type}
+              type={row.type}
+              label={displayKind(row.label, locale)}
+              selected={row.type === convert.current}
+              onPick={convert.onConvert}
+            />
+          ))}
+        </ToolMenuButton>
+      ) : null}
+      {theme ? (
+        <ToolMenuButton
+          label={ui.theme}
+          className="body-theme"
+          popupClassName="body-theme-menu"
+          icon={<TOOL_MARK.theme className="size-3.5" />}
+        >
+          {(
+            [
+              { name: BRICK_LABEL.black, label: ui.brickBlack },
+              { name: BRICK_LABEL.yellow, label: ui.brickYellow },
+              { name: BRICK_LABEL.gray, label: ui.brickGray },
+            ] as const
+          ).map((row) => {
+            const selected = theme.current === row.name
+            const enabled = row.name === BRICK_LABEL.yellow
+            return (
+              <MenuChoiceItem
+                key={row.name}
+                selected={selected}
+                disabled={!enabled}
+                onClick={() => {
+                  if (enabled) theme.onYellow()
+                }}
+              >
+                <span>{row.label}</span>
+              </MenuChoiceItem>
+            )
+          })}
+        </ToolMenuButton>
+      ) : null}
+      {onRemove ? (
+        <ToolIconButton
+          label={copy.delete}
+          tip={removeHint ?? copy.delete}
+          className="body-remove"
+          variant="bareDanger"
+          disabled={removeHint != null}
+          onClick={onRemove}
+        >
+          <TOOL_MARK.remove className="size-3.5" />
+        </ToolIconButton>
       ) : null}
     </>
   )
@@ -1018,39 +1022,15 @@ function MoveButton({
 }) {
   const copy = useCopy()
   const label = direction < 0 ? copy.blockUi.moveUp : copy.blockUi.moveDown
-  const Icon = direction < 0 ? ChevronUp : ChevronDown
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="body-move h-6 min-h-6 rounded-sm px-1.75"
-      disabled={!enabled}
-      aria-label={label}
-      title={label}
-      onClick={() => onMove(direction)}
-    >
-      <Icon className="size-3.5" aria-hidden />
-      {label}
-    </Button>
+    <ToolIconButton label={label} className="body-move" disabled={!enabled} onClick={() => onMove(direction)}>
+      {direction < 0 ? <TOOL_MARK.moveUp className="size-3.5" /> : <TOOL_MARK.moveDown className="size-3.5" />}
+    </ToolIconButton>
   )
 }
 
 function markAt(marks: FieldMark[], anchor: string): FieldMark {
   return marks.find((item) => item.anchor === anchor) ?? { anchor }
-}
-
-export function Field(props: {
-  fieldLabel?: string
-  prefix?: ReactNode
-  extra?: ReactNode
-  tools?: ReactNode
-  issue?: string
-  onIssueJump?: () => void
-  cardChrome?: ReactNode
-  cardMoves?: ReactNode
-  children: ReactNode
-}) {
-  return <FieldCard {...props} />
 }
 
 function GrowText({
@@ -1061,7 +1041,6 @@ function GrowText({
   saved,
   placeholder,
   label,
-  centered,
   autoFocus,
   onChange,
   onSeek,
@@ -1076,7 +1055,6 @@ function GrowText({
   saved: boolean
   placeholder?: string
   label: string
-  centered?: boolean
   autoFocus?: boolean
   generated?: readonly string[]
   onChange: (value: string) => void
@@ -1093,7 +1071,7 @@ function GrowText({
     <MarkedField
       ref={fieldRef}
       generated={generated}
-      className={`ship-input body-grow${centered ? ' is-centered' : ''}${saved ? ' body-just-saved' : ''}`}
+      className={`ship-input body-grow${saved ? ' body-just-saved' : ''}`}
       rows={1}
       value={value}
       aria-label={displayKind(label, locale)}
@@ -1119,7 +1097,8 @@ type TextCellProps = {
   canMoveUp: boolean
   canMoveDown: boolean
   convert?: { current: string }
-  theme?: { current: BrickName | null; yellow: boolean; onYellow: () => void }
+  theme?: { current: BrickName | null; onYellow: () => void }
+  listStyle?: { ordered: boolean; onOrdered: (ordered: boolean) => void }
   removeHint?: string
   noTools?: boolean
   cardChrome?: ReactNode
@@ -1129,6 +1108,9 @@ type TextCellProps = {
   /** 写稿用的栏位名。不写时跟可见字段名相同。 */
   prompt?: string
   prefix?: ReactNode
+  /** 前缀输入框（章节序号）的值和保存闪烁。前缀节点每次渲染都会新建，memo 靠这两个标量决定要不要重画。 */
+  prefixValue?: string
+  prefixSaved?: boolean
   value: string
   locked: boolean
   anchor: string
@@ -1162,6 +1144,7 @@ function TextCellBase({
   canMoveDown,
   convert,
   theme,
+  listStyle,
   removeHint,
   noTools,
   cardChrome,
@@ -1194,7 +1177,7 @@ function TextCellBase({
   const { locale } = useLocale()
   const [llmBusy, setLlmBusy] = useState(false)
   return (
-    <Field
+    <FieldCard
       fieldLabel={fieldLabel}
       issue={issueText}
       onIssueJump={onJump ? () => onJump(anchor) : undefined}
@@ -1229,8 +1212,16 @@ function TextCellBase({
                 onInsert={(type) => onInsert(rowIndex, type, slot)}
                 onRemove={() => onRemove(rowIndex, slot)}
                 removeHint={removeHint}
-                convert={convert ? { current: convert.current, onConvert: (type) => onConvert(rowIndex, type) } : undefined}
+                convert={
+                  convert
+                    ? {
+                        current: convert.current,
+                        onConvert: (type) => onConvert(rowIndex, type),
+                      }
+                    : undefined
+                }
                 theme={theme}
+                listStyle={listStyle}
               />
             )}
           </>
@@ -1250,7 +1241,7 @@ function TextCellBase({
         onSeek={onSeek}
         onCommit={onCommit}
       />
-    </Field>
+    </FieldCard>
   )
 }
 
@@ -1268,8 +1259,9 @@ const TextCell = memo(TextCellBase, (prev, next) => {
     prev.canMoveUp === next.canMoveUp &&
     prev.canMoveDown === next.canMoveDown &&
     prev.convert?.current === next.convert?.current &&
+    Boolean(prev.theme) === Boolean(next.theme) &&
     prev.theme?.current === next.theme?.current &&
-    prev.theme?.yellow === next.theme?.yellow &&
+    prev.listStyle?.ordered === next.listStyle?.ordered &&
     prev.removeHint === next.removeHint &&
     prev.noTools === next.noTools &&
     prev.chromeKey === next.chromeKey &&
@@ -1277,6 +1269,8 @@ const TextCell = memo(TextCellBase, (prev, next) => {
     prev.anchor === next.anchor &&
     prev.saved === next.saved &&
     prev.placeholder === next.placeholder &&
+    prev.prefixValue === next.prefixValue &&
+    prev.prefixSaved === next.prefixSaved &&
     prev.fieldLabel === next.fieldLabel &&
     prev.prompt === next.prompt &&
     prev.layout === next.layout &&
@@ -1293,10 +1287,10 @@ const TextCell = memo(TextCellBase, (prev, next) => {
 })
 
 type FigureSlotProps = {
+  line: string
   articleId: string
   figure: FigureRecord
   shown: boolean
-  copyEnabled: boolean
   rowIndex: number
   slot: string
   movable: boolean
@@ -1313,7 +1307,6 @@ type FigureSlotProps = {
   height?: number
   onSeek: (anchor: string) => void
   onZoom: (src: string) => void
-  onCopyImage?: (file: string) => Promise<'copied' | 'downloaded'>
   onFigure: (next: FigureRecord) => void
   onCommit: (anchor: string) => void
   onMove: (groupIndex: number, direction: -1 | 1) => void
@@ -1322,88 +1315,64 @@ type FigureSlotProps = {
   generated?: readonly string[]
 }
 
-function FigureText({
-  label,
-  addLabel,
-  placeholder,
+function FigureCaption({
   value,
   anchor,
   saved,
   locked,
-  centered,
-  work,
   onChange,
   onSeek,
   onCommit,
   generated,
 }: {
-  label: string
-  addLabel: string
-  placeholder: string
   value: string
   anchor: string
   saved: boolean
   locked: boolean
-  centered?: boolean
-  /** 画面说明不进入导出。写过之后收成批注，点一下再改。 */
-  work?: boolean
   generated?: readonly string[]
   onChange: (text: string) => void
   onSeek: (anchor: string) => void
   onCommit: (anchor: string) => void
 }) {
+  const copy = useCopy()
+  const label = copy.blockUi.caption
   const [editing, setEditing] = useState(false)
   const empty = value.trim() === ''
-    if (!editing && empty) {
-    return (
-      <button
-        type="button"
-        className={`field-add${centered ? ' is-centered' : ''}`}
-        data-edit={anchor}
-        onClick={() => setEditing(true)}
-      >
-        {addLabel}
-      </button>
-    )
-  }
-  if (work && !editing) {
-    const marked = (generated ?? []).some((sentence) => sentence && value.includes(sentence))
-    return (
-      <button type="button" className={marked ? 'field-note gen' : 'field-note'} data-edit={anchor} onClick={() => setEditing(true)}>
-        {value}
-      </button>
-    )
-  }
   return (
     <div className="body-figure-caption">
       <p className="body-col">{label}</p>
-      <GrowText
-        value={value}
-        locked={locked}
-        busy={false}
-        anchor={anchor}
-        saved={saved}
-        placeholder={placeholder}
-        label={label}
-        centered={centered}
-        autoFocus={editing}
-        generated={generated}
-        onChange={onChange}
-        onSeek={onSeek}
-        onCommit={onCommit}
-        onLeave={() => {
-          if (value.trim() === '' || work) setEditing(false)
-        }}
-      />
+      {empty && !editing ? (
+        <button type="button" className="field-add" data-edit={anchor} onClick={() => setEditing(true)}>
+          {copy.blockUi.addField}
+        </button>
+      ) : (
+        <GrowText
+          value={value}
+          locked={locked}
+          busy={false}
+          anchor={anchor}
+          saved={saved}
+          placeholder={copy.blockUi.captionPlaceholder}
+          label={label}
+          autoFocus={editing}
+          generated={generated}
+          onChange={onChange}
+          onSeek={onSeek}
+          onCommit={onCommit}
+          onLeave={() => {
+            if (value.trim() === '') setEditing(false)
+          }}
+        />
+      )}
     </div>
   )
 }
 
 function FigureSlotBase({
+  line,
   articleId,
   figure,
   shown,
-  copyEnabled,
   rowIndex,
   slot,
   movable,
@@ -1419,7 +1388,6 @@ function FigureSlotBase({
   height,
   onSeek,
   onZoom,
-  onCopyImage,
   onFigure,
   onCommit,
   onMove,
@@ -1428,74 +1396,46 @@ function FigureSlotBase({
   generated,
 }: FigureSlotProps) {
   const copy = useCopy()
-  const titleAnchor = `${anchor}.title`
   const scriptAnchor = `${anchor}.script`
   const captionAnchor = `${anchor}.caption`
   const src = `/wechat-article-images/${encodeURIComponent(articleId)}/${encodeURIComponent(figure.file)}`
   return (
-    <Field
+    <FieldCard
       cardChrome={cardChrome}
       cardMoves={cardMoves}
       tools={
-        <>
-          <StructureTools
-            locked={locked}
-            move={movable ? { up: canMoveUp, down: canMoveDown } : undefined}
-            onMove={movable && moveGroupIndex != null ? (direction) => onMove(moveGroupIndex, direction) : undefined}
-            onInsert={(type) => onInsert(rowIndex, type, slot)}
-            onRemove={() => onRemove(rowIndex, slot)}
-            copyImage={
-              shown && onCopyImage ? { disabled: !copyEnabled, onCopy: () => onCopyImage(figure.file) } : undefined
-            }
-          />
-        </>
+        <StructureTools
+          locked={locked}
+          move={movable ? { up: canMoveUp, down: canMoveDown } : undefined}
+          onMove={movable && moveGroupIndex != null ? (direction) => onMove(moveGroupIndex, direction) : undefined}
+          onInsert={(type) => onInsert(rowIndex, type, slot)}
+          onRemove={() => onRemove(rowIndex, slot)}
+        />
       }
     >
       <div className={`body-figure${savedAnchor === anchor ? ' body-just-saved' : ''}`}>
-        {shown ? (
-          <ZoomImg
-            src={src}
-            data-edit={anchor}
-            tabIndex={0}
-            loading="lazy"
-            decoding="async"
-            width={width}
-            height={height}
-            onZoom={onZoom}
-            onClick={() => onSeek(anchor)}
-            onFocus={() => onSeek(anchor)}
-          />
-        ) : (
-          <div
-            className="body-figure-frame"
-            data-edit={anchor}
-            tabIndex={0}
-            role="img"
-            aria-label={copy.blockUi.figureArea}
-            onClick={() => onSeek(anchor)}
-            onFocus={() => onSeek(anchor)}
-          >
-            <Image aria-hidden />
-          </div>
-        )}
-        <FigureText
-          label={copy.blockUi.figureTitle}
-          addLabel={copy.blockUi.addFigureTitle}
-          placeholder={copy.blockUi.figureTitle}
-          value={figure.title}
-          anchor={titleAnchor}
-          saved={savedAnchor === titleAnchor}
-          locked={locked}
-          centered
-          onChange={(title) => onFigure({ ...figure, title })}
-          onSeek={onSeek}
-          onCommit={onCommit}
-          generated={generated}
+        <ImageField
+          line={line}
+          id={articleId}
+          value={shown ? figure.file : ''}
+          src={src}
+          accept={IMAGE_ACCEPT}
+          label={copy.blockUi.figureArea}
+          pickLabel={copy.imageEdit.pick}
+          fit="contain"
+          dataEdit={anchor}
+          width={shown ? width : undefined}
+          height={shown ? height : undefined}
+          pickClassName="body-figure-frame"
+          busy={locked}
+          onZoom={onZoom}
+          onImageSeek={() => onSeek(anchor)}
+          onCopy={() => copyArticleFigure(articleId, figure.file)}
+          onUploaded={(file) => onFigure({ ...figure, file })}
+          onRemove={() => onFigure({ ...figure, file: '' })}
+          removeLabel={copy.imageEdit.removeImage}
         />
-        <FigureText
-          label={copy.blockUi.caption}
-          addLabel={copy.blockUi.addCaption}
-          placeholder={copy.blockUi.captionPlaceholder}
+        <FigureCaption
           value={figure.caption}
           anchor={captionAnchor}
           saved={savedAnchor === captionAnchor}
@@ -1505,22 +1445,19 @@ function FigureSlotBase({
           onCommit={onCommit}
           generated={generated}
         />
-        <FigureText
-          label={copy.blockUi.figureScript}
-          addLabel={copy.blockUi.addFigureScript}
-          placeholder={copy.blockUi.figureScript}
+        <ImageNoteField
+          className="body-figure-note"
           value={figure.script}
-          work
           anchor={scriptAnchor}
           saved={savedAnchor === scriptAnchor}
           locked={locked}
           onChange={(script) => onFigure({ ...figure, script })}
           onSeek={onSeek}
-          onCommit={onCommit}
+          onCommit={() => onCommit(scriptAnchor)}
           generated={generated}
         />
       </div>
-    </Field>
+    </FieldCard>
   )
 }
 
@@ -1528,11 +1465,10 @@ const FigureSlot = memo(FigureSlotBase, (prev, next) => {
   return (
     prev.articleId === next.articleId &&
     prev.figure.file === next.figure.file &&
-    prev.figure.title === next.figure.title &&
     prev.figure.script === next.figure.script &&
     prev.figure.caption === next.figure.caption &&
     prev.shown === next.shown &&
-    prev.copyEnabled === next.copyEnabled &&
+    prev.line === next.line &&
     prev.rowIndex === next.rowIndex &&
     prev.slot === next.slot &&
     prev.movable === next.movable &&
@@ -1548,16 +1484,6 @@ const FigureSlot = memo(FigureSlotBase, (prev, next) => {
     prev.generated === next.generated
   )
 })
-
-/** 块类型双编码的第二通道：颜色 tint 之外再加字形符号，色觉障碍下仍可辨。 */
-function CardGlyph({ tone }: { tone: 'head' | 'paragraph' | 'yellow' | 'figure' | 'gray' }) {
-  const size = { className: 'size-3', 'aria-hidden': true } as const
-  if (tone === 'paragraph') return <Pilcrow {...size} />
-  if (tone === 'yellow') return <Quote {...size} />
-  if (tone === 'figure') return <Image {...size} />
-  if (tone === 'gray') return <Tag {...size} />
-  return <TextQuote {...size} />
-}
 
 function cardTone(block: Block): 'head' | 'paragraph' | 'yellow' | 'figure' | 'gray' {
   if (block.type === 'paragraph' && block.theme === '黄砖') return 'yellow'
@@ -1634,6 +1560,7 @@ function groupCards(rows: BodyRow[], marks: FieldMark[]): BodyCardGroup[] {
 }
 
 function BlockView({
+  line,
   articleId,
   opening,
   row,
@@ -1641,12 +1568,10 @@ function BlockView({
   hits,
   issueTexts,
   locked,
-  copyEnabled,
   write,
   onChange,
   onSeek,
   onZoom,
-  onCopyImage,
   onCommit,
   onJump,
   savedAnchor,
@@ -1661,10 +1586,12 @@ function BlockView({
   onInsert,
   onRemove,
   onConvert,
+  onSetOrdered,
   imageSizes,
   generated,
   onGenerated,
 }: {
+  line: string
   articleId: string
   opening: boolean
   row: BodyRow
@@ -1672,12 +1599,10 @@ function BlockView({
   hits: ReturnType<typeof fieldHits>
   issueTexts: Map<string, string>
   locked: boolean
-  copyEnabled: boolean
   write?: { stage: string }
   onChange: (index: number, block: Block) => void
   onSeek: (anchor: string) => void
   onZoom: (src: string) => void
-  onCopyImage?: (file: string) => Promise<'copied' | 'downloaded'>
   onCommit: (anchor: string) => void
   onJump?: (anchor: string) => void
   savedAnchor: string
@@ -1692,6 +1617,7 @@ function BlockView({
   onInsert: (index: number, type: InsertableType, slot?: string) => void
   onRemove: (index: number, slot: string) => void
   onConvert: (index: number, type: InsertableType) => void
+  onSetOrdered: (index: number, ordered: boolean) => void
   imageSizes?: Readonly<Record<string, ImagePixelSize>>
   generated?: readonly string[]
   onGenerated?: (text: string) => void
@@ -1699,16 +1625,19 @@ function BlockView({
   const copy = useCopy()
   const { block, index, slot, slotAt } = row
   const at = String(index)
-  /** 「更换」只在每块的第一格提供。移动按钮不决定这一格能不能换。 */
-  const convert = !locked && slotAt === 0 && convertibleText(block) != null ? { current: block.type } : undefined
-  const theme = {
-    current: brickOf(block),
-    yellow: block.type === 'paragraph',
-    onYellow: () => {
-      const next = toggleYellowBrick(block)
-      if (next) onChange(index, next)
-    },
-  }
+  /** 「更换」作用在整块，同一张卡的每一行都提供，菜单项不随指向哪一行变化。 */
+  const convert = !locked && convertibleText(block) != null ? { current: block.type } : undefined
+  /** 版式是段落独有的能力，不把空开关传给其他块。 */
+  const theme =
+    block.type === 'paragraph'
+      ? {
+          current: brickOf(block),
+          onYellow: () => {
+            const next = toggleYellowBrick(block)
+            if (next) onChange(index, next)
+          },
+        }
+      : undefined
   function issueAt(anchor: string): string | undefined {
     return issueTexts.get(anchor)
   }
@@ -1718,7 +1647,14 @@ function BlockView({
     anchor: string,
     onValue: (text: string) => void,
     placeholder?: string,
-    extra?: { prefix?: ReactNode; noTools?: boolean; fieldLabel?: string },
+    extra?: {
+      prefix?: ReactNode
+      prefixValue?: string
+      prefixSaved?: boolean
+      noTools?: boolean
+      fieldLabel?: string
+      listStyle?: { ordered: boolean; onOrdered: (ordered: boolean) => void }
+    },
   ) {
     const visible = hits.find((hit) => hit.anchor === anchor)?.kind ?? '段落'
     const asked = promptFieldName(block, anchor, opening) ?? visible
@@ -1737,6 +1673,7 @@ function BlockView({
         chromeKey={chromeKey}
         convert={convert}
         theme={extra?.noTools ? undefined : theme}
+        listStyle={extra?.noTools ? undefined : extra?.listStyle}
         noTools={extra?.noTools}
         field={writeFieldName(visible)}
         prompt={asked}
@@ -1749,6 +1686,8 @@ function BlockView({
         fieldLabel={extra?.fieldLabel}
         layout={mark.layout}
         prefix={extra?.prefix}
+        prefixValue={extra?.prefixValue}
+        prefixSaved={extra?.prefixSaved}
         issueText={issueAt(anchor)}
         generated={generated}
         onGenerated={onGenerated}
@@ -1774,6 +1713,8 @@ function BlockView({
           <input
             className={`body-index-input${savedAnchor === noAnchor ? ' body-just-saved' : ''}`}
             aria-label={copy.blockUi.index}
+            title={copy.blockUi.index}
+            placeholder="#"
             size={1}
             value={block.no}
             disabled={locked}
@@ -1786,6 +1727,8 @@ function BlockView({
             }}
           />
         ),
+        prefixValue: block.no,
+        prefixSaved: savedAnchor === noAnchor,
       })
     }
     case 'term': {
@@ -1815,7 +1758,7 @@ function BlockView({
     }
     case 'divider':
       return (
-        <Field
+        <FieldCard
           cardChrome={cardChrome}
           cardMoves={cardMoves}
           tools={
@@ -1825,12 +1768,11 @@ function BlockView({
               onMove={movable && moveGroupIndex != null ? (direction) => onMove(moveGroupIndex, direction) : undefined}
               onInsert={(type) => onInsert(index, type, slot)}
               onRemove={() => onRemove(index, slot)}
-              theme={theme}
             />
           }
         >
           <hr className="body-divider" />
-        </Field>
+        </FieldCard>
       )
     case 'compare': {
       const i = slotAt
@@ -1850,55 +1792,60 @@ function BlockView({
       return (
         <>
           <div className="compare-pair">
-          {cell(
-            left,
-            pair.left,
-            `${at}.r${i}l`,
-            (next) =>
-              onChange(index, { ...block, rows: block.rows.map((item, j) => (j === i ? { ...item, left: next } : item)) }),
-            left.placeholder,
-            { noTools: true, fieldLabel: ROLE_LABEL.compareItem },
-          )}
-          <TextCell
-            articleId={articleId}
-            write={write}
-            rowIndex={index}
-            slot={slot}
-            movable={movable}
-            moveGroupIndex={moveGroupIndex}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            convert={convert}
-            theme={theme}
-            field={writeFieldName(rightKind)}
-            preferenceKey={writeFieldPreferenceKey(rightKind)}
-            value={pair.right}
-            locked={locked}
-            anchor={`${at}.r${i}r`}
-            saved={savedAnchor === `${at}.r${i}r`}
-            placeholder={right.placeholder}
-            fieldLabel={ROLE_LABEL.compareNote}
-            layout={right.layout}
-            issueText={issueAt(`${at}.r${i}r`)}
-            neighbors={neighborHits(hits, `${at}.r${i}r`)}
-            onChange={(next) =>
-              onChange(index, { ...block, rows: block.rows.map((item, j) => (j === i ? { ...item, right: next } : item)) })
-            }
-            onSeek={onSeek}
-            onCommit={onCommit}
-            onMove={onMove}
-            onInsert={onInsert}
-            onRemove={onRemove}
-            onConvert={onConvert}
-            onJump={onJump}
-            generated={generated}
-            onGenerated={onGenerated}
-          />
+            {cell(
+              left,
+              pair.left,
+              `${at}.r${i}l`,
+              (next) =>
+                onChange(index, {
+                  ...block,
+                  rows: block.rows.map((item, j) => (j === i ? { ...item, left: next } : item)),
+                }),
+              left.placeholder,
+              { noTools: true, fieldLabel: ROLE_LABEL.compareItem },
+            )}
+            <TextCell
+              articleId={articleId}
+              write={write}
+              rowIndex={index}
+              slot={slot}
+              movable={movable}
+              moveGroupIndex={moveGroupIndex}
+              canMoveUp={canMoveUp}
+              canMoveDown={canMoveDown}
+              convert={convert}
+              field={writeFieldName(rightKind)}
+              preferenceKey={writeFieldPreferenceKey(rightKind)}
+              value={pair.right}
+              locked={locked}
+              anchor={`${at}.r${i}r`}
+              saved={savedAnchor === `${at}.r${i}r`}
+              placeholder={right.placeholder}
+              fieldLabel={ROLE_LABEL.compareNote}
+              layout={right.layout}
+              issueText={issueAt(`${at}.r${i}r`)}
+              neighbors={neighborHits(hits, `${at}.r${i}r`)}
+              onChange={(next) =>
+                onChange(index, {
+                  ...block,
+                  rows: block.rows.map((item, j) => (j === i ? { ...item, right: next } : item)),
+                })
+              }
+              onSeek={onSeek}
+              onCommit={onCommit}
+              onMove={onMove}
+              onInsert={onInsert}
+              onRemove={onRemove}
+              onConvert={onConvert}
+              onJump={onJump}
+              generated={generated}
+              onGenerated={onGenerated}
+            />
           </div>
           {lastRow && !locked ? (
             <div className="body-card-foot">
               <Button variant="ghost" size="sm" onClick={addRow} title={copy.blockUi.addRow}>
-                <Plus className="size-3.5" aria-hidden />
+                <TOOL_MARK.insert className="size-3.5" />
                 {copy.blockUi.addRow}
               </Button>
             </div>
@@ -1920,29 +1867,28 @@ function BlockView({
         onSeek(anchor)
         onCommit(anchor)
       }
+      const listStyle = locked ? undefined : { ordered, onOrdered: (next: boolean) => onSetOrdered(index, next) }
       return (
         <>
           {cell(
             mark,
             block.items[i] ?? '',
             itemAnchor,
-            (text) => onChange(index, { ...block, items: block.items.map((item, j) => (j === i ? text : item)) }),
+            (text) =>
+              onChange(index, {
+                ...block,
+                items: block.items.map((item, j) => (j === i ? text : item)),
+              }),
             undefined,
-            { prefix: <span className="body-index">{ordered ? String(i + 1) : '•'}</span> },
+            {
+              prefix: <span className="body-index">{ordered ? String(i + 1) : '•'}</span>,
+              listStyle,
+            },
           )}
           {isLast && !locked ? (
             <div className="body-card-foot">
-              <SegmentedControl
-                label={copy.blockUi.listStyle}
-                value={ordered ? 'ordered' : 'unordered'}
-                onValueChange={(next) => onChange(index, { ...block, ordered: next === 'ordered' })}
-                options={[
-                  { value: 'ordered', label: copy.blockUi.ordered },
-                  { value: 'unordered', label: copy.blockUi.unordered },
-                ]}
-              />
               <Button variant="ghost" size="sm" onClick={addItem} title={copy.blockUi.addItem}>
-                <Plus className="size-3.5" aria-hidden />
+                <TOOL_MARK.insert className="size-3.5" />
                 {copy.blockUi.addItem}
               </Button>
             </div>
@@ -1953,10 +1899,10 @@ function BlockView({
     case 'figure': {
       return (
         <FigureSlot
+          line={line}
           articleId={articleId}
           figure={block}
           shown={hasFigureImage(block.file)}
-          copyEnabled={copyEnabled}
           rowIndex={index}
           slot={slot}
           movable={movable}
@@ -1974,7 +1920,6 @@ function BlockView({
           height={imageSizes?.[block.file]?.height}
           onSeek={onSeek}
           onZoom={onZoom}
-          onCopyImage={onCopyImage}
           onFigure={(next) => onChange(index, { ...block, ...next })}
           onCommit={onCommit}
           onMove={onMove}

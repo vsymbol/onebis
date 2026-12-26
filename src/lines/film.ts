@@ -33,6 +33,7 @@ export type Film = {
   shots: FilmShot[]
   video: string
   cover: string
+  coverNote: string
   topics: string[]
   location: string
   ship: Ship
@@ -85,6 +86,7 @@ export function parseFilm(raw: string, sourcePath: string, line: VideoLine, expe
     throw new Error(`${sourcePath} video 不合法`)
   }
   const topics = Array.isArray(d.topics) ? d.topics.map((topic) => String(topic)) : []
+  if (d.coverNote != null && typeof d.coverNote !== 'string') throw new Error(`${sourcePath} coverNote 须是字符串`)
   return {
     line,
     id,
@@ -99,6 +101,7 @@ export function parseFilm(raw: string, sourcePath: string, line: VideoLine, expe
     shots,
     video,
     cover: String(d.cover ?? ''),
+    coverNote: String(d.coverNote ?? ''),
     topics,
     location: String(d.location ?? ''),
     ship,
@@ -145,6 +148,7 @@ export type FilmPatch = {
   caption?: unknown
   video?: unknown
   cover?: unknown
+  coverNote?: unknown
   topics?: unknown
   location?: unknown
   generatedText?: unknown
@@ -193,6 +197,10 @@ export function saveFilm(
           return 'cover 须是当前稿件 assets 中的图片文件名'
         }
         file.cover = patch.cover
+      }
+      if (patch.coverNote !== undefined) {
+        if (typeof patch.coverNote !== 'string') return 'coverNote 须是字符串'
+        file.coverNote = patch.coverNote
       }
       if (patch.topics !== undefined) {
         if (!Array.isArray(patch.topics) || patch.topics.some((topic) => typeof topic !== 'string')) {
@@ -250,6 +258,7 @@ export function createFilm(line: VideoLine, title: string, locale: StudioLocale 
     shots: [],
     video: '',
     cover: '',
+    coverNote: '',
     topics: [],
     location: '',
     ship: { [outlet]: { url: '', stats: '' } },

@@ -135,6 +135,26 @@ afterEach(() => {
   resetRevisionStoreForTests()
 })
 
+test('公众号按标题、正文、摘要、封面、原文链接、发布记录排，字数统计沉到底部状态栏', async () => {
+  renderWithProviders(editor(articleFixture()))
+
+  const title = (await screen.findByLabelText('标题')) as HTMLElement
+  const body = await bodyField()
+  const digest = screen.getByLabelText('摘要')
+  const cover = document.querySelector('[data-edit="head.cover"]')!
+  const source = screen.getByLabelText('原文链接')
+  const ship = document.querySelector('[data-edit="field.ship"]')!
+  for (const [before, after] of [[title, body], [body, digest], [digest, cover], [cover, source], [source, ship]] as const) {
+    expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
+
+  const head = document.querySelector('.ship-head')!
+  expect(head.querySelector('[data-body-stats]')).toBeNull()
+  const statusbar = document.querySelector('.ship-statusbar')!
+  expect(statusbar.querySelector('[data-body-stats]')?.textContent).toContain('3 字')
+  expect(statusbar.querySelector('[data-body-stats]')?.textContent).toContain('约 1 分钟')
+})
+
 test('编辑正文后自动保存到服务端，并留下本地版本', async () => {
   const user = userEvent.setup()
   const article = articleFixture()

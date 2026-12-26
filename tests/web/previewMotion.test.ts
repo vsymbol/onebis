@@ -42,7 +42,7 @@ test('预览场景过渡无超调，按距离分档并保留近距轻快节奏',
   expect(sync).not.toContain("html.classList")
   expect(sync).toContain("styleProp(surface, 'max-height', surfaceHeight)")
   expect(sync).toContain('playSceneFallback(scene, direction)')
-  expect(sync).toContain("duration: Number.parseFloat(motionToken('--duration-enter')) || 220")
+  expect(sync).toContain("duration: motionMs('--duration-enter', 220)")
   expect(sync).toContain("easing: motionToken('--ease-effect') || 'cubic-bezier(0.22, 1, 0.36, 1)'")
   // 过渡被中止时，降级动画仍属于本次变形：morph 状态要等过渡和降级动画都结束再清理。
   expect(sync).toContain('return playSceneFallback(scroller.querySelector<HTMLElement>(\'.preview-scene\') ?? scene, direction)?.finished')
@@ -142,7 +142,7 @@ test('共享角色覆盖容器、身份、元信息、媒体与正文，每组 3
   const digestShare = base.lastIndexOf(".is-preview-morph[data-preview-cover-to='thumb'][data-preview-enter~='preview-digest'].is-preview-vt-scope::view-transition-new(preview-digest)")
   expect(digestShare).toBeGreaterThan(-1)
   expect(base.slice(digestShare, digestShare + 340)).toContain('calc(var(--preview-morph-duration) * .6) both')
-  // 页面首次打开不自动把预览滚到标题，保持场景从顶部开始，切换才与演示一致。
+  // 页面首次打开不自动把预览滚到标题，保持场景从顶部开始。
   expect(follow).toContain('let firstObservation = true')
   expect(follow).toMatch(/if \(firstObservation\) \{\s*firstObservation = false\s*return\s*\}/)
   expect(follow).not.toMatch(/const observer = new IntersectionObserver\(\(entries\) => \{\s*if \(entries\.some/)

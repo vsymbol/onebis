@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { e2eOrigin } from './origin.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+
+test.use({ viewport: THREE_PANE_VIEWPORT })
 
 const created: { line: string; id: string }[] = []
 
@@ -21,13 +24,13 @@ async function openDraft(page: Page, line: string) {
     data: {
       expectedRevision: createdDraft.revision,
       title: '预览交互测试标题',
-      body: '用于验证按钮反馈的一段预览正文。',
+      ...(line === 'sspai' ? {} : { body: '用于验证按钮反馈的一段预览正文。' }),
     },
     headers: { origin: e2eOrigin() },
   })
   expect(patch.ok(), await patch.text()).toBe(true)
-  const route = line === 'weibo' || line === 'x' ? `${line}/posts` : 'xiaohongshu/notes'
-  await page.goto(`${e2eOrigin()}/${route}/${createdDraft.id}`, { waitUntil: 'domcontentloaded' })
+  const collection = line === 'weibo' || line === 'x' ? 'posts' : line === 'xiaohongshu' ? 'notes' : 'articles'
+  await page.goto(`${e2eOrigin()}/${line}/${collection}/${createdDraft.id}`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
 }
 
@@ -52,17 +55,36 @@ test('小红书：设备状态栏、关注、点赞和评论均有可见反馈',
 
   const like = page.getByRole('button', { name: '赞', exact: true }).first()
   await expect(like).toHaveAttribute('aria-pressed', 'false')
+  await expect(like).toContainText('点赞')
+  await like.hover()
+  expect(await like.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'true')
   await expect(like).toHaveClass(/is-active/)
+  await expect(like).toContainText('1')
+  await expect(like).toHaveCSS('color', 'rgb(255, 36, 66)')
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'false')
+  await expect(like).toContainText('点赞')
+
+  const save = page.locator('[data-preview-action="xhs-save"]').first()
+  await expect(save).toContainText('收藏')
+  await save.click()
+  await expect(save).toContainText('1')
+  await expect(save).toHaveCSS('color', 'rgb(253, 188, 95)')
+  await save.click()
+  await expect(save).toContainText('收藏')
+
+  await expect(page.locator('.note-comment-input')).toContainText('说点什么...')
+  await expect(page.locator('.note-detail-actions')).toContainText('点赞')
+  await expect(page.locator('.note-detail-actions')).toContainText('收藏')
+  await expect(page.locator('.note-detail-actions')).toContainText('评论')
 
   const follow = page.locator('.note-detail-bar .preview-follow-button').first()
-  await expect(follow).toHaveText('+关注')
+  await expect(follow).toHaveText('关注')
   await follow.click()
   await expect(follow).toHaveAttribute('aria-pressed', 'true')
-  await expect(follow).toHaveText('关注')
+  await expect(follow).toHaveText('已关注')
 
   await page.locator('.note-detail-actions .preview-comment-entry').click()
   await expect(page.locator('.preview-toast')).toContainText('已模拟评论')
@@ -107,7 +129,7 @@ test('场景切换：所有入口共用视图过渡并回到内容顶部', async
 })
 
 test('场景切换：源场景离开顶部时只做视口交叉淡化，不把屏幕外角色拖进来', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   const create = await page.request.post('/api/articles', { data: {}, headers: { origin: e2eOrigin() } })
   const draft = await create.json() as { id: string; revision: string }
   created.push({ line: 'wechat', id: draft.id })
@@ -154,7 +176,7 @@ test('场景切换：源场景离开顶部时只做视口交叉淡化，不把�
 })
 
 test('预览交互：图片不放大，列表、主页和转发卡片点击进入正文或详情', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('.wechat-article-actions .preview-author-name')).toBeVisible()
@@ -201,7 +223,7 @@ test('预览交互：图片不放大，列表、主页和转发卡片点击进�
 })
 
 test('英文微博和 X 顶部频道保持完整且不重叠', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   await page.addInitScript(() => localStorage.setItem('studio-locale', 'en'))
   for (const line of ['weibo', 'x']) {
     await openDraft(page, line)
@@ -227,6 +249,7 @@ test('英文微博和 X 顶部频道保持完整且不重叠', async ({ page }) 
 
 test('短帖：评论和转发只给轻反馈，不打开输入层，也不写入选中态', async ({ page }) => {
   await openDraft(page, 'weibo')
+  await expect(page.locator('.weibo-detail-follow')).toHaveText('+关注')
   const comment = page.locator('.weibo-detail-dock .social-actions').getByRole('button', { name: '评论', exact: true })
   await comment.click()
   const commentToast = page.locator('.preview-toast')
@@ -253,9 +276,12 @@ test('短帖：评论和转发只给轻反馈，不打开输入层，也不写�
 
   const like = page.locator('[data-preview-action="weibo-赞"]')
   await expect(like.locator('svg.lucide-thumbs-up')).toBeVisible()
+  await like.hover()
+  expect(await like.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'true')
   await expect(like).toHaveAttribute('data-active', 'true')
+  await expect(like).toHaveCSS('color', 'rgb(255, 130, 0)')
   const transition = await like.evaluate((node) => getComputedStyle(node).transitionProperty)
   expect(transition).toContain('opacity')
   expect(await like.locator('svg').evaluate((node) => getComputedStyle(node).fill)).not.toBe('none')
@@ -268,6 +294,40 @@ test('短帖：评论和转发只给轻反馈，不打开输入层，也不写�
   await page.mouse.down()
   await expect.poll(() => like.evaluate((node) => getComputedStyle(node).opacity)).toBe('0.55')
   await page.mouse.up()
+})
+
+test('其它平台：互动按钮点亮用各自官方色，关注按钮跟着平台换色', async ({ page }) => {
+  await openDraft(page, 'x')
+  const xLike = page.locator('[data-preview-action="x-赞"]:visible').first()
+  await xLike.hover()
+  expect(await xLike.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+  await xLike.click()
+  await expect(xLike).toHaveAttribute('aria-pressed', 'true')
+  await expect(xLike).toHaveCSS('color', 'rgb(249, 24, 128)')
+  const xSave = page.locator('[data-preview-action="x-收藏"]:visible').first()
+  await xSave.click()
+  await expect(xSave).toHaveCSS('color', 'rgb(29, 155, 240)')
+
+  await openDraft(page, 'bluesky')
+  const blueskyLike = page.locator('[data-preview-action="bluesky-赞"]:visible').first()
+  await blueskyLike.click()
+  await expect(blueskyLike).toHaveCSS('color', 'rgb(236, 72, 153)')
+  const blueskyFollow = page.locator('.bluesky-follow:visible').first()
+  await expect(blueskyFollow).toHaveCSS('background-color', 'rgb(17, 133, 254)')
+  await expect(blueskyFollow).toHaveText('关注')
+
+  await page.goto(`${e2eOrigin()}/zhihu/articles/01`, { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
+  const agree = page.locator('[data-preview-action="article-answer-赞同"]:visible').first()
+  await agree.hover()
+  expect(await agree.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+  await agree.click()
+  await expect(agree).toHaveCSS('color', 'rgb(23, 114, 246)')
+  const zhihuFollow = page.locator('.zhihu-author-row .preview-follow-button:visible').first()
+  await expect(zhihuFollow).toHaveCSS('background-color', 'rgb(23, 114, 246)')
+  await expect(zhihuFollow).toHaveText('关注')
+  await zhihuFollow.click()
+  await expect(zhihuFollow).toHaveText('已关注')
 })
 
 test('手机场景条：首尾胶囊留在屏幕圆角内，投影不被分段裁切', async ({ page }) => {
@@ -285,8 +345,8 @@ test('手机场景条：首尾胶囊留在屏幕圆角内，投影不被分段�
   await expect(bar.locator('.seg__item')).toHaveCount(4)
 
   // 等宽分段不滚动，不应带滚动渐隐遮罩和滚动裁剪，否则滑块投影会被裁在分段框内。
-  const seg = await bar.locator('.seg').evaluate((node) => {
-    const style = getComputedStyle(node)
+  const seg = await bar.evaluate((node) => {
+    const style = getComputedStyle(node.querySelector('.seg')!)
     return { mask: style.maskImage, overflowX: style.overflowX, overflowY: style.overflowY, animation: style.animationName }
   })
   expect(seg).toEqual({ mask: 'none', overflowX: 'visible', overflowY: 'visible', animation: 'none' })
@@ -347,6 +407,141 @@ test('手机场景条：首尾胶囊留在屏幕圆角内，投影不被分段�
     expect(geometry.shadow).not.toBe('none')
   }
 })
+
+test('浏览器场景条：保留浏览器工具栏识别，场景与全屏共用同一胶囊轨道', async ({ page }) => {
+  await page.setViewportSize({ width: 1716, height: 900 })
+  await openDraft(page, 'sspai')
+  const bar = page.locator('.pane-preview .device-browser .device-switch')
+  await expect(bar.locator('.seg > .seg__item')).toHaveCount(2)
+  await expect(bar.locator('.preview-wide-toggle')).toHaveCount(1)
+  const addressHeight = await page.locator('.device-browser-bar .device-address').evaluate((node) => node.getBoundingClientRect().height)
+  const traffic = await page.locator('.device-browser-bar .device-traffic').evaluate((node) => {
+    const dots = [...node.querySelectorAll('span')].map((dot) => {
+      const rect = dot.getBoundingClientRect()
+      return { left: rect.left, right: rect.right, width: rect.width, height: rect.height }
+    })
+    const box = node.getBoundingClientRect()
+    const address = node.parentElement?.querySelector('.device-address')?.getBoundingClientRect()
+    return { display: getComputedStyle(node).display, dots, right: box.right, addressLeft: address?.left ?? 0 }
+  })
+  expect(traffic.display).not.toBe('none')
+  expect(traffic.dots).toHaveLength(3)
+  expect(traffic.dots.every((dot) => dot.width >= 11 && dot.height >= 11)).toBe(true)
+  expect(traffic.right).toBeLessThanOrEqual(addressHeight > 0 ? traffic.addressLeft : traffic.right)
+
+  const readGeometry = () => bar.evaluate((node) => {
+    const seg = node.querySelector('.seg') as HTMLElement
+    const item = node.querySelector('.seg__item[aria-current="page"]') as HTMLElement
+    const browserBar = node.closest('.device-browser-bar') as HTMLElement
+    const toggle = node.querySelector<HTMLElement>('.preview-wide-toggle')
+    const switchStyle = getComputedStyle(node)
+    const segStyle = getComputedStyle(seg)
+    const thumb = getComputedStyle(seg, '::before')
+    const itemStyle = getComputedStyle(item)
+    const switchBox = node.getBoundingClientRect()
+    const segBox = seg.getBoundingClientRect()
+    const barBox = browserBar.getBoundingClientRect()
+    const itemBox = item.getBoundingClientRect()
+    const toggleBox = toggle?.getBoundingClientRect()
+    return {
+      switchBackground: switchStyle.backgroundColor,
+      switchPadding: switchStyle.padding,
+      switchGap: switchStyle.columnGap,
+      switchRadius: switchStyle.borderTopLeftRadius,
+      segBackground: segStyle.backgroundColor,
+      segPadding: segStyle.padding,
+      segGap: segStyle.columnGap,
+      segMask: segStyle.maskImage,
+      segOverflow: segStyle.overflowX,
+      segAnimation: segStyle.animationName,
+      thumbWidth: Number.parseFloat(thumb.width),
+      thumbHeight: Number.parseFloat(thumb.height),
+      thumbRadius: thumb.borderTopLeftRadius,
+      itemRadius: itemStyle.borderTopLeftRadius,
+      shadow: thumb.boxShadow,
+      itemWidth: itemBox.width,
+      itemHeight: itemBox.height,
+      barTop: barBox.top,
+      barBottom: barBox.bottom,
+      barRight: barBox.right,
+      switchWidth: switchBox.width,
+      switchTop: switchBox.top,
+      switchBottom: switchBox.bottom,
+      switchRight: switchBox.right,
+      segRight: segBox.right,
+      toggleParentIsSwitch: toggle?.parentElement === node,
+      toggleIsSegment: toggle?.classList.contains('seg__item') ?? false,
+      togglePosition: toggle ? getComputedStyle(toggle).position : '',
+      toggleRadius: toggle ? getComputedStyle(toggle).borderTopLeftRadius : '',
+      toggleBackground: toggle ? getComputedStyle(toggle).backgroundColor : '',
+      toggleWidth: toggleBox?.width ?? 0,
+      toggleHeight: toggleBox?.height ?? 0,
+      toggleLeft: toggleBox?.left ?? 0,
+      toggleRight: toggleBox?.right ?? 0,
+      toggleCenterY: toggleBox ? (toggleBox.top + toggleBox.bottom) / 2 : 0,
+      slotCenterY: (segBox.top + segBox.bottom) / 2,
+      itemCenterY: (itemBox.top + itemBox.bottom) / 2,
+    }
+  })
+
+  const geometry = await readGeometry()
+  expect(['rgba(0, 0, 0, 0)', 'transparent']).not.toContain(geometry.switchBackground)
+  expect(Number.parseFloat(geometry.switchPadding)).toBe(2)
+  expect(Number.parseFloat(geometry.switchGap)).toBe(2)
+  expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(geometry.segBackground)
+  expect(Number.parseFloat(geometry.segPadding)).toBe(0)
+  expect(Number.parseFloat(geometry.segGap)).toBe(2)
+  expect(geometry.switchRadius).toBe(geometry.itemRadius)
+  expect(geometry.thumbRadius).toBe(geometry.itemRadius)
+  expect(geometry.segMask).toBe('none')
+  expect(geometry.segOverflow).toBe('visible')
+  expect(geometry.segAnimation).toBe('none')
+  expect(Math.abs(geometry.itemHeight - addressHeight)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.thumbWidth - geometry.itemWidth)).toBeLessThanOrEqual(0.75)
+  expect(Math.abs(geometry.thumbHeight - geometry.itemHeight)).toBeLessThanOrEqual(0.75)
+  expect(geometry.shadow).not.toBe('none')
+  expect(geometry.switchTop).toBeGreaterThanOrEqual(geometry.barTop)
+  expect(geometry.switchBottom).toBeLessThanOrEqual(geometry.barBottom)
+  expect(geometry.toggleParentIsSwitch).toBe(true)
+  expect(geometry.toggleIsSegment).toBe(true)
+  expect(geometry.togglePosition).not.toBe('absolute')
+  expect(geometry.togglePosition).not.toBe('fixed')
+  expect(geometry.toggleRadius).toBe(geometry.itemRadius)
+  expect(Math.abs(geometry.barRight - geometry.switchRight - 12)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.switchRight - geometry.toggleRight - 2)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.toggleLeft - geometry.segRight - 2)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.toggleWidth - geometry.itemHeight)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.toggleHeight - geometry.itemHeight)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.toggleCenterY - geometry.slotCenterY)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.toggleCenterY - geometry.itemCenterY)).toBeLessThanOrEqual(1)
+  expect(Math.abs(geometry.toggleCenterY - (geometry.barTop + geometry.barBottom) / 2)).toBeLessThanOrEqual(1)
+
+  for (const name of ['详情', '信息流']) {
+    await bar.getByRole('button', { name, exact: true }).click()
+    await expect(bar.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect.poll(async () => {
+      const next = await readGeometry()
+      return Math.abs(next.thumbWidth - next.itemWidth) <= 0.75 && Math.abs(next.thumbHeight - next.itemHeight) <= 0.75
+    }, { message: `${name} 的胶囊应贴满分段` }).toBe(true)
+  }
+
+  await bar.locator('.preview-wide-toggle').click()
+  await expect(page.locator('.pane-preview-wide')).toBeVisible()
+  await expect(bar.locator('.preview-wide-toggle')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => {
+    const wide = await readGeometry()
+    return wide.toggleParentIsSwitch
+      && wide.toggleIsSegment
+      && !['rgba(0, 0, 0, 0)', 'transparent'].includes(wide.toggleBackground)
+      && wide.toggleRadius === wide.itemRadius
+      && Math.abs(wide.switchWidth - 240) <= 1
+      && Math.abs(wide.barRight - wide.switchRight - 12) <= 1
+      && Math.abs(wide.switchRight - wide.toggleRight - 2) <= 1
+      && Math.abs(wide.toggleCenterY - wide.slotCenterY) <= 1
+      && Math.abs(wide.toggleCenterY - (wide.barTop + wide.barBottom) / 2) <= 1
+  }, { message: '宽屏预览下全屏按钮仍留在场景轨道内并与分段垂直居中' }).toBe(true)
+})
+
 type MotionProbe = {
   before: string[]
   after: string[]
@@ -412,11 +607,12 @@ async function readMotionProbes(page: Page): Promise<MotionProbe[]> {
 }
 
 test('场景切换：所有平台预览共用一轮柔和过渡，具名部位随场景连续变形', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
 
   // 公众号：消息列表 → 主页（身份、账号名、封面、标题与容器层同向变形）→ 正文（近距档，容器/封面/标题连续）。
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
+  await page.evaluate(() => document.fonts.ready)
   await installMotionProbe(page)
   const wechatTabs = page.locator('.pane-preview .device-switch')
   // 编辑区初始焦点会把预览对齐到摘要，先回到顶部，验证顶部状态下的共享角色变形。
@@ -426,10 +622,13 @@ test('场景切换：所有平台预览共用一轮柔和过渡，具名部位�
   await expect.poll(() => wechatContent.evaluate((node: HTMLElement) => node.scrollTop)).toBe(0)
 
   await wechatTabs.getByRole('button', { name: '消息列表', exact: true }).click()
+  await expect.poll(async () => (await readMotionProbes(page)).length).toBe(1)
   await expect(page.locator('.is-preview-morph')).toHaveCount(0)
   await wechatTabs.getByRole('button', { name: '公众号主页', exact: true }).click()
+  await expect.poll(async () => (await readMotionProbes(page)).length).toBe(2)
   await expect(page.locator('.is-preview-morph')).toHaveCount(0)
   await wechatTabs.getByRole('button', { name: '正文', exact: true }).click()
+  await expect.poll(async () => (await readMotionProbes(page)).length).toBe(3)
   await expect(page.locator('.is-preview-morph')).toHaveCount(0)
   const wechat = await readMotionProbes(page)
   expect(wechat).toHaveLength(3)
@@ -534,7 +733,7 @@ test('预览过渡：元素级过渡在可见浏览器中只作用于预览滚�
   // Playwright 无头 Chromium 对元素级视图过渡的预绘检查有环境性抖动（同一页面在可见窗口内稳定通过），
   // 这条断言在 --headed 下运行；无头套件仍由上一用例检查作用域、配对和清理，不把中止误判为成功。
   test.skip(process.env.ONEBIS_E2E_HEADED !== '1', '无头 Chromium 的元素级视图过渡预绘检查不稳定；用 --headed 运行')
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
   // 等首屏字体与图片稳定一帧，避免把页面刚挂载时的布局抖动误算成过渡失败。
@@ -608,7 +807,7 @@ test('预览过渡：元素级过渡在可见浏览器中只作用于预览滚�
 
 test('预览过渡：设备外框缩小时，过渡快照抵消二次缩放且清理后恢复', async ({ page }) => {
   test.skip(process.env.ONEBIS_E2E_HEADED !== '1', '无头 Chromium 的元素级视图过渡预绘检查不稳定；用 --headed 运行')
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1716, height: 900 })
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
   await page.waitForTimeout(400)

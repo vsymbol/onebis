@@ -1,13 +1,14 @@
 import { request as httpRequest } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect } from 'vitest'
 import { listenDesk } from '../../src/server/desk.ts'
 import { deskLaunchUrl, deskToken } from '../../src/server/deskAuth.ts'
+import { readToken } from '../../src/core/secrets.ts'
 import { DESK_AUTH_COOKIE, DESK_SESSION_PATH } from '../../src/http.ts'
 import { fetchWithoutDeskAuth } from '../deskFetch.ts'
 
@@ -50,7 +51,21 @@ async function startDevDesk(args: string[], env: NodeJS.ProcessEnv = {}) {
       reject(new Error(`开发服务提前退出（${code}）\n${output}`))
     })
   })
-  return { url, close: () => child.kill('SIGTERM') }
+  return {
+    url,
+    close: () => new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve()
+      const timer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      }, 5000)
+      timer.unref()
+      child.once('exit', () => {
+        clearTimeout(timer)
+        resolve()
+      })
+      child.kill('SIGTERM')
+    }),
+  }
 }
 
 function unusedPort(): Promise<number> {
@@ -177,28 +192,69 @@ test.skipIf(process.platform === 'win32')('启动后用默认浏览器打开带�
   }
 }, 40_000)
 
-test('Desk 令牌优先用环境变量，否则由系统凭据库生成一次并复用', () => {
-  const store = new Map<string, string>()
-  const secrets = {
-    get: (name: string) => store.get(name) ?? '',
-    set: (name: string, value: string) => { store.set(name, value) },
-    delete: (name: string) => store.delete(name),
-  }
-  expect(deskToken(secrets)).toBe(process.env.ONEBIS_DESK_TOKEN)
-  expect(store.size).toBe(0)
-
-  const saved = process.env.ONEBIS_DESK_TOKEN
-  delete process.env.ONEBIS_DESK_TOKEN
+test('Desk 令牌优先用环境变量，否则由本地令牌文件生成一次并复用', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'onebis-desk-token-'))
+  const savedToken = process.env.ONEBIS_DESK_TOKEN
+  const savedConfigDir = process.env.STUDIO_CONFIG_DIR
+  process.env.STUDIO_CONFIG_DIR = dir
   try {
-    const generated = deskToken(secrets)
+    expect(deskToken()).toBe(savedToken)
+    expect(existsSync(path.join(dir, 'tokens.json'))).toBe(false)
+
+    delete process.env.ONEBIS_DESK_TOKEN
+    const generated = deskToken()
     expect(generated).toMatch(/^[\w-]{43}$/)
-    expect(store.get('desk:access-token')).toBe(generated)
-    expect(deskToken(secrets)).toBe(generated)
+    expect(readToken('desk')).toBe(generated)
+    expect(deskToken()).toBe(generated)
   } finally {
-    if (saved === undefined) delete process.env.ONEBIS_DESK_TOKEN
-    else process.env.ONEBIS_DESK_TOKEN = saved
+    if (savedToken === undefined) delete process.env.ONEBIS_DESK_TOKEN
+    else process.env.ONEBIS_DESK_TOKEN = savedToken
+    if (savedConfigDir === undefined) delete process.env.STUDIO_CONFIG_DIR
+    else process.env.STUDIO_CONFIG_DIR = savedConfigDir
+    rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('未设置环境变量时，Desk 与 MCP 令牌写入用户配置目录并在重启后复用', async () => {
+  const configDir = mkdtempSync(path.join(tmpdir(), 'onebis-token-file-'))
+  const env = { STUDIO_CONFIG_DIR: configDir, ONEBIS_DESK_TOKEN: '', ONEBIS_MCP_TOKEN: '' }
+  const savedTokens = async () => {
+    const file = path.join(configDir, 'tokens.json')
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline) {
+      if (existsSync(file)) {
+        const parsed = JSON.parse(readFileSync(file, 'utf8')) as { desk?: string; mcp?: string }
+        if (parsed.desk && parsed.mcp) return parsed
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    throw new Error('等待令牌文件写入超时')
+  }
+  try {
+    let deskTokenValue = ''
+    const first = await startDevDesk(['0', '--no-open'], env)
+    try {
+      deskTokenValue = decodeURIComponent(first.url.hash.slice('#access_token='.length))
+      const saved = await savedTokens()
+      expect(saved.desk).toBe(deskTokenValue)
+      expect(saved.mcp).toMatch(/^[\w-]{43}$/)
+      if (process.platform !== 'win32') {
+        expect(statSync(path.join(configDir, 'tokens.json')).mode & 0o777).toBe(0o600)
+        expect(statSync(configDir).mode & 0o777).toBe(0o700)
+      }
+    } finally {
+      await first.close()
+    }
+    const second = await startDevDesk(['0', '--no-open'], env)
+    try {
+      expect(decodeURIComponent(second.url.hash.slice('#access_token='.length))).toBe(deskTokenValue)
+    } finally {
+      await second.close()
+    }
+  } finally {
+    rmSync(configDir, { recursive: true, force: true })
+  }
+}, 40_000)
 
 test('启动地址把访问令牌放在 URL 片段中，不放进查询参数', async () => {
   await withDesk(async (origin) => {

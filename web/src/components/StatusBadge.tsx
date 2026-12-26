@@ -1,5 +1,5 @@
 import { Select } from '@base-ui/react/select'
-import { ChevronDown } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { isModifiedClick } from './LeaveDirty.tsx'
@@ -67,10 +67,10 @@ export function StatusPicker({
               <StatusIcon status={value} />
               <span>{statusLabel(value)}</span>
             </span>
-            <ChevronDown className="status-picker-caret" aria-hidden />
+            <DESK_MARK.chevronDown className="status-picker-caret" aria-hidden />
           </Select.Trigger>
           <Select.Portal>
-            <Select.Positioner sideOffset={6} align="start" alignItemWithTrigger={false}>
+            <Select.Positioner sideOffset={6} align="start" alignItemWithTrigger={false} className="overlay-positioner">
               <Select.Popup className="menu-popup status-picker-menu">
                 <Select.List
                   aria-label={copy.status.label}

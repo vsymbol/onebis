@@ -1,5 +1,4 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { createPortal } from 'react-dom'
 import { cssTimeMs, prefersReducedMotion } from '../lib/motion.ts'
 
 /** 触发按钮在视口中的矩形；光环与纸屑从这里向外散开。 */
@@ -23,12 +22,23 @@ type Piece = {
 }
 
 /**
- * 缺口清零的一次性庆祝（C 方案）：徽章旁光环 + ≤12 片品牌色纸屑，再加一层全屏彩带雨画布。
+ * 缺口清零的一次性庆祝：徽章旁光环 + ≤12 片品牌色纸屑，再加一层全屏彩带雨画布。
  * 全部 pointer-events: none、aria-hidden，1.7s 内结束；prefers-reduced-motion 下不创建任何粒子。
+ * 以 `popover="manual"` 进浏览器 top layer：不用 z-index，也不手写 portal。
  */
 export function Celebration({ origin }: { origin: CelebrationOrigin | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
   const reduced = useRef(prefersReducedMotion())
+
+  useEffect(() => {
+    const layer = layerRef.current
+    if (!layer || typeof layer.showPopover !== 'function') return
+    layer.showPopover()
+    return () => {
+      if (layer.matches(':popover-open')) layer.hidePopover()
+    }
+  }, [])
 
   useEffect(() => {
     if (reduced.current) return
@@ -113,8 +123,8 @@ export function Celebration({ origin }: { origin: CelebrationOrigin | null }) {
       })
     : null
 
-  return createPortal(
-    <div className="celebration" aria-hidden="true">
+  return (
+    <div ref={layerRef} className="celebration" popover="manual" aria-hidden="true">
       <canvas ref={canvasRef} className="celebration-rain" />
       {origin ? (
         <>
@@ -130,7 +140,6 @@ export function Celebration({ origin }: { origin: CelebrationOrigin | null }) {
           {flakes}
         </>
       ) : null}
-    </div>,
-    document.body,
+    </div>
   )
 }

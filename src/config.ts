@@ -122,7 +122,7 @@ export function readSettings(): StudioSettings {
 }
 
 export function writeSettings(settings: StudioSettings): void {
-  mkdirSync(userConfigDir(), { recursive: true })
+  mkdirSync(userConfigDir(), { recursive: true, mode: 0o700 })
   writeFileAtomic(settingsFile(), `${JSON.stringify(settings, null, 2)}\n`)
 }
 

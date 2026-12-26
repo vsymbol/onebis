@@ -27,7 +27,7 @@ export function useDeskListNav<T extends DeskRow>({
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (isOverlayBlur()) return
     if (isTypingTarget(event.target)) return
-    const direction = listKeyDirection(event.key)
+    const direction = listKeyDirection(event)
     if (!direction) return
     const visible = rows.filter((row) => matchesListStage(row.stage, stageFilter))
     const next = nextListId(

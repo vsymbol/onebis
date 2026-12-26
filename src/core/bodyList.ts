@@ -1,21 +1,27 @@
 import type { Block } from './blocks.ts'
 import { BRICK_LABEL, LAYOUT_LABEL, fieldAnchor } from './preview.ts'
 
+/** 插入和更换共用这一份顺序：最常用的段落第一，两级标题相邻且章节在前，
+    其余按语义标记（名词、引用）、结构块（步骤、对照）、特殊块（代码）、分隔（分割线）和媒体（配图）收尾。 */
 export const BODY_INSERT_OPTIONS = [
-  { type: 'section', label: LAYOUT_LABEL.section },
   { type: 'paragraph', label: LAYOUT_LABEL.paragraph },
+  { type: 'section', label: LAYOUT_LABEL.section },
   { type: 'heading', label: LAYOUT_LABEL.heading },
   { type: 'term', label: LAYOUT_LABEL.term },
   { type: 'quote', label: LAYOUT_LABEL.quote },
   { type: 'steps', label: LAYOUT_LABEL.steps },
   { type: 'compare', label: LAYOUT_LABEL.compare },
   { type: 'code', label: LAYOUT_LABEL.code },
+  { type: 'divider', label: LAYOUT_LABEL.divider },
   { type: 'figure', label: LAYOUT_LABEL.figure },
 ] as const
 
 export type BrickName = '黑砖' | '黄砖' | '灰砖'
 
 export type InsertableType = (typeof BODY_INSERT_OPTIONS)[number]['type']
+
+/** 转换菜单列的是全部文字模块候选；配图和分割线不参与转换。 */
+export const BODY_CONVERT_OPTIONS = BODY_INSERT_OPTIONS.filter((row) => row.type !== 'figure' && row.type !== 'divider')
 
 export type BodyEdit = {
   blocks: Block[]
@@ -41,7 +47,9 @@ export function emptyBlock(type: InsertableType): Block {
     case 'code':
       return { type: 'code', text: '' }
     case 'figure':
-      return { type: 'figure', file: '', title: '', script: '', caption: '' }
+      return { type: 'figure', file: '', script: '', caption: '' }
+    case 'divider':
+      return { type: 'divider' }
   }
 }
 
@@ -136,6 +144,7 @@ export function convertBlockType(block: Block, type: InsertableType): Block | nu
     case 'compare':
       return { type: 'compare', rows: [{ left: text, right: '' }] }
     case 'figure':
+    case 'divider':
       return null
   }
 }

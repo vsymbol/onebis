@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 import { e2eOrigin } from './origin.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -26,12 +27,12 @@ test('打开 Onebis，一次点击进入今日稿件', async ({ page }) => {
 })
 
 test('改一段正文，预览立刻显示对应文字', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const title = page.locator('.ship-title')
   await expect(title).toBeVisible()
   await title.focus()
-  await expect(page.locator('.pane-preview [data-preview="head.title"].is-focused').first()).toBeVisible()
+  await expect(page.locator('.pane-preview [data-preview="head.title"][data-focused]').first()).toBeVisible()
   const field = page.locator('.body-card-paragraph textarea.body-grow').first()
   const original = await field.inputValue()
   const next = '预览里应该出现这句新正文。'
@@ -62,7 +63,11 @@ test('让模型写一段，比较后采用', async ({ page }) => {
   await expect(review).toHaveCount(0)
   await expect(title).not.toHaveValue(original)
   const restored = page.waitForResponse(
-    (res) => res.request().method() === 'PATCH' && res.url().includes('/api/articles/') && res.ok(),
+    (res) =>
+      res.request().method() === 'PATCH' &&
+      res.url().includes('/api/articles/') &&
+      res.ok() &&
+      (res.request().postDataJSON() as { title?: string } | null)?.title === original,
   )
   await title.fill(original)
   await title.blur()
@@ -150,7 +155,7 @@ test('各平台缺项时，主操作都写同一句', async ({ page, request }) 
   }
 })
 
-test('复制图文，并在更多里复制图', async ({ page }) => {
+test('复制图文，并在封面直接复制图', async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const copy = page.getByRole('button', { name: '复制图文' })
   await expect(copy).toBeVisible()
@@ -160,8 +165,8 @@ test('复制图文，并在更多里复制图', async ({ page }) => {
   }
   const cover = page.locator('.body-card').filter({ has: page.locator('.body-card-name', { hasText: /^封面/ }) })
   await cover.hover()
-  await cover.getByRole('button', { name: '更多' }).click()
-  await expect(page.getByRole('menuitem', { name: '复制图' })).toBeVisible()
+  await expect(cover.getByRole('button', { name: '复制图' })).toBeVisible()
+  await expect(cover.getByRole('button', { name: '更多' })).toHaveCount(0)
 })
 
 

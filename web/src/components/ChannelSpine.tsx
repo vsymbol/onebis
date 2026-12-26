@@ -1,4 +1,5 @@
-import { BookOpen, LoaderCircle, Plus } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
+import { TOOL_MARK } from './toolMarks.tsx'
 import type { Ref } from 'react'
 import { useCopy } from '../lib/locale.tsx'
 
@@ -25,16 +26,16 @@ export function ChannelSpine({
       <div className="channel-spine-row">
         {onToggleKit ? (
           <button ref={kitRef} type="button" className="channel-spine-kit" aria-expanded={kitOpen} onClick={onToggleKit}>
-            <BookOpen className="size-3.5" aria-hidden />
+            <DESK_MARK.bookOpen className="size-3.5" aria-hidden />
             {copy.channelKit.name}
           </button>
         ) : null}
         {onCreate ? (
           <button type="button" className="channel-spine-new" disabled={creating} aria-busy={creating || undefined} onClick={onCreate}>
             {creating ? (
-              <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+              <DESK_MARK.spinner className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
             ) : (
-              <Plus className="size-3.5" aria-hidden />
+              <TOOL_MARK.insert className="size-3.5" aria-hidden />
             )}
             {copy.newManuscript}
           </button>

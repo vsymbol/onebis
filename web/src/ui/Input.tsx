@@ -11,7 +11,7 @@ export function Input({ className, fill = true, ...props }: InputProps) {
   return (
     <BaseInput
       className={cn(
-        'h-9 rounded-track border border-line-strong bg-surface px-2.5 text-base text-ink placeholder:text-faint disabled:border-disabled-container disabled:text-disabled disabled:bg-surface',
+        'h-9 rounded-track border border-line-strong bg-surface px-2.5 text-base font-normal text-ink placeholder:text-faint disabled:border-disabled-container disabled:text-disabled disabled:bg-surface',
         fill && 'w-full',
         className,
       )}

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Field } from '@base-ui/react/field'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { DialogPopup, DialogRoot } from '../ui/Dialog.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Input } from '../ui/Input.tsx'
-import { LlmFormRow } from '../ui/LlmFormRow.tsx'
 import { useCopy, getLocale } from '../lib/locale.tsx'
 import { llmQuery } from '../lib/query.ts'
 import {
@@ -162,10 +162,9 @@ export function LlmRemoteDialog({
             void save()
           }}
         >
-          <LlmFormRow label={copy.remoteName} htmlFor="llm-remote-name">
+          <Field.Root className="contents">
+            <Field.Label className="llm-lab">{copy.remoteName}</Field.Label>
             <Input
-              id="llm-remote-name"
-              className="ship-input"
               value={name}
               disabled={busy}
               autoComplete="off"
@@ -173,11 +172,10 @@ export function LlmRemoteDialog({
               placeholder={copy.remoteNamePlaceholder}
               onChange={(event) => setName(event.target.value)}
             />
-          </LlmFormRow>
-          <LlmFormRow label={copy.endpoint} htmlFor="llm-remote-url">
+          </Field.Root>
+          <Field.Root className="contents">
+            <Field.Label className="llm-lab">{copy.endpoint}</Field.Label>
             <Input
-              id="llm-remote-url"
-              className="ship-input"
               value={baseUrl}
               disabled={busy}
               autoComplete="off"
@@ -185,22 +183,20 @@ export function LlmRemoteDialog({
               placeholder="https://api.example.com/v1"
               onChange={(event) => setBaseUrl(event.target.value)}
             />
-          </LlmFormRow>
-          <LlmFormRow label={copy.modelName} htmlFor="llm-remote-model">
+          </Field.Root>
+          <Field.Root className="contents">
+            <Field.Label className="llm-lab">{copy.modelName}</Field.Label>
             <Input
-              id="llm-remote-model"
-              className="ship-input"
               value={model}
               disabled={busy}
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => setModel(event.target.value)}
             />
-          </LlmFormRow>
-          <LlmFormRow label={copy.apiKey} htmlFor="llm-remote-key">
+          </Field.Root>
+          <Field.Root className="contents">
+            <Field.Label className="llm-lab">{copy.apiKey}</Field.Label>
             <Input
-              id="llm-remote-key"
-              className="ship-input"
               type="password"
               value={apiKey}
               disabled={busy}
@@ -211,7 +207,7 @@ export function LlmRemoteDialog({
                 if (event.target.value) setClearKey(false)
               }}
             />
-          </LlmFormRow>
+          </Field.Root>
           {target?.apiKeySet ? (
             <label className="llm-remote-clear-key">
               <input

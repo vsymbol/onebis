@@ -2,6 +2,7 @@ import { test, expect } from 'vitest';
 import type { Block } from '../../src/core/blocks.ts'
 import { LAYOUT_LABEL } from '../../src/core/preview.ts'
 import {
+  BODY_CONVERT_OPTIONS,
   BODY_INSERT_OPTIONS,
   bodySlots,
   clearOnlySlotHint,
@@ -22,7 +23,7 @@ const sample: Block[] = [
   { type: 'paragraph', text: '上了线。' },
   { type: 'heading', text: '订单为什么写在服务器上' },
   { type: 'paragraph', text: '客户端在用户的手机里。' },
-  { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '' },
+  { type: 'figure', file: 'a.jpg', script: '', caption: '' },
   { type: 'paragraph', text: '先确认。', theme: '黄砖', cost: '人回来不等于买成。' },
 ]
 
@@ -52,27 +53,29 @@ test('在后面插入空的段落或小标题', () => {
   expect(withHeading[3]).toEqual({ type: 'heading', text: '' })
 })
 
-test('插入菜单只列模块，不含砖和分割线', () => {
+test('插入菜单覆盖全部正文块，含分割线，不含砖和场景', () => {
   expect(BODY_INSERT_OPTIONS.map((row) => row.type)).toEqual([
-    'section',
     'paragraph',
+    'section',
     'heading',
     'term',
     'quote',
     'steps',
     'compare',
     'code',
+    'divider',
     'figure',
   ])
   expect(BODY_INSERT_OPTIONS.map((row) => row.label)).toEqual([
-    LAYOUT_LABEL.section,
     LAYOUT_LABEL.paragraph,
+    LAYOUT_LABEL.section,
     LAYOUT_LABEL.heading,
     LAYOUT_LABEL.term,
     LAYOUT_LABEL.quote,
     LAYOUT_LABEL.steps,
     LAYOUT_LABEL.compare,
     LAYOUT_LABEL.code,
+    LAYOUT_LABEL.divider,
     LAYOUT_LABEL.figure,
   ])
   expect(emptyBlock('section')).toEqual({ type: 'section', no: '', title: '' })
@@ -82,10 +85,38 @@ test('插入菜单只列模块，不含砖和分割线', () => {
   expect(emptyBlock('compare')).toEqual({ type: 'compare', rows: [{ left: '', right: '' }] })
   expect(emptyBlock('quote')).toEqual({ type: 'quote', text: '' })
   expect(emptyBlock('code')).toEqual({ type: 'code', text: '' })
-  expect(emptyBlock('figure')).toEqual({ type: 'figure', file: '', title: '', script: '', caption: '' })
-  for (const label of ['分割线', '黑砖', '黄砖', '灰砖', '场景']) {
+  expect(emptyBlock('divider')).toEqual({ type: 'divider' })
+  expect(emptyBlock('figure')).toEqual({ type: 'figure', file: '', script: '', caption: '' })
+  for (const label of ['黑砖', '黄砖', '灰砖', '场景']) {
     expect(BODY_INSERT_OPTIONS.some((row) => String(row.label) === label), label).toBe(false)
   }
+  const withDivider = insertBlockAfter(sample, 0, 'divider')
+  expect(withDivider[1]).toEqual({ type: 'divider' })
+  expect(inserted(sample, 0, '', 'divider')[1]).toEqual({ type: 'divider' })
+})
+
+test('更换类型的候选覆盖全部文字模块，不含配图和分割线', () => {
+  expect(BODY_CONVERT_OPTIONS.map((row) => row.type)).toEqual([
+    'paragraph',
+    'section',
+    'heading',
+    'term',
+    'quote',
+    'steps',
+    'compare',
+    'code',
+  ])
+  expect(BODY_CONVERT_OPTIONS.map((row) => row.label)).toEqual(
+    BODY_INSERT_OPTIONS.filter((row) => row.type !== 'figure' && row.type !== 'divider').map((row) => row.label),
+  )
+  for (const row of BODY_CONVERT_OPTIONS) {
+    const source: Block = row.type === 'paragraph' ? { type: 'heading', text: '文字' } : { type: 'paragraph', text: '文字' }
+    const converted = convertBlockType(source, row.type)
+    expect(converted, row.type).not.toBeNull()
+    expect(convertibleText(converted!), row.type).not.toBeNull()
+  }
+  expect(BODY_CONVERT_OPTIONS.some((row) => row.type === 'figure')).toBe(false)
+  expect(BODY_CONVERT_OPTIONS.some((row) => String(row.type) === 'divider')).toBe(false)
 })
 
 test('连续段落各自删除、各自插入', () => {
@@ -158,7 +189,7 @@ test('凡「删除等于没删」的格子都有置灰提示，真删除的格�
     { type: 'steps', items: ['', ''] },
     { type: 'quote', text: '' },
     { type: 'divider' },
-    { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '' },
+    { type: 'figure', file: 'a.jpg', script: '', caption: '' },
   ]
   for (const block of blocks) {
     for (const slot of bodySlots(block)) {
@@ -227,7 +258,7 @@ test('整段搬移：落到紧邻下/上方与交换一致，跨组搬移不回�
     { type: 'paragraph', text: '乙。' },
   ]
   const steps: Block = { type: 'steps', items: ['听完', '再开口'], ordered: false }
-  const figure: Block = { type: 'figure', file: 'a.jpg', title: '', script: '', caption: '图' }
+  const figure: Block = { type: 'figure', file: 'a.jpg', script: '', caption: '图' }
   const blocks = [...paragraphs, steps, figure]
   // 向下：落在紧邻组之后
   const down = moveBlockRangeTo(blocks, 0, 1, 3)
@@ -262,7 +293,7 @@ test('「转为」在文字块之间搬运文字，语义块不参与', () => {
   expect(convertibleText({ type: 'compare', rows: [{ left: '甲', right: '乙' }] })).toBe('甲')
   expect(convertibleText({ type: 'section', no: '01', title: '章节' })).toBe('章节')
   expect(convertibleText({ type: 'divider' })).toBeNull()
-  expect(convertibleText({ type: 'figure', file: 'a.jpg', title: '', script: '', caption: '' })).toBeNull()
+  expect(convertibleText({ type: 'figure', file: 'a.jpg', script: '', caption: '' })).toBeNull()
   expect(convertBlockType({ type: 'paragraph', text: '甲。' }, 'figure')).toBeNull()
   expect(convertBlockType({ type: 'paragraph', text: '甲。' }, 'section')).toEqual({ type: 'section', no: '', title: '甲。' })
   expect(convertBlockType({ type: 'paragraph', text: '甲。' }, 'compare')).toEqual({

@@ -9,7 +9,7 @@ import { sortStudioList, type Stage } from './status.ts'
 import { isImageLine } from './kindBase.ts'
 import { isBlockLine, LINE_OUTLETS, parseShip, type BlockLine, type Ship, type ShipOutlet } from './ship.ts'
 import { hasPublishField } from './platformContent.ts'
-import { parsePostSegments, postSegmentBody, postSegmentImages, postSegmentTopics, type PostSegment } from './postSegments.ts'
+import { alignImageNotes, parsePostSegments, postSegmentBody, postSegmentImages, postSegmentTopics, type PostSegment } from './postSegments.ts'
 
 import { isImageAssetFileName } from './mediaAssets.ts'
 import type { OutboxLine, PlainLine } from './outboxRoutes.ts'
@@ -58,12 +58,15 @@ export type PlainOutboxItem = {
   work: string
   sourceArticle: string | null
   images: string[]
+  /** 与 images 一一对应的生图说明；旧数据缺省时按空补齐。 */
+  imageNotes: string[]
   topics: string[]
   node: string
   category: string
   tags: string[]
   summary: string
   coverFile: string
+  coverNote: string
   declaration: string
   websiteUrl: string
   price: string
@@ -89,6 +92,7 @@ export type BlockOutboxItem = {
   tags: string[]
   summary: string
   coverFile: string
+  coverNote: string
   declaration: string
   websiteUrl: string
   price: string
@@ -114,6 +118,15 @@ function parseImages(value: unknown, sourcePath: string): string[] {
   })
 }
 
+/** 把生图说明对齐到图片张数：缺的补空，多出的忽略。 */
+function parseImageNotes(value: unknown, sourcePath: string, count: number): string[] {
+  if (value == null) return alignImageNotes([], count)
+  if (!Array.isArray(value) || value.some((note) => typeof note !== 'string')) {
+    throw new Error(`${sourcePath} imageNotes 须是字符串数组`)
+  }
+  return alignImageNotes(value, count)
+}
+
 function parseTags(value: unknown, sourcePath: string): string[] {
   if (value == null) return []
   if (!Array.isArray(value) || value.some((tag) => typeof tag !== 'string')) {
@@ -129,6 +142,7 @@ function publishMeta(d: Record<string, unknown>, sourcePath: string) {
     tags: parseTags(d.tags, sourcePath),
     summary: String(d.summary ?? ''),
     coverFile: String(d.coverFile ?? ''),
+    coverNote: String(d.coverNote ?? ''),
     declaration: String(d.declaration ?? 'none'),
     websiteUrl: String(d.websiteUrl ?? ''),
     price: String(d.price ?? ''),
@@ -183,6 +197,7 @@ export function parseOutbox(raw: string, sourcePath: string, line: OutboxLine, e
     kind = rawKind
   }
   const segments = line === 'jike' ? parsePostSegments(d.segments, sourcePath) : []
+  const images = line === 'jike' ? postSegmentImages(segments) : hasPublishField(line, 'images') ? parseImages(d.images, sourcePath) : []
   return {
     line,
     id,
@@ -199,7 +214,8 @@ export function parseOutbox(raw: string, sourcePath: string, line: OutboxLine, e
     kind,
     work: String(d.work ?? ''),
     sourceArticle: d.sourceArticle == null || String(d.sourceArticle).trim() === '' ? null : String(d.sourceArticle),
-    images: line === 'jike' ? postSegmentImages(segments) : hasPublishField(line, 'images') ? parseImages(d.images, sourcePath) : [],
+    images,
+    imageNotes: line === 'jike' || !hasPublishField(line, 'images') ? [] : parseImageNotes(d.imageNotes, sourcePath, images.length),
     topics: line === 'jike' ? postSegmentTopics(segments) : hasPublishField(line, 'topics') ? parseTopics(d.topics, sourcePath) : [],
     ...publishMeta(d, sourcePath),
     sourcePath,

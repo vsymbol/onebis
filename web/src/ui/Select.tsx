@@ -5,6 +5,7 @@ import { MenuCheck } from './Menu'
 import { cn } from './cn'
 
 export function SelectMenu({
+  id,
   value,
   onValueChange,
   options,
@@ -16,7 +17,9 @@ export function SelectMenu({
   className,
   leading,
   title,
+  dataEdit,
 }: {
+  id?: string
   value: string
   onValueChange: (value: string) => void
   options: readonly { value: string; label: string; disabled?: boolean }[]
@@ -28,6 +31,7 @@ export function SelectMenu({
   className?: string
   leading?: ReactNode
   title?: string
+  dataEdit?: string
 }) {
   return (
     <Select.Root
@@ -37,7 +41,7 @@ export function SelectMenu({
       onOpenChange={onOpenChange}
       disabled={disabled}
     >
-      <Select.Trigger aria-label={label} title={title} className={cn('select-menu-trigger', className)}>
+      <Select.Trigger id={id} aria-label={label} title={title} data-edit={dataEdit} className={cn('select-menu-trigger', className)}>
         {leading}
         <Select.Value className="select-menu-value" />
         <Select.Icon className="select-menu-caret" aria-hidden>
@@ -45,7 +49,7 @@ export function SelectMenu({
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
-        <Select.Positioner side={side} align={align} sideOffset={6} alignItemWithTrigger={false}>
+        <Select.Positioner side={side} align={align} sideOffset={6} alignItemWithTrigger={false} className="overlay-positioner">
           <Select.Popup className="menu-popup">
             <Select.List>
               {options.map((option) => (

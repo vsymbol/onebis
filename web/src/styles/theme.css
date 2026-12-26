@@ -1,7 +1,8 @@
+@layer theme, base, components, utilities, preview;
 @import "tailwindcss";
 @import "./base.css";
 @import "./components.css" layer(components);
-@import "./preview-web-platforms.css";
+@import "./preview-web-platforms.css" layer(preview);
 
 /* 中文界面的弯引号按 W3C《中文排版需求》占一个汉字大小：U+201C/U+201D 与西文共用码位，
    直接写中文字体名会连西文字母一起换掉；这里按 MDN 的单字符 @font-face + unicode-range 用法，
@@ -53,6 +54,14 @@
   initial-value: 0px;
 }
 
+/* 四栏并排时预览栏实际分到的轨道宽：容器不足 1500 时先压预览和稿单，
+   稿纸保持 722 直到侧栏压到下限；脚本在预览过渡期间读这个已解析的像素值。 */
+@property --pane-preview-target {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @property --preview-slide {
   syntax: "<length-percentage>";
   inherits: true;
@@ -95,9 +104,14 @@
      会随外观变的颜色只写这一处，light-dark() 跟着 color-scheme 选。 */
   --color-surface: light-dark(oklch(99.2% 0.005 75), oklch(22.7% 0.008 256));
   --color-grouped: light-dark(oklch(95.6% 0.010 252), oklch(18.7% 0.008 256));
-  /* 浅色字段卡保持方案 A 的静止纸和聚焦纸。深色聚焦时升到最高容器层。 */
+  /* 浅色字段卡采用静止纸和聚焦纸。深色聚焦时升到最高容器层。 */
   --color-card: light-dark(oklch(97.7% 0.006 252), oklch(28.6% 0.009 256));
   --color-card-focus: light-dark(oklch(99.9% 0.001 75), oklch(33% 0.009 256));
+  /* 编辑区纸面上的卡面和分隔线沿用稿纸的暖中性色相：浅色卡面比稿纸亮一档，用最亮的白面托住文字，
+     不再压暗稿纸；深色卡面比稿纸亮一档。书封蓝留给聚焦外框、选区和链接。 */
+  --color-paper-card: light-dark(oklch(100% 0 0), oklch(28.4% 0.005 80));
+  --color-paper-line: light-dark(oklch(92.5% 0.006 80), oklch(39.8% 0.006 80));
+  --color-paper-line-strong: light-dark(oklch(86.5% 0.010 80), oklch(66% 0.006 80));
 
   --color-ink: light-dark(oklch(24% 0.022 256), oklch(91.4% 0.008 256));
   /* 停用沿用 Material 3：内容是正文色的 38%，实底容器是正文色的 12%。不另取灰色，主色不进入停用态。 */
@@ -112,9 +126,12 @@
   --color-accent: light-dark(oklch(52% 0.14 256), oklch(82.9% 0.085 261));
   --color-accent-ink: light-dark(oklch(45% 0.11 256), oklch(80% 0.09 256));
   --color-on-accent: light-dark(#fff, oklch(31.2% 0.101 254));
+  --color-link: var(--color-accent);
   --color-black: #000;
   --color-white: #fff;
   --color-selected: color-mix(in oklch, var(--color-accent) 12%, transparent);
+  /* 拖选文字单独一档 accent；聚焦外框只用 1px accent 外框，不铺底。 */
+  --color-text-selection: color-mix(in oklch, var(--color-accent) 32%, transparent);
   --color-hover: color-mix(in oklch, var(--color-ink) 5%, transparent);
   --color-fill: color-mix(in oklch, var(--color-ink) 6%, transparent);
   --color-fill-active: color-mix(in oklch, var(--color-ink) 10%, transparent);
@@ -126,7 +143,6 @@
   --color-window-close: #ff5f57;
   --color-window-min: #febc2e;
   --color-window-zoom: #28c840;
-  --color-sync: color-mix(in oklch, var(--color-accent) 14%, transparent);
 
   --color-ai: light-dark(oklch(52% 0.13 298), oklch(74% 0.12 298));
   --color-ai-soft: color-mix(in oklch, var(--color-ai) 12%, var(--color-surface));
@@ -160,11 +176,19 @@
   --color-xhs-paper: light-dark(#f4f0e8, oklch(28% 0.014 85));
   --color-xhs-topic: light-dark(#3a5f8a, oklch(78% 0.07 250));
   --color-xhs-brand: #ff2442;
+  /* 收藏星标点亮色。 */
+  --color-xhs-favorite: #fdbc5f;
   --color-douyin-brand: #fe2c55;
+  /* 抖音收藏星标点亮后的黄色。 */
+  --color-douyin-save: #ffc300;
   --color-wechat-follow: #07c160;
+  /* 微信品牌色板里的红，公众号/视频号/贴图点亮态都用它。 */
+  --color-wechat-like: #fa5151;
   /* 平台模拟稿沿用各平台自己的配色，不随编辑台的深色外观改变。 */
   --color-preview-jike: #6364ff;
   --color-preview-jike-publish: #ffe411;
+  /* 即刻的赞点亮后是品牌明黄。 */
+  --color-preview-jike-like: #ffe411;
   --color-preview-weibo: #ff8200;
   --color-preview-zhihu: #1772f6;
   --color-preview-zhihu-muted: #8590a6;
@@ -183,9 +207,16 @@
   --color-preview-x-line: #2f3336;
   --color-preview-x-link: #1d9bf0;
   --color-preview-x-fill: #16181c;
+  /* X 的点赞红粉、Threads 的点赞樱桃红、Bluesky 的点赞粉和收藏蓝、Mastodon 的星标高亮和书签紫。 */
+  --color-preview-x-like: #f91880;
+  --color-preview-threads-like: #fa383e;
+  --color-preview-bluesky-like: #ec4899;
+  --color-preview-bluesky-save: #1185fe;
+  --color-preview-mastodon-favorite: #ca8f04;
+  --color-preview-mastodon-bookmark: #6364ff;
   --color-quote-tint: light-dark(oklch(95.2% 0.038 86), oklch(41% 0.042 85));
   --color-quote-line: light-dark(oklch(86% 0.068 84), oklch(47% 0.065 84));
-  /* 工具条实底。浅色就是方案 A；深色与聚焦卡片同为最高容器层。 */
+  /* 工具条实底。深色与聚焦卡片同为最高容器层。 */
   --color-pop: light-dark(oklch(99.7% 0.002 75), var(--color-card-focus));
 
   --text-2xs: 11px;
@@ -258,21 +289,19 @@
   --hairline: 0.5px;
 
   --color-glass: light-dark(
-    color-mix(in oklch, var(--color-surface) 72%, transparent),
-    color-mix(in oklch, oklch(24.5% 0.008 256) 72%, transparent)
+    color-mix(in oklch, var(--color-surface) 58%, transparent),
+    color-mix(in oklch, oklch(24.5% 0.008 256) 52%, transparent)
   );
   --color-glass-strong: light-dark(
     color-mix(in oklch, var(--color-surface) 82%, transparent),
     color-mix(in oklch, var(--color-card) 85%, transparent)
   );
-  --backdrop-side: blur(28px) saturate(1.7);
+  --backdrop-side: blur(24px) saturate(2);
+  --glass-sheen: linear-gradient(116deg, transparent 24%, rgb(255 255 255 / 8%) 35%, rgb(255 255 255 / 2%) 43%, transparent 55%);
   --backdrop-edge: blur(6px) saturate(1.4);
   --backdrop-bar: blur(20px) saturate(1.6);
   --backdrop-panel: blur(18px) saturate(1.5);
-  --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 90%),
-    0 0 0 0.5px rgb(25 32 42 / 12%),
-    0 10px 30px -8px rgb(25 32 42 / 18%);
+  --shadow-glass: 0 10px 30px -8px rgb(25 32 42 / 18%);
   --canvas-wash-color: light-dark(oklch(80.8% 0.042 251), oklch(36% 0.05 251));
   --canvas-wash-rail: light-dark(
     color-mix(in oklch, var(--canvas-wash-color) 82%, transparent),
@@ -287,17 +316,44 @@
     color-mix(in oklch, var(--canvas-wash-color) 58%, transparent)
   );
   --canvas-wash:
-    radial-gradient(18rem 26rem at 2.5rem 16%, var(--canvas-wash-rail), transparent 72%),
-    radial-gradient(22rem 28rem at calc(var(--desk-inset) + 9rem) 10%, var(--canvas-wash-list), transparent 72%),
-    radial-gradient(20rem 26rem at calc(var(--desk-inset) + 0.75rem) 62%, var(--canvas-wash-bottom), transparent 72%);
+    radial-gradient(18rem 26rem at calc(var(--desk-origin) + 2.5rem) 16%, var(--canvas-wash-rail), transparent 72%),
+    radial-gradient(22rem 28rem at calc(var(--desk-origin) + var(--desk-inset) + 9rem) 10%, var(--canvas-wash-list), transparent 72%),
+    radial-gradient(20rem 26rem at calc(var(--desk-origin) + var(--desk-inset) + 0.75rem) 62%, var(--canvas-wash-bottom), transparent 72%);
 
-  --shadow-row: 0 1px 3px rgb(25 32 42 / 6%), 0 0 0 0.5px rgb(25 32 42 / 5%);
+  /* 投影与描边环分开，复合效果在用处用逗号拼接。投影只放偏移、模糊、颜色；环与顶光各自成令牌。 */
+  --color-highlight: light-dark(rgb(255 255 255 / 85%), rgb(255 255 255 / 10%));
+  --color-ring: light-dark(rgb(25 32 42 / 10%), rgb(255 255 255 / 10%));
+  --color-ring-soft: light-dark(rgb(25 32 42 / 5%), rgb(255 255 255 / 8%));
+  --highlight-top: inset 0 1px 0 var(--color-highlight);
+  --ring-hairline: 0 0 0 0.5px var(--color-ring-soft);
+  --ring-hairline-strong: 0 0 0 0.5px var(--color-ring);
+  --ring-hover: 0 0 0 2px var(--color-ink-2);
+  --ring-hover-halo: 0 0 0 4px rgb(25 32 42 / 4%);
+  --ring-pill: inset 0 0 0 1px color-mix(in oklch, var(--color-accent) 28%, transparent);
+  --highlight-accent: inset 0 -2px 0 var(--color-accent);
+  --color-surface-inverse: var(--color-ink);
+  --color-surface-tint: color-mix(in oklch, var(--color-ink) 3.2%, var(--color-surface));
+  --color-overlay-ink: color-mix(in oklch, var(--color-ink) 16%, transparent);
+  --color-overlay-ink-soft: color-mix(in oklch, var(--color-ink) 9%, transparent);
+  --color-hover-surface: light-dark(
+    color-mix(in oklch, var(--color-surface) 84%, transparent),
+    color-mix(in oklch, var(--color-surface) 62%, transparent)
+  );
+  --shadow-row: 0 1px 3px rgb(25 32 42 / 6%);
+  /* 平台栏悬停：整行亮底 + 跟随光标的高光在行内 ::before 淡入，亮色是白瓷提亮，深色是提亮一档。
+     浮起投影保留 2 像素外描线框，再叠柔和投影（深色换成冷色光晕）。 */
+  --gradient-hover: linear-gradient(90deg, rgb(255 255 255 / 94%), rgb(255 255 255 / 60%) 78%);
+  --color-hover-spot: color-mix(in oklch, var(--color-accent) 8%, transparent);
+  --hover-spot-size: 92px 34px;
+  --color-pill-glow: color-mix(in oklch, var(--color-accent) 14%, transparent);
+  --shadow-hover-lift: 0 2px 8px rgb(25 32 42 / 10%);
+  --shadow-pill: 0 0 18px -6px var(--color-pill-glow);
   --shadow-card-focus: 0 3px 12px -3px rgb(25 32 42 / 9%), 0 1px 2px rgb(25 32 42 / 5%);
   --shadow-dock: 0 2px 8px -2px rgb(25 32 42 / 12%), 0 1px 2px rgb(25 32 42 / 6%);
-  --shadow-card: 0 0 0 0.5px rgb(25 32 42 / 10%), 0 12px 32px -12px rgb(25 32 42 / 22%);
-  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 80%), 0 1px 3px rgb(25 32 42 / 8%), 0 14px 36px -8px rgb(25 32 42 / 16%);
+  --shadow-card: 0 12px 32px -12px rgb(25 32 42 / 22%);
+  --shadow-pop: 0 1px 3px rgb(25 32 42 / 8%), 0 14px 36px -8px rgb(25 32 42 / 16%);
   --shadow-dialog: 0 1px 3px rgb(25 32 42 / 8%), 0 24px 64px -16px rgb(25 32 42 / 22%);
-  --shadow-toast: inset 0 1px 0 rgb(255 255 255 / 80%), 0 8px 24px -4px rgb(25 32 42 / 14%);
+  --shadow-toast: 0 8px 24px -4px rgb(25 32 42 / 14%);
 
   --color-scrollbar: light-dark(rgb(25 32 42 / 32%), rgb(255 255 255 / 30%));
   /* 遮罩不跟正文色走。深色里正文接近白，遮罩若再用正文色，会铺成一层亮雾。 */
@@ -362,20 +418,33 @@
   --preview-surface-radius: 8px;
   --preview-surface-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 10px 26px -22px rgb(0 0 0 / 28%);
   --shift-menu: -5px;
+  --shift-go: -5px;
   --default-transition-duration: var(--duration-fast);
 
   --spacing-sidebar: 13.5rem;
   --spacing-sidebar-collapsed: 4.5rem;
   --spacing-control: calc(var(--spacing) * 10);
   --spacing-phone: 24.375rem;
-  --spacing-list: 17rem;
+  --spacing-list: 17.5rem;
+  --spacing-list-min: 12.5rem;
   --spacing-preview: calc(var(--spacing-phone) + var(--spacing) * 8);
+  --spacing-preview-min: 17.5rem;
   --spacing-pack-label: 5.5em;
   --container-dialog: 44rem;
   --container-sheet: 45.125rem;
+  /* 四栏完整宽度 1500（稿单 280 + 手柄 6 + 中栏 786 + 手柄 6 + 预览 422），
+     工作区封顶 1716 = 侧栏 216 + 1500。 */
+  --container-workspace: 93.75rem;
+  --container-desk: calc(var(--spacing-sidebar) + var(--container-workspace));
+  /* 非分栏的收拢档：主栏窄于 600 收侧栏、宽于 744 再展开；渠道资料 stage 仍按这一档上下分。 */
   --container-ship-fold: 600px;
-  --container-panes: 75rem;
-  --container-pair: 56.75rem;
+  --container-ship-unfold: 744px;
+  --container-compact: 56.75rem;
+  /* 稿单常驻到普通笔记本：稿单 280 + 手柄 6 + 中栏约 754 = 1040，1280 宽窗口扣掉滚动条也在网格内。 */
+  --container-list: 65rem;
+  /* 四栏并排的最低容器宽度：1184（1400 视口展开侧栏）。1440/1512 等标准笔记本四栏并排，
+     不足 1500 的部分从预览和稿单里按比例压缩；再窄才让预览变右侧浮层。 */
+  --container-panes: 74rem;
   --container-film-follow: 21rem;
   --container-ship-card: 30rem;
 }
@@ -384,8 +453,18 @@
    颜色走 light-dark()。投影、画布洗色和反相不是颜色，记在 --color-scheme 上，深色时只改 body。 */
 :root {
   --desk-inset: var(--spacing-sidebar);
+  /* 封顶后的整窗左缘；窄屏贴左，超宽屏把画布洗色一起平移到工作区。 */
+  --desk-origin: max(0px, calc(50% - var(--container-desk) / 2));
   --filter-channel-mono: none;
   --color-scheme: light;
+
+  /* body 级浮层的层叠顺序，由低到高。名字取 Primer，顺序取 Chakra：
+     遮罩 < 模态 < 锚定浮层 < 提示条 < 气泡。页面内与预览内的局部顺序不进这张表。 */
+  --z-overlay: 30;
+  --z-modal: 40;
+  --z-popover: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -413,23 +492,18 @@
 @container style(--color-scheme: dark) {
   body {
     --filter-channel-mono: invert(1);
-    --shadow-glass:
-      inset 0 1px 0 rgb(255 255 255 / 10%),
-      0 0 0 0.5px rgb(255 255 255 / 10%),
-      0 12px 32px -8px rgb(0 0 0 / 60%);
-    --shadow-row: 0 0 0 0.5px rgb(255 255 255 / 8%);
+    --shadow-glass: 0 12px 32px -8px rgb(0 0 0 / 60%);
+    --shadow-row: 0 1px 3px rgb(0 0 0 / 24%);
     --shadow-card-focus: 0 4px 14px -4px rgb(0 0 0 / 44%);
     --shadow-dock: 0 3px 10px -2px rgb(0 0 0 / 46%);
-    --shadow-card: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 16px 40px -12px rgb(0 0 0 / 60%);
-    --shadow-pop:
-      inset 0 1px 0 rgb(255 255 255 / 10%),
-      0 0 0 0.5px rgb(255 255 255 / 10%),
-      0 14px 36px -8px rgb(0 0 0 / 50%);
-    --shadow-dialog: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 24px 64px -16px rgb(0 0 0 / 50%);
-    --shadow-toast:
-      inset 0 1px 0 rgb(255 255 255 / 10%),
-      0 0 0 0.5px rgb(255 255 255 / 10%),
-      0 8px 24px -4px rgb(0 0 0 / 50%);
+    --shadow-card: 0 16px 40px -12px rgb(0 0 0 / 60%);
+    --shadow-pop: 0 14px 36px -8px rgb(0 0 0 / 50%);
+    --shadow-dialog: 0 24px 64px -16px rgb(0 0 0 / 50%);
+    --shadow-toast: 0 8px 24px -4px rgb(0 0 0 / 50%);
+    --gradient-hover: linear-gradient(90deg, rgb(231 235 242 / 20%), rgb(231 235 242 / 8.5%) 72%);
+    --color-hover-spot: color-mix(in oklch, var(--color-ink) 22%, transparent);
+    --ring-hover-halo: 0 0 0 0 transparent;
+    --shadow-hover-lift: 0 10px 24px -10px rgb(0 0 0 / 62%), 0 0 18px -2px color-mix(in oklch, var(--color-accent) 62%, transparent);
   }
 
   .scheme-chip .if-light {
@@ -448,11 +522,13 @@
     --color-glass: var(--color-surface);
     --color-glass-strong: var(--color-surface);
     --backdrop-side: none;
+    --glass-sheen: none;
     --backdrop-edge: none;
     --backdrop-bar: none;
     --backdrop-panel: none;
     --canvas-wash: none;
-    --shadow-glass: 0 0 0 var(--hairline) var(--color-line-strong), var(--shadow-row);
+    --ring-hairline-strong: 0 0 0 var(--hairline) var(--color-line-strong);
+    --shadow-glass: var(--shadow-row);
   }
 }
 
@@ -468,7 +544,9 @@
   color-scheme: light;
   --color-thumb: var(--color-surface);
   --color-mark: color-mix(in oklch, var(--color-ink) 8%, transparent);
-  --shadow-row: 0 1px 3px rgb(25 32 42 / 6%), 0 0 0 0.5px rgb(25 32 42 / 5%);
+  --shadow-row: 0 1px 3px rgb(25 32 42 / 6%);
+  --color-ring: rgb(25 32 42 / 10%);
+  --color-ring-soft: rgb(25 32 42 / 5%);
   --color-surface: oklch(99.7% 0.001 85);
   --color-grouped: oklch(96.4% 0.004 85);
   --color-ink: oklch(20% 0.008 60);
@@ -481,10 +559,10 @@
   --color-accent-ink: oklch(45% 0.11 256);
   --color-on-accent: #fff;
   --color-selected: color-mix(in oklch, var(--color-accent) 12%, transparent);
+  --color-text-selection: color-mix(in oklch, var(--color-accent) 32%, transparent);
   --color-hover: color-mix(in oklch, var(--color-ink) 5%, transparent);
   --color-fill: color-mix(in oklch, var(--color-ink) 6%, transparent);
   --color-fill-active: color-mix(in oklch, var(--color-ink) 10%, transparent);
-  --color-sync: color-mix(in oklch, var(--color-accent) 14%, transparent);
   --color-draft: oklch(43% 0.011 75);
   --color-review: #2f6b45;
   --color-published: #2c5282;
@@ -492,7 +570,7 @@
   --color-review-ink: #265738;
   --color-published-ink: #24466b;
   --color-danger: #b42318;
-  --shadow-card: 0 0 0 0.5px rgb(32 28 24 / 10%), 0 12px 32px -12px rgb(32 28 24 / 22%);
+  --shadow-card: 0 12px 32px -12px rgb(32 28 24 / 22%);
 }
 
 .film-phone {
@@ -501,5 +579,14 @@
   --color-ink: #fff;
   --color-ink-2: rgb(255 255 255 / 82%);
   --color-muted: rgb(255 255 255 / 72%);
+}
+
+/* 系统强制颜色模式会移除 box-shadow 并接管背景色，组件层的内环和薄底焦点随之消失。
+   这条规则不进入层叠层，优先于组件层的 outline: none，统一交回系统高亮色焦点环；普通模式不生效。 */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 0;
+  }
 }
 

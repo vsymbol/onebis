@@ -10,7 +10,7 @@ export function ListGrip({ edge = 'list' }: { edge?: 'list' | 'preview' }) {
     const layout = e.currentTarget.closest('.panes, .skills-desk, .mcp-layout, .llm-layout')
     const pane =
       edge === 'preview'
-        ? layout?.querySelector('.pane-preview')
+        ? (layout?.querySelector('.pane-preview.pane-stage') ?? layout?.querySelector('.pane-preview'))
         : layout?.querySelector('.pane-list, .capability-rail')
     if (!(pane instanceof HTMLElement)) return
     const box = pane.getBoundingClientRect()

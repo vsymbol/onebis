@@ -10,6 +10,7 @@ import {
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useCopy } from '../lib/locale.tsx'
+import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { resolveDeskTarget } from '../lib/deskRouteTarget.ts'
 import { beginShiftHold, releaseShiftHold } from '../lib/settleShift.ts'
 import { Button } from '../ui/Button'
@@ -62,10 +63,7 @@ function studioNavHref(a: HTMLAnchorElement, origin: string): string | null {
 let leaveHeld = false
 
 export function isOverlayBlur(e?: { relatedTarget: EventTarget | null }): boolean {
-  if (leaveHeld) return true
-  if (typeof document !== 'undefined') {
-    if (document.querySelector('dialog[open], [role="dialog"][data-open], [role="alertdialog"][data-open]')) return true
-  }
+  if (leaveHeld || isStudioModalOpen()) return true
   const next = e?.relatedTarget
   return (
     typeof Element !== 'undefined' &&
@@ -187,7 +185,7 @@ function navigateAnimated(href: string, run: (target?: string) => void): void {
 function hrefFromEvent(e: Event, origin: string): string | null {
   const t = e.target
   if (!(t instanceof Element)) return null
-  if (t.closest('.leave-dialog, dialog.leave-dialog')) return null
+  if (t.closest('.leave-dialog')) return null
   const a = t.closest('a[href]')
   if (!(a instanceof HTMLAnchorElement)) return null
   return studioNavHref(a, origin)

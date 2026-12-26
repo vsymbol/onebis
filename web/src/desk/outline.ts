@@ -31,16 +31,16 @@ function withShip(rows: OutlineSection[], copy: StudioCopy, ship: boolean): Outl
   return ship ? [...rows, { anchor: FIELD_ANCHOR.ship, title: copy.ship.record }] : rows
 }
 
-/** 公众号与知乎：标题、可选摘要和封面、正文分节、发布记录。 */
+/** 公众号与知乎：标题、正文分节、可选摘要和封面、发布记录。 */
 export function blockOutline(
   blocks: Block[],
   copy: StudioCopy,
   { digest = false, cover = false, ship = false }: { digest?: boolean; cover?: boolean; ship?: boolean } = {},
 ): OutlineSection[] {
   const rows: OutlineSection[] = [{ anchor: HEAD_TITLE, title: copy.field.title }]
+  rows.push(...articleSections(blocks).map((section) => ({ anchor: section.anchor, title: section.title, no: section.no })))
   if (digest) rows.push({ anchor: HEAD_DIGEST, title: copy.field.digest })
   if (cover) rows.push({ anchor: HEAD_COVER, title: copy.field.cover })
-  rows.push(...articleSections(blocks).map((section) => ({ anchor: section.anchor, title: section.title, no: section.no })))
   return withShip(rows, copy, ship)
 }
 

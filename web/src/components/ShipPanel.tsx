@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, CircleAlert, Link2 } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import { useEffect, useState } from 'react'
 import { LINE_OUTLETS, SHIP_FIELDS, statsDue } from '../../../src/core/ship.ts'
 import { nowDay } from '../../../src/core/topic.ts'
@@ -50,7 +50,7 @@ function ShipRecordFields({
         <label className="ship-control">
           <span className="ship-control-label">{copy.ship.url}</span>
           <span className="ship-control-box">
-            <Link2 className="ship-control-icon" aria-hidden />
+            <DESK_MARK.link className="ship-control-icon" aria-hidden />
             <input
               className="ship-control-input"
               value={url}
@@ -68,7 +68,7 @@ function ShipRecordFields({
         <label className="ship-control">
           <span className="ship-control-label">{statsLabel}</span>
           <span className="ship-control-box">
-            <ChartNoAxesColumn className="ship-control-icon" aria-hidden />
+            <DESK_MARK.chart className="ship-control-icon" aria-hidden />
             <input
               className="ship-control-input"
               value={stats}
@@ -147,7 +147,7 @@ export function ShipPanel({
       </div>
       {due.length > 0 ? (
         <p className="ship-due">
-          <CircleAlert className="size-3" aria-hidden />
+          <DESK_MARK.alert className="size-3" aria-hidden />
           {copy.ship.weekDue}
         </p>
       ) : null}

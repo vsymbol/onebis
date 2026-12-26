@@ -63,7 +63,7 @@ test('文章检查会拦住完全没有可见内容的空壳块', () => {
     { type: 'steps', items: ['', ' \n '] },
     { type: 'section', no: ' ', title: '' },
     { type: 'paragraph', text: ' \n' },
-    { type: 'figure', file: '', title: '', script: '', caption: '' },
+    { type: 'figure', file: '', script: '', caption: '' },
   ]
   const r = checkArticle(parse({ blocks }))
   expect(r.ok).toBe(false)
@@ -79,8 +79,8 @@ test('文章检查允许有任一可见内容的合理不完整块', () => {
         { type: 'steps', items: ['', '其中一步有内容。'] },
         { type: 'section', no: '', title: '章节标题' },
         { type: 'paragraph', text: '开篇有字。' },
-        { type: 'figure', file: 'figure.png', title: '', script: '', caption: '' },
-        { type: 'figure', file: '', title: '收款分路', script: '画手机和服务器各走一条。', caption: '' },
+        { type: 'figure', file: 'figure.png', script: '', caption: '' },
+        { type: 'figure', file: '', script: '画手机和服务器各走一条。', caption: '' },
       ],
     }),
   )
@@ -159,8 +159,8 @@ test('公众号没有配图时不单列配图，缺多张图仍是一栏', () =>
       ...filled,
       blocks: [
         { type: 'paragraph', text: '正文' },
-        { type: 'figure', file: '01.png', title: '甲' },
-        { type: 'figure', file: '02.png', title: '乙' },
+        { type: 'figure', file: '01.png', script: '甲', caption: '' },
+        { type: 'figure', file: '02.png', script: '乙', caption: '' },
       ],
     },
     fileExists: (name) => name === 'cover.png',

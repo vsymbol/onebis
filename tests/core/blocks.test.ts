@@ -25,7 +25,7 @@ const blocks = [
   { type: 'compare' as const, rows: [{ left: '网页关掉', right: '应用进后台' }] },
   { type: 'steps' as const, items: ['先定进后台做什么', '再写释放'] },
   { type: 'quote' as const, text: '缺了会坏什么。' },
-  { type: 'figure' as const, file: '01-web-vs-phone.svg', title: '', script: '', caption: '电脑关的是这一页。' },
+  { type: 'figure' as const, file: '01-web-vs-phone.svg', script: '', caption: '电脑关的是这一页。' },
   { type: 'divider' as const },
   { type: 'paragraph' as const, text: '给本号加星标。' },
 ]
@@ -46,6 +46,20 @@ test('文章章节目录只收集有标题的章节块，并保留编号与正�
     { anchor: '1', no: '01', title: '第一章' },
     { anchor: '3', no: '02', title: '第二章' },
   ])
+})
+
+test('章节没有序号时，渲染和纯文本都不留空序号位', () => {
+  for (const html of [
+    renderBlocks([{ type: 'section', no: '', title: '没有序号的章节' }]),
+    renderStudioBlocks([{ type: 'section', no: '', title: '没有序号的章节' }]),
+  ]) {
+    expect(html).not.toContain('margin-right:0.4em')
+    expect(html).toContain('>没有序号的章节</h2>')
+  }
+  const numbered = renderBlocks([{ type: 'section', no: '02', title: '有序号的章节' }])
+  expect(numbered).toContain('margin-right:0.4em')
+  expect(blocksText([{ type: 'section', no: '', title: '没有序号的章节' }])).toBe('没有序号的章节')
+  expect(blocksText([{ type: 'section', no: '02', title: '有序号的章节' }])).toBe('02 有序号的章节')
 })
 
 test('渲染内联样式且不含 class', () => {
@@ -108,7 +122,7 @@ test('多行引用逐段输出，不再压成一段连贯文本', () => {
 })
 
 test('Onebis 预览的配图延后解码，导出正文不带加载属性', () => {
-  const figure = { type: 'figure' as const, file: 'a.png', title: '', script: '', caption: '示意图' }
+  const figure = { type: 'figure' as const, file: 'a.png', script: '', caption: '示意图' }
   const studio = renderStudioBlocks([figure], '19', undefined, { 'a.png': { width: 1152, height: 864 } })
   expect(studio).toContain('loading="lazy"')
   expect(studio).toContain('decoding="async"')
@@ -121,23 +135,23 @@ test('Onebis 预览的配图延后解码，导出正文不带加载属性', () =
   expect(exported).not.toContain('height=')
 })
 
-test('还没有图像时，工作室预览用标题和画框里的画面说明占位', () => {
+test('还没有图像时，工作室预览用画框里的生图说明和图注占位', () => {
   const pending = {
     type: 'figure' as const,
     file: '',
-    title: '收款分路',
     script: '手机和服务器各走一条。',
-    caption: '图注不进画框。',
+    caption: '图 1：通用聊天窗口需要补充背景说明。',
   }
   const studio = renderStudioBlocks([pending])
-  expect(studio).toContain('收款分路')
   expect(studio).toContain('手机和服务器各走一条。')
-  expect(studio).not.toContain('图注不进画框。')
+  expect(studio).toContain('图 1：通用聊天窗口需要补充背景说明。')
   expect(studio).not.toContain('<img')
-  expect(studio).toContain('data-preview="0.title"')
+  expect(studio).toContain('data-preview="0"')
   expect(studio).toContain('data-preview="0.script"')
-  expect(studio.indexOf('data-preview="0.script"')).toBeLessThan(studio.indexOf('data-preview="0.title"'))
-  expect(studio).toMatch(/data-preview="0\.title"[^>]*text-align:center/)
+  expect(studio).toContain('data-preview="0.caption"')
+  expect(studio).not.toContain('0.title')
+  expect(studio.indexOf('data-preview="0.script"')).toBeLessThan(studio.indexOf('data-preview="0.caption"'))
+  expect(studio).toMatch(/<figcaption data-preview="0\.caption"[^>]*>图 1：通用聊天窗口需要补充背景说明。<\/figcaption>/)
   expect([...studio.matchAll(/data-preview="([^"]+)"/g)].map((match) => match[1]).sort()).toEqual(
     fieldHits([pending]).map((hit) => hit.anchor).sort(),
   )
@@ -145,8 +159,7 @@ test('还没有图像时，工作室预览用标题和画框里的画面说明�
   expect(namedWithoutSize).toContain('<img')
   expect(namedWithoutSize).toContain('/wechat-article-images/01/missing.png')
   expect(namedWithoutSize).not.toContain('手机和服务器各走一条。')
-  expect(namedWithoutSize).not.toContain('收款分路')
-  expect(namedWithoutSize).toContain('图注不进画框。')
+  expect(namedWithoutSize).toContain('图 1：通用聊天窗口需要补充背景说明。')
   const ready = renderStudioBlocks(
     [{ ...pending, file: 'ready.png' }],
     '01',
@@ -155,20 +168,19 @@ test('还没有图像时，工作室预览用标题和画框里的画面说明�
   )
   expect(ready).toContain('<img')
   expect(ready).not.toContain('手机和服务器各走一条。')
-  expect(ready).not.toContain('收款分路')
-  expect(ready).toContain('图注不进画框。')
+  expect(ready).toContain('图 1：通用聊天窗口需要补充背景说明。')
   for (const pasted of [renderBlocksForPaste([pending]), renderZhihuBlocks([pending]), renderMarkdownBlocks([pending])]) {
-    expect(pasted).toContain('图注不进画框。')
+    expect(pasted).toContain('图 1：通用聊天窗口需要补充背景说明。')
     expect(pasted).not.toContain('手机和服务器各走一条。')
-    expect(pasted).not.toContain('收款分路')
   }
   const zhihu = renderZhihuStudioBlocks([pending], '01')
-  expect(zhihu).toContain('收款分路')
   expect(zhihu).toContain('手机和服务器各走一条。')
-  expect(parseBlock({ type: 'figure', file: '', caption: '只有图注。' }, 'blocks[0]')).toEqual({
+  expect(zhihu).toContain('图 1：通用聊天窗口需要补充背景说明。')
+  expect(zhihu).toContain('<figure data-preview="0"')
+  expect(zhihu).toContain('<figcaption data-preview="0.caption"')
+  expect(parseBlock({ type: 'figure', file: 'a.jpg', title: '旧配图名', caption: '只有图注。' }, 'blocks[0]')).toEqual({
     type: 'figure',
-    file: '',
-    title: '',
+    file: 'a.jpg',
     script: '',
     caption: '只有图注。',
   })
@@ -251,11 +263,11 @@ test('开篇不印职责词，章节做成黑砖', () => {
 })
 
 test('无图注时不渲染图注栏', () => {
-  const html = renderBlocks([{ type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '' }])
+  const html = renderBlocks([{ type: 'figure', file: '01-scene-1.jpg', script: '', caption: '' }])
   expect(html).toMatch(/01-scene-1.jpg/)
   expect(html.includes('figcaption')).toBe(false)
   expect(html.includes('border:1px solid')).toBe(false)
-  const paste = renderBlocksForPaste([{ type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '' }])
+  const paste = renderBlocksForPaste([{ type: 'figure', file: '01-scene-1.jpg', script: '', caption: '' }])
   expect(paste).toMatch(/【配图，粘贴后在此处上传】<\/p>/)
   expect(paste.includes('figcaption')).toBe(false)
 })
@@ -263,29 +275,34 @@ test('无图注时不渲染图注栏', () => {
 test('位图配图圆角收边，SVG 铺在纸面上', () => {
   expect(isBitmapFigure('01-scene-1.jpg')).toBe(true)
   expect(isBitmapFigure('01-roles.png')).toBe(true)
+  expect(isBitmapFigure('01-cover.webp')).toBe(true)
+  expect(isBitmapFigure('01-loop.gif')).toBe(true)
   expect(isBitmapFigure('01-order-states.svg')).toBe(false)
+  for (const file of ['01-cover.webp', '01-loop.gif']) {
+    expect(parseBlock({ type: 'figure', file, caption: '', script: '' }, 'blocks[0]').file).toBe(file)
+  }
   expect(figureCornerRadius(358, 358)).toBe(14)
   expect(figureCornerRadius(0, 100)).toBe(0)
-  const jpg = renderBlocks([{ type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '' }])
+  const jpg = renderBlocks([{ type: 'figure', file: '01-scene-1.jpg', script: '', caption: '' }])
   expect(jpg).toMatch(/border-radius:14px/)
   expect(jpg.includes('border:1px solid')).toBe(false)
-  const svg = renderBlocks([{ type: 'figure', file: '01-order-states.svg', title: '', script: '', caption: '' }])
+  const svg = renderBlocks([{ type: 'figure', file: '01-order-states.svg', script: '', caption: '' }])
   expect(svg.includes('border-radius:14px')).toBe(false)
   const beside = renderBlocks([
     { type: 'paragraph', text: '应用上了线。' },
-    { type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '' },
+    { type: 'figure', file: '01-scene-1.jpg', script: '', caption: '' },
   ])
   expect(beside).toMatch(/border-radius:14px/)
-  const paste = renderBlocksForPaste([{ type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '' }])
+  const paste = renderBlocksForPaste([{ type: 'figure', file: '01-scene-1.jpg', script: '', caption: '' }])
   expect(paste.includes('border-radius')).toBe(false)
 })
 
 test('配图是独立的块，跟在对应段落后面', () => {
   const html = renderBlocks([
     { type: 'paragraph', text: '应用上了线。' },
-    { type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '一个人，应用上了线。' },
+    { type: 'figure', file: '01-scene-1.jpg', script: '', caption: '一个人，应用上了线。' },
     { type: 'paragraph', text: '用户来问。' },
-    { type: 'figure', file: '01-scene-2.jpg', title: '', script: '', caption: '用户拿着扣款记录来问。' },
+    { type: 'figure', file: '01-scene-2.jpg', script: '', caption: '用户拿着扣款记录来问。' },
   ])
   expect(html).toMatch(/01-scene-1.jpg/)
   expect(html).toMatch(/01-scene-2.jpg/)
@@ -297,7 +314,7 @@ test('配图是独立的块，跟在对应段落后面', () => {
   expect(html.includes('-16px')).toBe(false)
   const paste = renderBlocksForPaste([
     { type: 'paragraph', text: '应用上了线。' },
-    { type: 'figure', file: '01-scene-1.jpg', title: '', script: '', caption: '一个人，应用上了线。' },
+    { type: 'figure', file: '01-scene-1.jpg', script: '', caption: '一个人，应用上了线。' },
   ])
   expect(paste).toMatch(/【配图，粘贴后在此处上传】/)
   expect(paste.includes('/wechat-article-images/')).toBe(false)
@@ -308,7 +325,7 @@ test('开篇三段和一张配图各自成块', () => {
     { type: 'paragraph', text: '第一段。' },
     { type: 'paragraph', text: '第二段。' },
     { type: 'paragraph', text: '第三段。' },
-    { type: 'figure', file: 'scene.jpg', title: '', script: '', caption: '只配一张图。' },
+    { type: 'figure', file: 'scene.jpg', script: '', caption: '只配一张图。' },
   ])
   expect(html).toMatch(/第一段。/)
   expect(html).toMatch(/第二段。/)
@@ -356,11 +373,11 @@ test('小标题靠自身间距收组，不另包一层', () => {
 test('工作室预览按块打锚点，配图跟在对应文字后面', () => {
   const sample = [
     { type: 'paragraph' as const, text: '上了线。' },
-    { type: 'figure' as const, file: 'a.jpg', title: '', script: '', caption: '一' },
+    { type: 'figure' as const, file: 'a.jpg', script: '', caption: '一' },
     { type: 'paragraph' as const, text: '来问。' },
-    { type: 'figure' as const, file: 'b.jpg', title: '', script: '', caption: '二' },
+    { type: 'figure' as const, file: 'b.jpg', script: '', caption: '二' },
     { type: 'paragraph' as const, text: '后面的段。' },
-    { type: 'figure' as const, file: 'c.svg', title: '', script: '', caption: '图' },
+    { type: 'figure' as const, file: 'c.svg', script: '', caption: '图' },
   ]
   const html = renderStudioBlocks(sample)
   expect(html).toMatch(/data-preview="0"/)
@@ -470,7 +487,7 @@ test('有序步骤渲染为 ol，无序列表渲染为 ul，缺省按有序', ()
 test('正文字数不含代码与图注', () => {
   expect(articleTextLength([{ type: 'paragraph', text: '甲乙丙。' }])).toBe(4)
   expect(articleTextLength([{ type: 'code', text: 'const a = 1' }])).toBe(0)
-  expect(articleTextLength([{ type: 'figure', file: 'a.jpg', title: '', script: '', caption: '图注不算' }])).toBe(0)
+  expect(articleTextLength([{ type: 'figure', file: 'a.jpg', script: '', caption: '图注不算' }])).toBe(0)
   expect(
     articleTextLength([
       { type: 'term', name: '名词', text: '释义' },
@@ -620,9 +637,9 @@ test('工作室首段段落可按需标记共享摘要角色', () => {
 test('工作室首张可用配图可按需标记共享封面角色', () => {
   const input = [
     { type: 'paragraph' as const, text: '开场。' },
-    { type: 'figure' as const, file: '', title: '', script: '', caption: '占位图' },
-    { type: 'figure' as const, file: 'first.png', title: '', script: '', caption: '首图' },
-    { type: 'figure' as const, file: 'second.png', title: '', script: '', caption: '第二张' },
+    { type: 'figure' as const, file: '', script: '', caption: '占位图' },
+    { type: 'figure' as const, file: 'first.png', script: '', caption: '首图' },
+    { type: 'figure' as const, file: 'second.png', script: '', caption: '第二张' },
   ]
   const html = renderZhihuStudioBlocks(input, '01', undefined, { figureRole: 'cover' })
   expect(html.match(/data-preview-role="cover"/g)).toHaveLength(1)

@@ -5,6 +5,7 @@ import { browseDirectory, type BrowseEntry } from '../lib/http.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { cn } from '../ui/cn.ts'
 import { dialogPlace, dialogWidth } from '../ui/Dialog.tsx'
+import { ModalMarker } from '../ui/ModalMarker.tsx'
 
 type Props = {
   open: boolean
@@ -82,16 +83,18 @@ export function DirectoryPicker({ open, onOpenChange, initialPath, onConfirm }: 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="desk-scrim fixed inset-0 z-40 bg-scrim/40 backdrop-blur-sm" />
+        <Dialog.Backdrop className="desk-scrim fixed inset-0 bg-scrim/40 backdrop-blur-sm" />
         <Dialog.Popup
+          aria-modal="true"
           className={cn('directory-picker flex flex-col rounded-xl bg-surface p-5 shadow-dialog', dialogPlace, dialogWidth.lg)}
         >
+          <ModalMarker />
           <Dialog.Title className="m-0 flex-none text-md font-medium text-ink">{copy.title}</Dialog.Title>
           <div className="dialog-body mt-3 flex min-h-0 flex-1 flex-col gap-2">
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="row-btn flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-ink-secondary hover:bg-surface-hover disabled:opacity-40"
+                className="row-btn flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted hover:bg-hover disabled:opacity-40"
                 onClick={() => parent && setCurrent(parent)}
                 disabled={!parent || loading}
               >
@@ -99,30 +102,30 @@ export function DirectoryPicker({ open, onOpenChange, initialPath, onConfirm }: 
                 {copy.parent}
               </button>
             </div>
-            <code className="browse-path block truncate rounded-md bg-surface-2 px-3 py-1.5 text-xs text-ink-secondary" dir="ltr" title={current}>
+            <code className="browse-path block truncate rounded-md bg-fill px-3 py-1.5 text-xs text-muted" dir="ltr" title={current}>
               {current}
             </code>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-line">
               <div className="browse-list scroll-fade-y min-h-0 flex-1 overflow-y-auto">
                 {loading ? (
-                  <div className="flex items-center justify-center gap-2 py-8 text-sm text-ink-secondary">
+                  <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted">
                     <Loader2 className="size-4 animate-spin" aria-hidden />
                   </div>
                 ) : error ? (
                   <p className="px-3 py-4 text-sm text-danger">{error}</p>
                 ) : entries.length === 0 ? (
-                  <p className="px-3 py-4 text-sm text-ink-secondary">{copy.empty}</p>
+                  <p className="px-3 py-4 text-sm text-muted">{copy.empty}</p>
                 ) : (
                   <ul className="py-1">
                     {entries.map((entry) => (
                       <li key={entry.path}>
                         <button
                           type="button"
-                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-surface-hover"
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
                           onClick={() => setCurrent(entry.path)}
                           title={entry.path}
                         >
-                          <Folder className="size-4 flex-none text-ink-secondary" aria-hidden />
+                          <Folder className="size-4 flex-none text-muted" aria-hidden />
                           <span className="truncate">{entry.name}</span>
                         </button>
                       </li>

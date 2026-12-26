@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 const UNTITLED = /^(未命名|未命名 \d+)$/
 
 test('稿单里可以新建，标题不与已有稿冲突', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   for (const path of ['/wechat', '/xiaohongshu', '/douyin', '/wechat-channels']) {
     await page.goto(path, { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.channel-spine-new'), path).toBeVisible()

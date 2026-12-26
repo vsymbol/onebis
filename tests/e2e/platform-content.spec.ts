@@ -4,8 +4,11 @@ import { expect, test, type Page } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { e2eOrigin } from './origin.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 const created: { line: string; id: string }[] = []
+
+test.use({ viewport: { width: THREE_PANE_VIEWPORT.width, height: 1000 } })
 const paragraph = (text: string) => [{ type: 'paragraph', text }]
 const evidenceImage = readFileSync(path.resolve('examples/xiaohongshu/items/01/assets/01-1.png'))
 const evidenceVideo = path.resolve(import.meta.dirname, '../fixtures/preview-video.webm')
@@ -67,7 +70,7 @@ async function seedVisualMedia(page: Page, line: string, id: string, revision: s
   }
   if (line === 'appinn' && blocks) {
     const file = await uploadEvidence(page, line, id, 'image', 'evidence-screenshot.png', evidenceImage)
-    data.blocks = [{ type: 'figure', file, title: '', script: '', caption: '软件界面截图' }, ...blocks]
+    data.blocks = [{ type: 'figure', file, script: '', caption: '软件界面截图' }, ...blocks]
   }
   if (line === 'douyin' || line === 'wechat-channels') {
     data.video = await uploadEvidence(page, line, id, 'video', 'evidence-video.webm', readFileSync(evidenceVideo))
@@ -106,11 +109,11 @@ async function inspectWidths(page: Page, line: string) {
     await page.setViewportSize({ width, height: 1000 })
     await expectNoOverflow(page)
   }
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   if (captureVisualEvidence) {
     await expectMediaReady(page)
     mkdirSync(visualEvidence, { recursive: true })
-    await page.screenshot({ path: path.join(visualEvidence, `${line}-1440.png`), fullPage: false, animations: 'disabled' })
+    await page.screenshot({ path: path.join(visualEvidence, `${line}-1716.png`), fullPage: false, animations: 'disabled' })
   }
   await page.setViewportSize({ width: 390, height: 844 })
   const listToggle = page.locator('.pane-list-toggle')
@@ -129,7 +132,7 @@ async function inspectWidths(page: Page, line: string) {
     await expectMediaReady(page)
     await page.screenshot({ path: path.join(visualEvidence, `${line}-390.png`), fullPage: false, animations: 'disabled' })
   }
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
 }
 
@@ -165,7 +168,8 @@ for (const line of ['x', 'weibo', 'threads', 'bluesky', 'mastodon', 'jike']) {
     const expectedActions = { x: 6, weibo: 3, threads: 4, bluesky: 6, mastodon: 6, jike: 4 }[line]
     expect(actionCount).toBe(expectedActions)
     await expect(page.locator('.body-card .body-stats')).toHaveCount(0)
-    await expect(page.locator('.manuscript-status')).toContainText(/10 字/)
+    await expect(page.locator('.ship-head-actions .manuscript-status')).toHaveCount(0)
+    await expect(page.locator('.ship-statusbar .manuscript-status')).toContainText(/10 字/)
     if (line === 'jike') await expect(preview).toContainText('#效率')
     expect(saved.title).toBe('只给编辑看的管理标题')
     await inspectWidths(page, line)
@@ -206,9 +210,11 @@ for (const line of ['x', 'weibo', 'threads', 'bluesky', 'mastodon']) {
     await expect(page.locator('.post-thumbs .xhs-thumb')).toHaveCount(2)
     const firstThumb = page.locator('.post-thumbs .xhs-thumb').first()
     const thumbImage = firstThumb.locator('img')
-    const removeThumb = firstThumb.getByRole('button', { name: '移除这张配图', exact: true })
+    const removeThumb = firstThumb.getByRole('button', { name: '删除', exact: true })
     await expect(thumbImage).toBeVisible()
+    await firstThumb.hover()
     await expect(removeThumb).toBeVisible()
+    await expect(firstThumb.locator('.image-actions')).toHaveCSS('opacity', '1')
     const imageBox = await thumbImage.boundingBox()
     const removeBox = await removeThumb.boundingBox()
     expect(imageBox && removeBox).toBeTruthy()
@@ -229,9 +235,13 @@ for (const line of ['x', 'weibo', 'threads', 'bluesky', 'mastodon']) {
     await expect(page.getByRole('textbox', { name: '正文', exact: true })).toHaveValue(`今天#记录${closing}一个发现@`)
     await expect(page.locator('.post-thumbs .xhs-thumb')).toHaveCount(2)
     await expect(page.locator('.preview-post-content img')).toHaveCount(2)
-    await page.getByRole('button', { name: '移除这张配图', exact: true }).first().click()
+    const remaining = page.locator('.post-thumbs .xhs-thumb').first()
+    await remaining.hover()
+    await remaining.locator('.image-actions-remove').click()
     await expect(page.locator('.post-thumbs .xhs-thumb')).toHaveCount(1)
-    await page.getByRole('button', { name: '移除这张配图', exact: true }).click()
+    const last = page.locator('.post-thumbs .xhs-thumb').first()
+    await last.hover()
+    await last.locator('.image-actions-remove').click()
     await expect(page.locator('.post-thumbs .xhs-thumb')).toHaveCount(0)
     await expect(page.locator('[data-edit="field.images"]')).toHaveCount(0)
     await expect.poll(async () => {
@@ -426,6 +436,9 @@ for (const line of ['douyin', 'wechat-channels']) {
     }
     await expect(preview).toContainText('#效率')
     await expect(preview).toContainText('杭州')
+    await expect(page.locator('.publish-settings-card .publish-setting-label')).toHaveText(['话题', '位置'])
+    await expect(page.locator('.ship-statusbar')).toHaveCount(0)
+    await expect(page.locator('.ship-head [data-body-stats]')).toHaveCount(0)
     await inspectWidths(page, line)
     await page.getByRole('button', { name: '信息流', exact: true }).click()
     const feed = page.locator(`[data-platform="${line}"][data-preview-scene="feed"]`)

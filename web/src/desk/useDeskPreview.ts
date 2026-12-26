@@ -2,18 +2,15 @@ import { useCallback, useLayoutEffect, useState } from 'react'
 
 const KEY_PREFIX = 'studio-preview-open:'
 
-/** 与 styles/theme.css 的 --container-pair 一致：稿纸和预览并排得下。 */
-const PAIR_MIN_WIDTH = 908
-
 function storageKey(line: string): string {
   return `${KEY_PREFIX}${line}`
 }
 
-function hasRoomForPanes(): boolean {
-  if (typeof document === 'undefined') return true
-  const main = document.querySelector('.desk-main')
-  const width = main instanceof HTMLElement ? main.clientWidth : window.innerWidth
-  return width >= PAIR_MIN_WIDTH
+/** 当前容器是否已把预览收成浮层；由 CSS 的 --preview-overlay 决定，不在 JS 复算阈值。 */
+function previewOverlay(): boolean {
+  if (typeof document === 'undefined') return false
+  const panes = document.querySelector('.panes')
+  return panes instanceof HTMLElement && getComputedStyle(panes).getPropertyValue('--preview-overlay').trim() === '1'
 }
 
 function readStored(line: string): boolean | null {
@@ -41,14 +38,14 @@ export type DeskPreview = {
  * 系统开启减少动态时由样式里的过渡降级处理。
  */
 export function useDeskPreview(line: string): DeskPreview {
-  // 有存储偏好就按偏好，没存过就按当前容器宽度同步定开合。
-  // 不能先渲染成收起再在 layout effect 里打开：换页时预览会重放一次滑入，三栏也跟着抖一帧。
-  const [open, setOpenState] = useState(() => readStored(line) ?? hasRoomForPanes())
+  // 有存储偏好就按偏好，没存过就先按当前 CSS 模式给默认，layout effect 在首帧前落定。
+  const [open, setOpenState] = useState(() => readStored(line) ?? !previewOverlay())
 
-  // 首次提交后按真实容器宽度复核一次；窗口尺寸变化时也走这里。有存储偏好时不覆盖。
+  // 首次挂载和切换渠道时读 CSS 容器结果；有存储偏好时不覆盖。
+  // 窗口缩放不自动开关，只由 CSS 切换并排↔浮层呈现。
   useLayoutEffect(() => {
     if (readStored(line) !== null) return
-    const next = hasRoomForPanes()
+    const next = !previewOverlay()
     setOpenState((current) => (current === next ? current : next))
   }, [line])
 

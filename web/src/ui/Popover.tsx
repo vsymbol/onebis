@@ -14,7 +14,7 @@ export function PopoverPanel({
     <Popover.Root>
       <Popover.Trigger render={trigger} />
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="start">
+        <Popover.Positioner sideOffset={8} align="start" className="overlay-positioner">
           <Popover.Popup className="glass-panel pop-panel w-72 rounded-xl p-3 shadow-pop">
             <Popover.Title className="m-0 text-sm font-medium text-ink">{title}</Popover.Title>
             <Popover.Description className="mt-2 text-sm text-muted">{children}</Popover.Description>

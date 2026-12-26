@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "app": "onebis",
+  "themeFiles": [
+    "theme.css"
+  ],
+  "scan": [
+    "*.css"
+  ],
+  "families": {
+    "bg": [
+      "--color-grouped"
+    ],
+    "surface": [
+      "--color-surface",
+      "--color-card",
+      "--color-card-focus",
+      "--color-pop",
+      "--color-paper-card",
+      "--color-xhs-paper",
+      "--color-quote-tint",
+      "--color-surface-inverse",
+      "--color-surface-tint"
+    ],
+    "overlay": [
+      "--color-scrim"
+    ],
+    "material": [
+      "--color-glass",
+      "--color-glass-strong",
+      "--backdrop-*"
+    ],
+    "line": [
+      "--color-line",
+      "--color-line-strong",
+      "--color-quote-line",
+      "--color-paper-line",
+      "--color-paper-line-strong",
+      "--color-scrollbar",
+      "--color-ring",
+      "--color-ring-soft",
+      "--ring-*"
+    ],
+    "elevation": [
+      "--shadow-*",
+      "--highlight-top",
+      "--color-highlight",
+      "--color-pill-glow",
+      "--preview-surface-shadow",
+      "--highlight-accent"
+    ],
+    "fg": [
+      "--color-ink",
+      "--color-ink-2",
+      "--color-muted",
+      "--color-faint"
+    ],
+    "state": [
+      "--color-hover",
+      "--color-hover-spot",
+      "--color-fill",
+      "--color-fill-active",
+      "--color-selected",
+      "--color-text-selection",
+      "--color-thumb",
+      "--color-hover-surface",
+      "--color-overlay-ink",
+      "--color-overlay-ink-soft"
+    ],
+    "texture": [
+      "--canvas-wash*",
+      "--gradient-hover",
+      "--glass-sheen"
+    ],
+    "semantic": [
+      "--color-accent",
+      "--color-accent-ink",
+      "--color-on-accent",
+      "--color-ai",
+      "--color-ai-soft",
+      "--color-danger",
+      "--color-danger-soft",
+      "--color-warning",
+      "--color-warning-soft",
+      "--color-link",
+      "--color-mark",
+      "--color-draft",
+      "--color-draft-ink",
+      "--color-draft-soft",
+      "--color-published",
+      "--color-published-ink",
+      "--color-published-soft",
+      "--color-review",
+      "--color-review-ink",
+      "--color-review-soft",
+      "--color-window-close",
+      "--color-window-min",
+      "--color-window-zoom",
+      "--color-douyin-*",
+      "--color-wechat-*",
+      "--color-xhs-brand",
+      "--color-xhs-favorite",
+      "--color-xhs-topic",
+      "--color-preview-*",
+      "--color-white",
+      "--color-black",
+      "--color-disabled",
+      "--color-disabled-container",
+      "--color-bezel"
+    ]
+  },
+  "recipes": [],
+  "allowlist": [
+    {
+      "file": "components.css",
+      "selector": ".device-phone",
+      "reason": "设备图样：手机外壳渐变、侧键、高光与按 cqw 缩放的投影"
+    }
+  ],
+  "baseline": {},
+  "ignore": [
+    "preview-web-platforms.css"
+  ],
+  "nonVisual": [
+    "--color-scheme"
+  ]
+}

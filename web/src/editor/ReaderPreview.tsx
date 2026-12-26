@@ -139,7 +139,7 @@ function ReaderScene({
     const saved = flash.anchor ? previewHits(root, flash.anchor) : []
     for (const el of saved) el.classList.add('just-saved')
     const edit = root.closest('.panes')?.querySelector('.pane-doc')
-    // is-focused 与高亮范围统一由 paintPreviewSelection 维护，避免这里再查一遍并先加后删。
+    // data-focused 与聚焦外框统一由 paintPreviewSelection 维护，避免这里再查一遍并先加后删。
     paintPreviewSelection(root, edit instanceof HTMLElement ? edit : null, focus)
     return () => {
       for (const el of saved) el.classList.remove('just-saved')
@@ -211,9 +211,9 @@ function ReaderScene({
           <footer className="wechat-article-actions preview-dock">
             <PreviewAuthor name={accountName || copy.channel.wechat} avatarUrl={identityAvatar} />
             <span className="wechat-article-action-group">
-              <PreviewActionButton label={copy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wechat-like" fillActive />
+              <PreviewActionButton label={copy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wechat-like" kind="like" fillActive />
               <PreviewActionButton label={copy.platformPreview.shareAction} icon={<Share2 size={21} aria-hidden />} action="wechat-share" feedback="share" />
-              <PreviewActionButton label={copy.platformPreview.wow} icon={<Heart size={21} aria-hidden />} action="wechat-wow" fillActive />
+              <PreviewActionButton label={copy.platformPreview.wow} icon={<Heart size={21} aria-hidden />} action="wechat-wow" kind="love" fillActive />
             </span>
           </footer>
         </section>

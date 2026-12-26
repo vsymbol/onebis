@@ -8,6 +8,7 @@ import { OUTBOX_LINES, outboxRoute } from '../../src/core/outboxRoutes.ts'
 import { isBlockLine, VIDEO_LINES } from '../../src/core/kindBase.ts'
 import { LINE_OUTLETS, manuscriptApiOfLine, type StudioLine } from '../../src/core/ship.ts'
 import { copyOf } from '../../web/src/lib/copy/index.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -109,42 +110,45 @@ test('保存状态写在页头，展开能看到上次保存时间与文件位�
   await page.keyboard.press('Escape')
   const stage = page.getByRole('combobox', { name: /^阶段 / })
   const copyBtn = page.locator('.ship-head-lead').getByRole('button', { name: '复制图文' })
-  const stats = page.locator('.ship-head-actions [data-body-stats]')
+  const stats = page.locator('.ship-statusbar [data-body-stats]')
   const preview = page.locator('.ship-head-actions').getByRole('button', { name: '预览' })
   await expect(copyBtn).toBeVisible()
   await expect(stats).toBeVisible()
   await expect(stats).toContainText('约')
   await expect(stats).not.toContainText('今日')
+  await expect(page.locator('.ship-head-actions [data-body-stats]')).toHaveCount(0)
   await expect(page.locator('.ship-scroll [data-body-stats]')).toHaveCount(0)
   const stageBox = await stage.boundingBox()
   const copyBox = await copyBtn.boundingBox()
-  const statsBox = await stats.boundingBox()
   const previewBox = await preview.boundingBox()
   expect(stageBox).toBeTruthy()
   expect(copyBox).toBeTruthy()
-  expect(statsBox).toBeTruthy()
   expect(previewBox).toBeTruthy()
   expect(copyBox!.x).toBeGreaterThan(stageBox!.x + stageBox!.width - 1)
-  expect(previewBox!.x).toBeGreaterThanOrEqual(statsBox!.x + statsBox!.width - 1)
+  const scroll = page.locator('.ship-scroll')
+  const scrollBox = await scroll.boundingBox()
   const before = await stats.boundingBox()
-  await page.locator('.ship-scroll').evaluate((el) => {
+  expect(scrollBox).toBeTruthy()
+  expect(before).toBeTruthy()
+  expect(before!.y).toBeGreaterThanOrEqual(scrollBox!.y + scrollBox!.height - 1)
+  await scroll.evaluate((el) => {
     el.scrollTop = el.scrollHeight
   })
   const after = await stats.boundingBox()
-  expect(before).toBeTruthy()
   expect(after).toBeTruthy()
   expect(Math.abs(after!.y - before!.y)).toBeLessThan(1)
 })
 
-test('图片稿和视频稿的实时状态在预览按钮左侧', async ({ page }) => {
+test('图片稿的计数沉到底部状态栏，视频稿的发布说明计数只留在文案卡', async ({ page }) => {
   await page.goto('/xiaohongshu/notes/01', { waitUntil: 'domcontentloaded' })
-  const image = page.locator('.ship-head-actions [data-body-stats]')
-  await expect(image).toBeVisible()
-  await expect(image).toContainText('图片')
-  await expect(image).toContainText('正文')
-  await expect(image).toContainText('话题')
-  await expect(image).not.toContainText('分钟')
+  await expect(page.locator('.ship-head-actions [data-body-stats]')).toHaveCount(0)
+  const imageCounts = page.locator('.ship-scroll .body-card-name .body-stats')
+  await expect(imageCounts).toHaveCount(3)
+  await expect(imageCounts.first()).toHaveText(/\/ 9$/)
+  await expect(page.locator('.ship-scroll .body-card-actions .body-stats')).toHaveCount(0)
+  await expect(page.locator('.publish-setting-count')).toHaveText(/\d+ \/ 5$/)
   await expect(page.locator('.ship-head-lead').getByRole('button', { name: '复制正文' })).toBeVisible()
+  await expect(page.locator('.ship-statusbar [data-body-stats]')).toContainText('字')
   await expect(page.locator('.ship-scroll [data-body-stats]')).toHaveCount(0)
   await page.evaluate(() => {
     const root = document.querySelector('.ship-head-stage')
@@ -177,17 +181,21 @@ test('图片稿和视频稿的实时状态在预览按钮左侧', async ({ page 
   await page.waitForResponse((res) => res.request().method() === 'PATCH' && res.ok())
 
   await page.goto('/douyin/films/01', { waitUntil: 'domcontentloaded' })
-  const video = page.locator('.ship-head-actions [data-body-stats]')
-  await expect(video).toBeVisible()
+  const video = page.locator('.ship-scroll .body-stats')
+  await expect(video).toHaveCount(1)
   await expect(video).toContainText('发布说明')
   await expect(video).not.toContainText('口播')
   await expect(video).not.toContainText('分镜')
   await expect(video).not.toContainText('今日')
+  await expect(page.locator('[data-body-stats]')).toHaveCount(0)
+  await expect(page.locator('.ship-statusbar')).toHaveCount(0)
+  await expect(page.getByText(/发布说明\s+\d[\d,]*\s*\/\s*1000 字/)).toHaveCount(1)
   await expect(page.locator('.ship-head-lead').getByRole('button', { name: '复制发布内容' })).toBeVisible()
   await expect(page.locator('.ship-scroll [data-body-stats]')).toHaveCount(0)
 })
 
 test('图片稿没有配图、视频稿没有成片时，中栏和右栏都给可操作的入口', async ({ page }) => {
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/xiaohongshu/notes/01', { waitUntil: 'domcontentloaded' })
   const imageEmpty = page.locator('.body-edit .body-empty')
   await expect(imageEmpty).toContainText('暂无配图')
@@ -239,7 +247,7 @@ test('跨稿搜索是独立浮层，命中薄染，Enter 打开稿件并定位',
 })
 
 test('⌘K Z 进入专注：只静态虚化左右两侧，中栏不重绘，按一次 Esc 退出', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.ship-title')).toBeVisible()
   const previewToggle = page.locator('.ship-head-actions').getByRole('button', { name: '预览' })

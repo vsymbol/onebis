@@ -57,14 +57,14 @@ test('StatusBadge 是无框状态签；选择器与筛选是控件', () => {
   expect(src).toMatch(/AllMark/)
   expect(src.includes('Pencil')).toBe(false)
   expect(src.includes('ScanText')).toBe(false)
-  expect(src).toMatch(/import \{ ChevronDown \} from 'lucide-react'/)
+  expect(src).toMatch(/import \{ DESK_MARK \} from '\.\/deskMarks\.tsx'/)
   const base = readFileSync(join(root, '../../web/src/styles/base.css'), 'utf8')
   const stage = readFileSync(join(root, '../../web/src/components/stageMarks.tsx'), 'utf8')
   expect(base).toMatch(/svg\.lucide \{\s*stroke-width: 1\.6;/)
   expect(stage).toMatch(/strokeWidth=\{1\.6\}/)
   expect(src).toMatch(/StatusPicker/)
   expect(src).toMatch(/@base-ui\/react\/select/)
-  expect(src).toMatch(/ChevronDown/)
+  expect(src).toMatch(/DESK_MARK\.chevronDown/)
   expect(src).toMatch(/function StatusIcon/)
   expect(src).toMatch(/<span className=\{statusBadgeClass\(status\)\}>\{statusLabel\(status\)\}<\/span>/)
   expect(src).toMatch(/status-picker-trigger[\s\S]{0,160}statusPickerClass\(value\)/)
@@ -143,15 +143,18 @@ test('首页只列稿件队列，面板按组显示动作', () => {
   expect(app.includes('>资料<')).toBe(false)
   expect(standards).toMatch(/MdRead/)
   expect(fields).toMatch(/body-module-menu/)
-  expect(fields).toMatch(/from 'lucide-react'/)
-  expect(fields.includes('lucide-react')).toBe(true)
-  expect(fields).toMatch(/<Plus className="size-3\.5"/)
-  expect(fields).toMatch(/<Trash2 className="size-4"/)
-  expect(fields).toMatch(/variant="ghost"[\s\S]*className="body-insert h-6 min-h-6/)
-  expect(fields).toMatch(/body-list-remove text-danger/)
+  expect(fields).not.toContain('lucide-react')
+  expect(fields).toMatch(/DESK_MARK/)
+  expect(fields).toMatch(/MODULE_MARK/)
+  expect(fields).toMatch(/<TOOL_MARK\.insert className="size-3\.5"/)
+  expect(fields).toMatch(/<TOOL_MARK\.remove className="size-3\.5"/)
+  expect(fields).toMatch(/function ToolMenuButton/)
+  expect(fields).toMatch(/function ToolIconButton/)
+  expect(fields).toMatch(/className="body-insert"/)
+  expect(fields).toMatch(/className="body-remove"/)
   expect(fields.includes('ship-btn')).toBe(false)
   expect(fields.includes('quiet-btn')).toBe(false)
-  expect(fields).toMatch(/aria-label=\{copy\.delete\}/)
+  expect(fields).toMatch(/label=\{copy\.delete\}/)
   expect(llm).toMatch(/WRITE_LABEL/)
   expect(llm).toMatch(/VIEW_LABEL/)
   expect(llm).toMatch(/copy\.write\.schemes/)
@@ -269,8 +272,9 @@ test('模型、技能、MCP 直接列在侧栏 AI 能力分组里，也在命令
   expect(page.includes('llm-n2')).toBe(false)
   expect(page.includes('className="ship-input llm-idle"')).toBe(false)
   expect(page.includes('<h2>写稿参数</h2>')).toBe(false)
-  expect(page).toMatch(/LlmFormRow/)
-  expect(page).toMatch(/<LlmFormRow label=\{copy\.llm\.writeParams\}/)
+  expect(page).not.toMatch(/LlmFormRow/)
+  expect(page).toMatch(/from '@base-ui\/react\/field'/)
+  expect(page).toMatch(/<span className="llm-lab">\{copy\.llm\.writeParams\}<\/span>/)
   expect(page).toMatch(/llm-endpoint-properties/)
   expect(page).toMatch(/copy\.llm\.currentEndpoint/)
   expect(page).toMatch(/llm-idle-form/)
@@ -390,7 +394,7 @@ test('三栏预览收起时把宽度还给稿纸', () => {
   expect(toggle).toMatch(/aria-controls="desk-preview"/)
   expect(toggle).toMatch(/aria-label=\{copy\.preview\.label\}/)
   expect(copyZh.preview.label).toBe('预览')
-  expect(toggle).toMatch(/PanelRight/)
+  expect(toggle).toMatch(/DESK_MARK\.preview/)
   expect(toggle).toMatch(/icon-btn/)
   expect(toggle.includes('ship-preview-btn')).toBe(false)
   expect(toggle.includes("open ? '收起' : '预览'")).toBe(false)
@@ -429,14 +433,22 @@ test('三栏预览收起时把宽度还给稿纸', () => {
   expect(palette).toMatch(/goOrConfirm/)
 })
 
-test('封面与配图的复制图在更多里，图宽不超过手机栏', () => {
+test('封面与配图共用图片字段，替换、打开、复制图和删除都在图上工具条里', () => {
   const page = wechatEditorFiles()
   const fields = readFileSync(join(root, '../../web/src/pages/ArticleBodyFields.tsx'), 'utf8')
-  expect(page).toMatch(/copy=\{\{ disabled: busy, onCopy \}\}/)
+  const imageField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
+  expect(page).toMatch(/<ImageField/)
+  expect(page).toMatch(/onCopy=\{\(\) => copyImageUrl\(coverSrc, coverArt\)\}/)
+  expect(page.includes('CopyFigure')).toBe(false)
   expect(page.includes('ship-figure-stack')).toBe(false)
   expect(page.includes('ship-figure-row')).toBe(false)
-  expect(fields).toMatch(/label: copy\.blockUi\.copyImage/)
-  expect(copyZh.blockUi.copyImage).toBe('复制图')
+  expect(fields).toMatch(/<ImageField/)
+  expect(fields).toMatch(/onCopy=\{\(\) => copyArticleFigure\(articleId, figure\.file\)\}/)
+  expect(fields).not.toContain('body-more')
+  expect(copyZh.imageEdit.copy).toBe('复制图')
+  expect(imageField).toMatch(/aria-label=\{copy\.imageEdit\.copy\}/)
+  expect(imageField).toMatch(/aria-label=\{copy\.imageEdit\.replace\}/)
+  expect(imageField).toMatch(/aria-label=\{copy\.imageEdit\.open\}/)
   expect(fields.includes('body-figure-row')).toBe(false)
 })
 
@@ -489,8 +501,11 @@ test('打开公众号稿时不光栅化配图，复制时才编码', () => {
   expect(editor.includes('figuresReady')).toBe(false)
   expect(editor).toMatch(/const htmlBlob = \(async \(\) =>/)
   expect(editor).toMatch(/rasterizeArticleImage\(article\.id, fig\.file\)/)
-  expect(editor).toMatch(/rasterizeArticleImage\(article\.id, fileName\)/)
   expect(editor).toMatch(/new ClipboardItem\(\{/)
+  const imageCopy = readFileSync(join(root, '../../web/src/lib/imageCopy.ts'), 'utf8')
+  expect(imageCopy).toMatch(/rasterizeArticleImage\(articleId, file\)/)
+  expect(imageCopy).toMatch(/copyImageFile\(/)
+  expect(imageCopy).toMatch(/copyImageUrl\(src: string, file: string\)/)
 })
 
 test('Onebis 封面直接加载落盘图，不在浏览器里裁切盖印或转码', () => {
@@ -559,14 +574,20 @@ test('出站产线对齐徽章和失败句', () => {
   expect(sidebar).toMatch(/ChannelMark/)
   expect(outbox).toMatch(/DocHeader/)
   expect(docHeader).toMatch(/StatusPicker/)
+  const publishMeta = readFileSync(join(root, '../../web/src/components/PublishMetaFields.tsx'), 'utf8')
+  const wechatEditor = readFileSync(join(root, '../../web/src/editor/WechatEditor.tsx'), 'utf8')
   expect(outbox.includes('<select')).toBe(false)
   expect(douyin.includes('<select')).toBe(false)
+  expect(publishMeta.includes('<select')).toBe(false)
+  expect(wechatEditor.includes('<select')).toBe(false)
   expect(outbox).toMatch(/copy\.outbox\.copyBody/)
-  expect(outbox).toMatch(/copy\.outbox\.openImage/)
-  expect(outbox).toMatch(/revealMedia/)
+  const imageField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
+  expect(imageField).toMatch(/copy\.imageEdit\.open/)
+  expect(imageField).toMatch(/revealMedia/)
+  expect(outbox).not.toMatch(/revealMedia/)
   expect(outbox).toMatch(/copy\.outbox\.cover/)
   expect(copyZh.outbox.copyBody).toBe('复制正文')
-  expect(copyZh.outbox.openImage).toBe('打开')
+  expect(copyZh.imageEdit.open).toBe('在文件管理器中显示')
   expect(copyZh.outbox.cover).toBe('封面')
   expect(outbox).toMatch(/copy\.outbox\.imageN\(i \+ 1\)/)
   expect(outbox.includes('第一张图是信息流封面')).toBe(false)
@@ -574,7 +595,10 @@ test('出站产线对齐徽章和失败句', () => {
   expect(outbox).toMatch(/PreviewPane/)
   expect(outbox).toMatch(/previewOpen=\{preview\.open\}/)
   expect(outbox).toMatch(/idle=\{copy\.outbox\.copyBody\}/)
-  expect(outbox).toMatch(/idle=\{copy\.outbox\.copyTopics\}/)
+  expect(outbox).toMatch(/fieldCopy\(formatXhsTopics\(topics\), copy\.outbox\.copyTopics\)/)
+  expect(outbox).toMatch(/fieldCopy\(title, copy\.outbox\.copyTitle\)/)
+  expect(outbox).toMatch(/fieldCopy\(body, copy\.outbox\.copyBodyText\)/)
+  expect(outbox).toMatch(/function fieldCopy[\s\S]*?variant="bare"[\s\S]*?className="body-copy h-6 min-h-6 rounded-sm px-1\.75"/)
   expect(outbox).toMatch(/exportReady/)
   expect(copyZh.outbox.copyTopics).toBe('复制话题')
   expect(outbox).toMatch(/usePatchWithCheckMutation/)
@@ -602,29 +626,259 @@ test('只读页有页头，失败句统一', () => {
   expect(standards).toMatch(/DocLayout/)
 })
 
-test('导航与列表行悬停只描 2 像素内框，键盘焦点用 accent 内环', () => {
+test('编辑区悬浮工具条共用 dock-actions 底层，从右上锚点用 expressive 弹簧弹入', () => {
   const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
+  const dock = css.match(/\.dock-actions \{([^}]*)\}/)?.[1] ?? ''
+  expect(dock).toContain('position: absolute;')
+  expect(dock).toContain('top: 0;')
+  expect(dock).toContain('z-index: 12;')
+  expect(dock).toContain('display: flex;')
+  expect(dock).toContain('align-items: center;')
+  expect(dock).toContain('gap: --spacing(0.5);')
+  expect(dock).toContain('width: max-content;')
+  expect(dock).toContain('min-width: max-content;')
+  expect(dock).toContain('border: 1px solid var(--color-line-strong);')
+  expect(dock).toContain('border-radius: var(--radius-track);')
+  expect(dock).toContain('background: var(--color-pop);')
+  expect(dock).toContain('box-shadow: var(--shadow-dock);')
+  expect(dock).toContain('transform: translateY(-50%);')
+  expect(dock).toContain('transform-origin: right center;')
+  expect(dock).toContain('opacity: 0;')
+  expect(dock).toContain('pointer-events: none;')
+  expect(dock).toContain('transition: opacity var(--duration-fast) var(--ease-effect);')
+  expect(css).toMatch(
+    /@keyframes dock-pop \{\n\s*from \{\n\s*opacity: 0;\n\s*translate: 0 --spacing\(1\);\n\s*scale: 0\.9;\n\s*\}\n\}/,
+  )
+  const pop = 'animation: dock-pop var(--duration-exp-fast) var(--ease-exp-fast);'
+  expect(css.split(pop)).toHaveLength(3)
+  expect(css).toMatch(
+    /\.xhs-thumb:hover > \.image-actions,\s*\.segment-media:hover > \.image-actions,\s*\.image-frame:hover > \.image-actions \{\n\s*opacity: 1;\n\s*pointer-events: auto;\n\s*animation: dock-pop var\(--duration-exp-fast\) var\(--ease-exp-fast\);\n\s*\}/,
+  )
+  expect(css).toMatch(
+    /\.xhs-thumb:focus-within > \.image-actions,\s*\.segment-media:focus-within > \.image-actions,\s*\.image-frame:focus-within > \.image-actions \{\n\s*opacity: 1;\n\s*pointer-events: auto;\n\s*border-color:[^\n]+\n\s*animation: dock-pop var\(--duration-exp-fast\) var\(--ease-exp-fast\);\n\s*\}/,
+  )
+  // 配图卡只在自己的图被指向时让位；:has() 不能嵌套，否则整条规则失效。
+  expect(css).toContain('.body-card:hover:not(:focus-within):not(:has(:is(.image-frame:hover, .xhs-thumb:hover, .segment-media:hover)))')
+  expect(css).not.toContain(':has(+ .body-block:not(:has(')
+  // 图上工具条只覆盖图内定位与胶囊圆角，不复制材质和入场动画；缩略图在右上图内并收小按钮。
+  const imageActions = css.match(/\n\.image-actions \{([^}]*)\}/)?.[1] ?? ''
+  expect(imageActions).toContain('top: --spacing(2);')
+  expect(imageActions).toContain('right: --spacing(2);')
+  expect(imageActions).toContain('border-radius: var(--radius-full);')
+  expect(imageActions).not.toMatch(/box-shadow:|opacity:|animation:|transition:/)
+  const thumb = css.match(/\n\.xhs-thumb-actions \{([^}]*)\}/)?.[1] ?? ''
+  expect(thumb).toContain('top: --spacing(1);')
+  expect(thumb).toContain('right: --spacing(1);')
+  expect(thumb).toContain('transform: none;')
+  expect(thumb).not.toMatch(/box-shadow:|opacity:|animation:|transition:/)
+  const thumbButtons = css.match(/\n\.xhs-thumb-actions \.icon-btn \{([^}]*)\}/)?.[1] ?? ''
+  expect(thumbButtons).toContain('width: --spacing(5);')
+  expect(thumbButtons).toContain('height: --spacing(5);')
+  const cardModifier = css.match(
+    /\.body-card-toolbar > \.body-card-actions,\n\.body-card > \.body-card-actions,\n\.body-block > \.body-card-actions \{([^}]*)\}/,
+  )?.[1] ?? ''
+  expect(cardModifier).toContain('right: --spacing(3);')
+  expect(cardModifier).not.toMatch(/transform:|box-shadow:|opacity:|animation:|transition:/)
+  // 所有挂载点都带同一个底层类。
+  for (const [file, snippet] of [
+    ['web/src/editor/FieldCard.tsx', 'body-op body-card-actions dock-actions'],
+    ['web/src/components/ImageField.tsx', 'dock-actions image-actions'],
+    ['web/src/pages/OutboxDesk.tsx', 'xhs-thumb-actions'],
+  ] as const) {
+    expect(readFileSync(join(root, '../..', file), 'utf8')).toContain(snippet)
+  }
+})
+
+test('导航、列表行与工具按钮悬停外描 2 像素深色线框，平台渠道轨悬停用悬浮亮底，键盘焦点用 accent 内环', () => {
+  const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
+  const theme = readFileSync(join(root, '../../web/src/styles/theme.css'), 'utf8')
+  expect(theme).toContain('--ring-hover: 0 0 0 2px var(--color-ink-2);')
+  // 平台渠道轨与侧栏工具按钮：悬停亮底整层放进 ::before（渐变 + 跟随光标的高光），浮起 1px、保留 2px 外描线框叠柔和投影。
+  expect(theme).toContain('--gradient-hover: linear-gradient(90deg, rgb(255 255 255 / 94%), rgb(255 255 255 / 60%) 78%);')
+  expect(theme).toContain('--color-hover-spot: color-mix(in oklch, var(--color-accent) 8%, transparent);')
+  expect(theme).toContain('--ring-hover-halo: 0 0 0 4px rgb(25 32 42 / 4%);')
+  expect(theme).toContain('--shadow-hover-lift: 0 2px 8px rgb(25 32 42 / 10%);')
+  expect(theme).toMatch(/linear-gradient\(90deg, rgb\(231 235 242 \/ 20%\), rgb\(231 235 242 \/ 8\.5%\) 72%\)/)
+  expect(theme).toContain('--color-pill-glow: color-mix(in oklch, var(--color-accent) 14%, transparent);')
+  expect(theme.split('--color-pill-glow:')).toHaveLength(2)
+  expect(theme).toContain('color-mix(in oklch, var(--color-accent) 62%, transparent)')
+  expect(theme).toContain('--hover-spot-size: 92px 34px;')
+  expect(css).toMatch(
+    /\.desk-sidebar-link::before,\n\.desk-sidebar-toggle::before,\n\.desk-side-chip::before \{[^}]*linear-gradient\(var\(--press-overlay, transparent\), var\(--press-overlay, transparent\)\),\n\s*radial-gradient\(var\(--hover-spot-size\) at var\(--mx, 55%\) var\(--my, 50%\), var\(--color-hover-spot\), transparent 72%\),\n\s*var\(--gradient-hover\);/,
+  )
+  const sideHover = css.match(
+    /@media \(hover: hover\) and \(pointer: fine\) \{\n {2}\.desk-sidebar-link:not\(\[aria-current='page'\]\):not\(:focus-visible\):hover,\n[\s\S]*?\n\}/,
+  )?.[0] ?? ''
+  expect(sideHover).toContain('translate: 0 -1px;')
+  expect(sideHover).toContain('box-shadow: var(--ring-hover), var(--ring-hover-halo), var(--shadow-hover-lift);')
+  expect(sideHover).toContain('.desk-sidebar-link:not([aria-current=\'page\']):hover .desk-sidebar-link__go')
+  expect(sideHover).toContain('scale: 1.1;')
+  expect(sideHover).toContain('opacity: 0;')
+  // 其余列表行与卡片工具条按钮仍只外描线框，不铺底色。
   const hoverRing = css.match(
-    /\.desk-sidebar-link:not\(\[aria-current='page'\]\):not\(:focus-visible\):hover,[\s\S]*?\.queue-row:not\(:has\(a:focus-visible\)\):hover \{\n\s*([^\n]+)\n\s*\}/,
+    /\.button-bare:not\(:disabled\):not\(\[data-disabled\]\):not\(\[aria-disabled='true'\]\):not\(:focus-visible\):hover,[\s\S]*?\.queue-row:not\(:has\(a:focus-visible\)\):hover \{\n\s*([^\n]+)\n\s*\}/,
   )
   expect(hoverRing?.[0]).toContain(
-    ".pane-list .pick-list > li:not(.pick-create):not(:has(a[aria-current='page'])):hover",
+    ".pane-list .pick-list > li:not(.pick-create):not(:has(a[aria-current='page'])):not(:has(a:focus-visible)):hover",
   )
   expect(hoverRing?.[0]).toContain('.pick-outline-item:not(.is-current):not(:focus-visible):hover')
   expect(hoverRing?.[0]).toContain(".channel-kit-item:not([aria-current='page']):not(:focus-visible):hover")
-  expect(hoverRing?.[1]).toBe(
-    'box-shadow: inset 0 0 0 --spacing(0.5) light-dark(var(--color-faint), var(--color-line-strong));',
+  expect(hoverRing?.[0]).not.toContain('.desk-sidebar-link')
+  expect(hoverRing?.[0]).not.toContain('.desk-side-chip')
+  expect(hoverRing?.[1]).toBe('box-shadow: var(--ring-hover);')
+  const sidebarScroll = css.match(/\.desk-sidebar-scroll \{([^}]*)\}/)?.[1] ?? ''
+  expect(sidebarScroll).toContain('margin-inline: calc(--spacing(2) * -1);')
+  expect(sidebarScroll).toContain('padding: --spacing(0.5) --spacing(2);')
+  const railPill = css.match(/\.desk-rail-pill \{([^}]*)\}/)?.[1] ?? ''
+  expect(railPill).toContain('left: --spacing(2);')
+  expect(railPill).toContain('right: --spacing(2);')
+  expect(theme).toContain('--ring-pill: inset 0 0 0 1px color-mix(in oklch, var(--color-accent) 28%, transparent);')
+  expect(theme).toContain('--shadow-pill: 0 0 18px -6px var(--color-pill-glow);')
+  expect(railPill).toContain('box-shadow: var(--ring-pill), var(--shadow-pill);')
+  expect(railPill).toContain('transform var(--duration-eff-slow) var(--ease-eff-default),')
+  expect(railPill).not.toContain('--ease-spring')
+  // 品牌行与底栏 AI 导航共用同一档选中底和柔光，不为两处静态选中再各写一份。
+  expect(css).toMatch(
+    /\.desk-sidebar-link:is\(\.desk-sidebar-brand-link, \.ai-nav-link\)\[aria-current='page'\] \{\n\s*background: var\(--color-selected\);\n\s*box-shadow: var\(--ring-pill\), var\(--shadow-pill\);\n\}/,
   )
-  expect(css).not.toMatch(/\.desk-sidebar-link:hover|\.channel-kit-item:hover|\.queue-row:hover/)
+  expect(css.match(/^\.desk-rail-slot \{/gm)).toHaveLength(1)
+  expect(css).not.toMatch(/\.channel-kit-item:hover|\.queue-row:hover/)
+  // 面板开合无过冲：侧栏宽度、正文让位、标签收拢与选中胶囊滑行共用零超调曲线。
+  expect(css).toMatch(/\.desk \{[^}]*transition: --desk-inset var\(--duration-panel\) var\(--ease-eff-default\);/)
+  expect(css).toMatch(/\.desk-sidebar \{[^}]*--sidebar-width var\(--duration-panel\) var\(--ease-eff-default\),/)
+  expect(css).toMatch(/\.desk-sidebar-link__label \{[^}]*max-width var\(--duration-panel\) var\(--ease-eff-default\),/)
+  // 收起后图标留在固定左对齐位，不靠居中摆动。
+  expect(css).not.toMatch(/\.desk-sidebar\[data-rail-collapsed\] \.desk-sidebar-link \{\n\s*justify-content: center;/)
+  // 底栏内容贴底，开合时高度过渡，工具才能按 FLIP 对齐新位置。
+  expect(css).toMatch(/\.desk-side-dock \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*justify-content: flex-end;/)
+  const sidebar = readFileSync(join(root, '../../web/src/components/Sidebar.tsx'), 'utf8')
+  expect(sidebar).toContain("cssTimeMs('--duration-panel', 240)")
+  expect(sidebar).toContain("cssEasing('--ease-eff-default'")
+  expect(sidebar).toContain('prefersReducedMotion()')
+  expect(sidebar).toContain('desk-sidebar-link__go')
+  expect(sidebar).toContain('desk-sidebar-link__tail')
+  expect(sidebar).not.toContain('elementFromPoint')
+  // 分段控件共用外描线框：悬停不铺底色并抬高一层避免相邻选中底盖住线框；滚动轨道给外框留出裁剪余量。
+  const segHover = css.match(
+    /\.seg__item:not\(\[aria-current='page'\]\):not\(\[aria-selected='true'\]\):not\(\[aria-pressed='true'\]\):not\(:focus-visible\):hover \{\n\s*([^\n]+)\n\s*([^\n]+)\n\s*([^\n]+)\n\s*\}/,
+  )
+  expect(segHover?.[1]).toBe('z-index: 2;')
+  expect(segHover?.[2]).toBe('color: var(--color-ink);')
+  expect(segHover?.[3]).toBe('box-shadow: var(--ring-hover);')
+  expect(segHover?.[0]).not.toMatch(/background/)
+  // 正文卡片与拖拽手柄同样用外描线框：卡片悬停不铺底色并抬高一层，拖拽中保留拖拽投影。
+  const cardHover = css.match(
+    /\.body-card:hover:not\(:focus-within\):not\(\.is-dragging\) \{\n\s*([^\n]+)\n\s*([^\n]+)\n\s*\}/,
+  )
+  expect(cardHover?.[1]).toBe('z-index: 1;')
+  expect(cardHover?.[2]).toBe('box-shadow: var(--ring-hover);')
+  expect(cardHover?.[0]).not.toMatch(/border-color|background/)
+  const dragHover = css.match(/\.body-drag:hover \{\n\s*([^\n]+)\n\s*([^\n]+)\n\s*\}/)
+  expect(dragHover?.[1]).toBe('box-shadow: var(--ring-hover);')
+  expect(dragHover?.[2]).toBe('color: var(--color-muted);')
+  expect(dragHover?.[0]).not.toMatch(/background/)
+  const segScroll = css.match(/\.seg__scroll \{([^}]*)\}/)?.[1] ?? ''
+  expect(segScroll).toContain('margin: calc(--spacing(0.5) * -1);')
+  expect(segScroll).toContain('padding: --spacing(0.5);')
+  expect(css).toMatch(
+    /\.seg__item:not\(\[aria-current='page'\]\):not\(\[aria-selected='true'\]\):not\(\[aria-pressed='true'\]\):active[^{]*\{\n\s*background-image: linear-gradient\(var\(--color-fill-active\), var\(--color-fill-active\)\);\n\}/,
+  )
+  // 按下时外描线保持 2 像素，叠 10% 墨色按压层；文字行不缩放，图标按钮轻压后弹簧回弹。
+  const pressFill = css.match(
+    /:is\(\.desk-sidebar-link, \.desk-side-chip, \.pick-outline-item, \.channel-kit-item, \.pick-list a, \.button-bare, \.field-add, \.menu-hit, \.status-picker-item\):active[\s\S]*?\{\n\s*([^\n]+)\n\s*\}/,
+  )
+  expect(pressFill?.[1]).toBe('background-image: linear-gradient(var(--color-fill-active), var(--color-fill-active));')
+  expect(pressFill?.[0]).not.toContain('background-color')
+  expect(css).toMatch(
+    /:is\(\.desk-sidebar-link, \.desk-sidebar-toggle, \.desk-side-chip\):active:not\(:disabled\):not\(\[data-disabled\]\):not\(\[aria-disabled='true'\]\):not\(:focus-visible\) \{\n\s*--press-overlay: var\(--color-fill-active\);\n\}/,
+  )
+  const pressRing = css.match(
+    /:is\(\.desk-sidebar-link:not\(\[aria-current='page'\]\), \.desk-side-chip:not\(\[aria-current='page'\]\), \.pick-outline-item:not\(\.is-current\), \.channel-kit-item:not\(\[aria-current='page'\]\), \.button-bare, \.field-add, \.menu-hit, \.status-picker-item\):active[\s\S]*?\{\n\s*([^\n]+)\n\s*\}/,
+  )
+  expect(pressRing?.[1]).toBe('box-shadow: var(--ring-hover);')
+  expect(css).not.toMatch(/\.field-add:active[^\n]*inset 0 0 0 1px/)
+  expect(css).toMatch(
+    /\.pane-list \.pick-list > li:has\(a:active\):not\(:has\(a\[aria-current='page'\]\)\):not\(:has\(a:focus-visible\)\) \{\n\s*box-shadow: var\(--ring-hover\);\n\}/,
+  )
+  expect(css).toMatch(
+    /\.queue-row:has\(a:active\):not\(:has\(a:focus-visible\)\) \{\n\s*background-image: linear-gradient\(var\(--color-fill-active\), var\(--color-fill-active\)\);\n\s*box-shadow: var\(--ring-hover\);\n\}/,
+  )
+  expect(css).not.toMatch(/\.desk-sidebar-link:active[\s\S]{0,160}inset 0 0 0 1px/)
+  const sideChipScale = css.match(
+    /:is\(\.seg__item, \.channel-spine-kit, \.channel-spine-new, \.channel-kit-back, \.desk-side-chip, \.shortcuts-chip, \.scheme-chip, \.activity-more\) \{\n\s*--press-scale: 0\.96;/,
+  )
+  expect(sideChipScale).not.toBeNull()
+  expect(css).toContain(':where(.llm-result) summary')
+  expect(css).toMatch(
+    /:is\(\.desk-sidebar-link, \.menu-hit,[^\n]*\.pick-list a, \.queue-row\) \{\n\s*--press-scale: 1;/,
+  )
+  expect(css).toMatch(
+    /:is\([^\n]*\.pick-list a, \.button-bare, \.queue-row\):active:not\(:disabled\)[^\n]*\{\n\s*scale: calc\(1 - \(1 - var\(--press-scale\)\) \* var\(--press-damp, 1\)\);\n\s*translate: 0 0;/,
+  )
   const focusRing = css.match(
-    /\.desk-sidebar-link:focus-visible,\n\.pick-list a:focus-visible,\n\.pick-outline-item:focus-visible,\n\.channel-kit-item:focus-visible,\n\.queue-row:has\(a:focus-visible\) \{\n\s*([^\n]+)\n\s*([^\n]+)\n\}/,
+    /\.button-bare:focus-visible,[\s\S]*?\.seg__item:focus-visible,[\s\S]*?\.queue-row:has\(a:focus-visible\) \{\n\s*([^\n]+)\n\s*([^\n]+)\n\}/,
   )
   expect(focusRing?.[1]).toBe('outline: none;')
-  expect(focusRing?.[2]).toBe('box-shadow: inset 0 0 0 --spacing(0.5) var(--color-accent);')
+  expect(focusRing?.[2]).toBe('box-shadow: inset 0 0 0 calc(--spacing(0.5) + 1px) var(--color-accent);')
+  expect(css).toContain(".seg--slider .seg__item[aria-current='page']:focus-visible,")
   expect(css).not.toMatch(/\.desk-sidebar-link:focus-visible:not\(:hover\)/)
   expect(css).not.toMatch(/\.channel-kit-item:focus-visible:not\(:hover\)/)
   expect(css).not.toMatch(/\.queue-row:has\(a:focus-visible\):not\(:hover\)/)
+  expect(css).not.toMatch(/\.desk-side-chip:focus-visible:not\(:hover\)/)
+  expect(css).not.toMatch(/\.desk-side-chip:hover/)
+  expect(css).not.toMatch(/\.button-bare:hover/)
+  const button = readFileSync(join(root, '../../web/src/ui/Button.tsx'), 'utf8')
+  expect(button).toContain('const bareBase = `button-bare border border-transparent ${textDisabled}`')
+  expect(button).not.toMatch(/const bareBase = `[^`]*bg-transparent/)
+  expect(button).toContain('bare: `${bareBase} text-ink-2 hover:text-ink`')
+  expect(button).toContain('bareDanger: `${bareBase} text-danger hover:text-danger`')
+  const bodyFields = readFileSync(join(root, '../../web/src/pages/ArticleBodyFields.tsx'), 'utf8')
+  const buttonSize = 'h-6 min-h-6 w-6 rounded-sm px-0'
+  expect(bodyFields).toContain(`const TOOL_BUTTON_CLASS = '${buttonSize}'`)
+  expect(bodyFields.split(buttonSize)).toHaveLength(2)
+  expect(bodyFields.match(/variant="bare"/g)).toHaveLength(1)
+  expect(bodyFields).toMatch(/function ToolMenuButton/)
+  expect(bodyFields).toMatch(/function ToolIconButton/)
+  for (const name of ['body-insert', 'body-move', 'body-list-style', 'body-convert', 'body-theme']) {
+    expect(bodyFields).toContain(`className="${name}"`)
+  }
+  const imageField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
+  expect(imageField).toContain(`className="${'icon-btn image-actions-remove'}"`)
+  expect(bodyFields).not.toContain('body-copy-image')
+  expect(bodyFields).not.toContain('body-more')
+  expect(bodyFields).toMatch(/variant="bareDanger"/)
+  expect(bodyFields).toContain('className="body-remove"')
+  expect(bodyFields).not.toContain('body-list-remove')
+  const llmWrite = readFileSync(join(root, '../../web/src/components/LlmFieldWrite.tsx'), 'utf8')
+  expect(llmWrite).toContain('llm-write-trigger button-bare')
+  expect(llmWrite).not.toContain('hover:bg-hover')
+  expect(llmWrite).not.toMatch(/llm-write-trigger button-bare[^"\n]*bg-transparent/)
+  const menu = readFileSync(join(root, '../../web/src/ui/Menu.tsx'), 'utf8')
+  expect(menu).toContain('className="button-bare ')
+  expect(menu).not.toContain('hover:bg-hover')
+  expect(menu).not.toMatch(/className="button-bare[^"\n]*bg-transparent/)
   const outlineHover = css.match(/\.pick-outline-item:hover:not\(\.is-current\) \{([^}]*)\}/)
   expect(outlineHover?.[1]).toContain('color: var(--color-ink);')
   expect(outlineHover?.[1]).not.toContain('background')
+  const fieldAddHover = css.match(/\.field-add:not\(:focus-visible\):hover \{\n\s*([^\n]+)\n\s*\}/)
+  expect(fieldAddHover?.[1]).toBe('color: var(--color-ink);')
+})
+
+test('复制提示在窗口底部居中，单行胶囊、长文案圆角卡片且相同内容只保留一条', () => {
+  const toast = readFileSync(join(root, '../../web/src/ui/Toast.tsx'), 'utf8')
+  const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
+  const viewport = css.match(/\.studio-toast-viewport \{([^}]*)\}/)?.[1] ?? ''
+  const shape = css.match(/\.studio-toast \{([^}]*)\}/)?.[1] ?? ''
+  expect(viewport).toContain('left: 50%;')
+  expect(viewport).toContain('transform: translateX(-50%);')
+  expect(toast).toMatch(/const PILL_MAX_CHARS = 20/)
+  expect(toast).toMatch(/toastShape\(\s*toast\.title,\s*toast\.description,?\s*\)/)
+  expect(toast).toContain("'rounded-full' : 'rounded-xl'")
+  expect(toast).not.toContain('shadow-pop')
+  expect(shape).toContain('--highlight-top')
+  expect(shape).toContain('--ring-hairline-strong')
+  expect(shape).toContain('--shadow-toast')
+  expect(css).not.toContain('.ship-toast')
+  expect(toast).toMatch(/toastManager\.add\(\{ id: active\.id/)
+  expect(toast).not.toContain('mt-2 text-xs text-muted')
 })

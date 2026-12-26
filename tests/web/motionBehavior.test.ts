@@ -54,7 +54,7 @@ describe('motion tokens', () => {
   })
 })
 
-describe('ReadinessPanel 缺口清零（C 方案）', () => {
+describe('ReadinessPanel 缺口清零', () => {
   const ready = (gaps: number): Readiness => ({
     ok: gaps === 0,
     exportReady: gaps === 0,

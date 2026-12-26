@@ -18,6 +18,8 @@ export type ArticleContent = {
   digest: string | null
   sourceUrl: string
   cover: ArticleCover
+  /** 封面的生图说明，只在稿件台保存，不进正文、预览和导出。 */
+  coverNote: string
   blocks: Block[]
   sourcePath: string
 }
@@ -92,6 +94,7 @@ export function parseArticle(raw: string, sourcePath: string): ArticleContent {
     digest: requireString(d.digest, 'digest', sourcePath) || null,
     sourceUrl: requireString(d.sourceUrl ?? '', 'sourceUrl', sourcePath),
     cover: parseCover(d.cover, sourcePath),
+    coverNote: requireString(d.coverNote ?? '', 'coverNote', sourcePath),
     blocks: d.blocks.map((b, i) => parseBlock(b, `${sourcePath} blocks[${i}]`)),
     sourcePath,
   }

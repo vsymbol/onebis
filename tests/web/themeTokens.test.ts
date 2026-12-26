@@ -45,9 +45,10 @@ test('Onebis 样式只在主题里写色值，组件里的间距走 Tailwind 刻
   expect(theme).toContain('--spacing-control: calc(var(--spacing) * 10);')
   expect(theme).toContain('--spacing-sidebar: 13.5rem;')
   expect(theme).toMatch(/@property --desk-inset \{[^}]*initial-value: 0px;/)
+  expect(theme).toMatch(/@property --pane-preview-target \{[^}]*initial-value: 0px;/)
   expect(theme).toContain('--shift-menu: -5px;')
   expect(theme.slice(theme.indexOf('@theme'), theme.indexOf('/* 侧栏闲置图标'))).not.toContain('--desk-inset:')
-  expect(theme).toContain('--spacing-list: 17rem;')
+  expect(theme).toContain('--spacing-list: 17.5rem;')
   expect(theme).not.toContain('--breakpoint-desk')
   expect(theme).not.toContain('--breakpoint-narrow')
   expect(theme).not.toContain('--breakpoint-pane')
@@ -62,6 +63,7 @@ test('Onebis 样式只在主题里写色值，组件里的间距走 Tailwind 刻
     if (!ring[1].includes('outline')) continue
     expect(ring[1]).toMatch(/outline:\s*none/)
   }
+  expect(theme).toMatch(/@media \(forced-colors: active\) \{\n\s*:focus-visible \{\n\s*outline: 2px solid Highlight;\n\s*outline-offset: 0;\n\s*\}\n\}/)
   expect(theme).not.toContain('--spacing-dialog-')
   expect(css).not.toMatch(/font-weight:\s*\d/)
   expect(css).not.toContain('var(--font-weight-strong)')
@@ -91,15 +93,18 @@ test('Onebis 样式只在主题里写色值，组件里的间距走 Tailwind 刻
   expect(components).not.toMatch(/\[aria-disabled='true'\][^{]*\{[^}]*opacity/)
   expect(theme).toContain('--color-hover:')
   expect(theme).toContain('--color-glass:')
-  expect(theme).toContain('--color-sync:')
+  expect(theme).toContain('--color-text-selection:')
+  expect(theme).not.toContain('--color-sync:')
   expect(theme).not.toContain('--color-hover-side')
   expect(theme).not.toContain('--color-side-solid')
   expect(theme).not.toContain('--blur-side')
   expect(theme).not.toContain('--blur-panel')
-  expect(theme).toContain('--backdrop-side: blur(28px) saturate(1.7)')
+  expect(theme).toContain('--backdrop-side: blur(24px) saturate(2)')
+  expect(theme).toContain('--glass-sheen: linear-gradient(116deg, transparent 24%, rgb(255 255 255 / 8%) 35%, rgb(255 255 255 / 2%) 43%, transparent 55%)')
   expect(theme).toContain('--backdrop-bar: blur(20px) saturate(1.6)')
   expect(theme).toContain('--backdrop-panel: blur(18px) saturate(1.5)')
   expect(theme).toContain('--backdrop-side: none')
+  expect(theme).toContain('--glass-sheen: none')
   expect(theme).toContain('--color-scrollbar:')
   expect(theme).toContain('prefers-color-scheme: dark')
   expect(theme).toContain('light-dark(')
@@ -135,6 +140,46 @@ test('手机预览外框与屏幕共用一条连续曲率曲线，横纵半径�
   expect(components.match(/corner-shape:/g)).toHaveLength(2)
   expect(components).not.toMatch(/@supports[^{]*corner-shape/)
   expect(`${frame}${screen}`).not.toContain('clip-path')
+})
+
+test('稿件台工作区按现有栏宽封顶，画布洗色随工作区居中', () => {
+  const theme = readFileSync(join(styles, 'theme.css'), 'utf8')
+  const components = readFileSync(join(styles, 'components.css'), 'utf8')
+  const desk = /(?:^|\n)\.desk \{([^}]*)\}/.exec(components)?.[1] ?? ''
+
+  expect(theme).toContain('--spacing-list: 17.5rem;')
+  expect(theme).toContain('--container-compact: 56.75rem;')
+  expect(theme).toContain('--container-list: 65rem;')
+  expect(theme).toContain('--container-panes: 74rem;')
+  expect(theme).toContain('--container-workspace: 93.75rem;')
+  expect(theme).toContain('--spacing-list-min: 12.5rem;')
+  expect(theme).toContain('--spacing-preview-min: 17.5rem;')
+  expect(theme).toContain('--container-ship-fold: 600px;')
+  expect(theme).toContain('--container-ship-unfold: 744px;')
+  expect(theme).toContain('--container-desk: calc(var(--spacing-sidebar) + var(--container-workspace));')
+  expect(theme).toContain('--desk-origin: max(0px, calc(50% - var(--container-desk) / 2));')
+  expect(theme).toContain('var(--desk-origin) + 2.5rem')
+  expect(theme).toContain('var(--desk-origin) + var(--desk-inset) + 9rem')
+  expect(theme).toContain('var(--desk-origin) + var(--desk-inset) + 0.75rem')
+  expect(desk).toContain('grid-template-columns: minmax(0, var(--container-desk));')
+  expect(desk).toContain('justify-content: center;')
+  expect(desk).toContain('background-image: var(--canvas-wash);')
+  expect(components).toMatch(/\.body-edit \{[^}]*width: min\(100%, var\(--container-sheet\)\);/)
+
+  // 四栏窄于 1500 时缺口从预览/稿单按 6:4 收；中栏内部的外距与块名槽按 ship-doc 宽度单独收，不写第二套断点。
+  const panes = /(?:^|\n)\.panes \{([^}]*)\}/.exec(components)?.[1] ?? ''
+  expect(panes).toContain('--pane-deficit: max(0px, calc(var(--container-workspace) - 100cqw));')
+  expect(panes).toMatch(/--pane-preview-target:[\s\S]*?var\(--pane-deficit\) \* 0\.6/)
+  expect(panes).toMatch(/--pane-list-target:[\s\S]*?var\(--pane-deficit\) \* 0\.4/)
+  expect(components).toContain('--ship-gutter: calc(var(--ship-label-w) + var(--ship-label-gap));')
+  expect(components).toMatch(
+    /@container desk \(width >= theme\(--container-panes\)\) and \(width < theme\(--container-workspace\)\) \{[\s\S]*?\.panes:not\(\.panes-stage\) \.ship-scroll \{[\s\S]*?--ship-squeeze: clamp\([\s\S]*?var\(--container-sheet\) \+ --spacing\(16\) - 100cqw/,
+  )
+
+  const shell = readFileSync(join(web, 'components/DeskShell.tsx'), 'utf8')
+  expect(shell).toContain("length('--container-ship-fold')")
+  expect(shell).toContain("length('--container-ship-unfold')")
+  expect(shell).not.toMatch(/< 744|< 600/)
 })
 
 test('暗色文字和输入框边界达到对比度底线', () => {

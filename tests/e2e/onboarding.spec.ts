@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
 test('新用户从新建短帖到复制、发布登记，刷新后数据仍在', async ({ page, request }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   const bodyText = `这是浏览器新手流程验收稿 ${Date.now()}。`
   const titleText = '浏览器新手流程验收'
   const publishUrl = 'https://example.com/onebis-browser-onboarding'

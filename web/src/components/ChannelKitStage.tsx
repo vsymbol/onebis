@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import { Link } from 'react-router'
 import { markdownH2Pages, markdownH2Sections } from '../../../src/core/markdownDoc.ts'
 import type { StudioLine } from '../../../src/core/ship.ts'
@@ -232,7 +232,7 @@ function TemplateReading({
                   <span className="kit-case-body">
                     <span className="kit-case-name">
                       {row.name}
-                      <ExternalLink className="size-3.5" aria-hidden />
+                      <DESK_MARK.externalLink className="size-3.5" aria-hidden />
                     </span>
                     <span className="kit-case-what">{row.what}</span>
                     <span className="kit-case-why">{copy.templates.why(row.why)}</span>

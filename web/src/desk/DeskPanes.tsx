@@ -1,9 +1,10 @@
 import { Activity, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { PanelLeft, X } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
 import { useLocation, useNavigate } from 'react-router'
 import { HEAD_TITLE } from '../../../src/core/preview.ts'
 import { ListGrip } from '../components/ListGrip.tsx'
 import { useCopy } from '../lib/locale.tsx'
+import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { cn } from '../ui/cn'
 
 function fieldControl(root: HTMLElement | null, anchor: string): HTMLTextAreaElement | HTMLInputElement | null {
@@ -58,7 +59,7 @@ export function DeskPanes({
   preview?: ReactNode
   previewOpen?: boolean
   onTogglePreview?: () => void
-  /** 平台资料打开时，中栏和右栏改成当前项的正文和演示。稿件编辑仍挂着，只是先不显示。 */
+  /** 平台资料打开时，中栏和右栏改成当前项的正文和预览。稿件编辑仍挂着，只是先不显示。 */
   stage?: { doc: ReactNode; preview: ReactNode } | null
   children: ReactNode
 }) {
@@ -77,6 +78,7 @@ export function DeskPanes({
   const toggleRef = useRef<HTMLButtonElement>(null)
   const [listOpen, setListOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  const [previewOverlay, setPreviewOverlay] = useState(false)
   const wasOpen = useRef(false)
 
   useEffect(() => {
@@ -88,6 +90,7 @@ export function DeskPanes({
       const collapsed = button != null && getComputedStyle(button).display !== 'none'
       setDrawer(collapsed)
       if (!collapsed) setListOpen(false)
+      setPreviewOverlay(getComputedStyle(root).getPropertyValue('--preview-overlay').trim() === '1')
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -95,11 +98,16 @@ export function DeskPanes({
     return () => observer.disconnect()
   }, [])
 
+  // 窄到预览变成浮层时，列表抽屉与预览同一时刻只开一个：预览打开就收起抽屉。
+  useEffect(() => {
+    if (previewOverlay && previewOpen && listOpen) setListOpen(false)
+  }, [previewOverlay, previewOpen, listOpen])
+
   useEffect(() => {
     if (!drawer || !listOpen) return
     function onKey(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.isComposing) return
-      if (document.querySelector('.lightbox, dialog[open], [role="dialog"][data-open], [role="alertdialog"][data-open]')) return
+      if (isStudioModalOpen()) return
       if (new URLSearchParams(window.location.search).has('kit')) return
       event.preventDefault()
       setListOpen(false)
@@ -186,9 +194,13 @@ export function DeskPanes({
         aria-controls="desk-list"
         aria-label={copy.preview.list}
         title={listOpen ? copy.preview.listCollapse : copy.preview.listOpen}
-        onClick={() => setListOpen((open) => !open)}
+        onClick={() => {
+          const next = !listOpen
+          if (next && previewOverlay && previewOpen) onTogglePreview?.()
+          setListOpen(next)
+        }}
       >
-        <PanelLeft aria-hidden />
+        <DESK_MARK.panelLeft aria-hidden />
       </button>
       {listOpen ? (
         <button type="button" className="pane-list-scrim" aria-label={copy.preview.listCollapse} onClick={() => setListOpen(false)} />
@@ -209,7 +221,7 @@ export function DeskPanes({
           title={copy.preview.collapse}
           onClick={onTogglePreview}
         >
-          <X aria-hidden />
+          <DESK_MARK.close aria-hidden />
         </button>
       ) : null}
       {showStage ? stage.preview : null}

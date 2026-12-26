@@ -1,4 +1,5 @@
-import { FileText, Plus } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
+import { TOOL_MARK } from '../components/toolMarks.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { Button } from '../ui/Button'
 
@@ -22,10 +23,10 @@ export function DeskEmptyCreate({
   return (
     <div className="desk-empty">
       <div className="desk-empty-card">
-        <FileText className="desk-empty-icon" aria-hidden />
+        <DESK_MARK.fileText className="desk-empty-icon" aria-hidden />
         {title ? <p className="desk-empty-title">{title}</p> : null}
         <Button variant="primary" size="md" disabled={creating} aria-busy={creating || undefined} onClick={onCreate}>
-          <Plus className="size-3.5" aria-hidden />
+          <TOOL_MARK.insert className="size-3.5" aria-hidden />
           {copy.newManuscript}
         </Button>
         {createError ? (

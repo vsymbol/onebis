@@ -77,8 +77,19 @@ export function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
+/** 复制图片到剪贴板；浏览器不支持位图写入时退回下载，返回实际结果供界面提示。 */
+export async function copyImageFile(source: Blob | Promise<Blob>, filename: string): Promise<'copied' | 'downloaded'> {
+  try {
+    await copyPng(source)
+    return 'copied'
+  } catch {
+    downloadBlob(await source, filename)
+    return 'downloaded'
+  }
+}
+
 export function pngName(file: string): string {
-  return file.replace(/\.(svg|png|jpe?g)$/i, '.png')
+  return file.replace(/\.(svg|png|jpe?g|webp|gif)$/i, '.png')
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {

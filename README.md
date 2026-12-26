@@ -1,13 +1,7 @@
 <div align="center">
   <img src="./web/public/app-icon.png" alt="Onebis" width="128">
-
   <h1>Onebis</h1>
-
-  <p>
-    <strong>多平台稿件管理与营销工作台</strong><br>
-    <sub>公众号 · 小红书 · 知乎 · X · 抖音等 16 个平台</sub>
-  </p>
-
+  <p><strong>多平台稿件管理与营销工作台</strong><br><sub>公众号 · 小红书 · 知乎 · X · 抖音等 16 个平台</sub></p>
   <p>
     <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
@@ -16,17 +10,14 @@
     <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
     <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
   </p>
-
-  <p>
-    <sub><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="#english">English</a></sub>
-  </p>
+  <p><sub><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="#english">English</a></sub></p>
 </div>
 
 <p align="center">
   <img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">
 </p>
 
-Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工作台。
+Onebis：多平台稿件管理与营销工作台，开源且支持自建部署。
 
 它面向创作者、运营团队与营销人员：在同一套工作空间里管理多平台稿件，按目标平台的字段与预览检查内容，再把发布链接和一周数据记回同一份稿件档案。策划、稿件与发布记录不再散落在不同后台。
 
@@ -34,7 +25,7 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 
 1. **稿件统一管理**<br>集中存储多平台稿件，支持版本追踪与按平台差异化适配。
 2. **多平台适配**<br>覆盖公众号、小红书、知乎、X、抖音等 16 个平台，按各自字段与格式检查稿件。
-3. **发布流程管理**<br>按平台整理正文与素材，登记发布链接并回填一周数据；登录、直接发布与排期在路线图中。
+3. **发布流程管理**<br>按平台整理正文与素材，登记发布链接并回填一周数据；直接发布 / 排期与平台账号登录在路线图中。
 4. **开源自建部署**<br>Apache-2.0，完整代码可自行部署，稿件以普通文件保存，不依赖数据库。
 5. **AI 内容协同**<br>通过 MCP 接入 Cursor、Claude Code、Codex 等，也可在应用内接 DeepSeek、智谱 GLM、OpenRouter 或本机模型。
 6. **营销工作流支撑**<br>策划、稿件、发布记录与回填数据放在同一目录，个人和团队沿用同一套流程。
@@ -52,40 +43,14 @@ Onebis 是一款开源、支持自建部署的多平台稿件管理与营销工�
 
 ### 下载与安装
 
-<table>
-  <thead>
-    <tr>
-      <th scope="col" align="left" valign="middle" width="400">方式</th>
-      <th scope="col" align="left" valign="middle" width="450">适用环境</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">macOS Apple Silicon 安装包</a></td>
-      <td align="left" valign="middle">M 系列芯片的 Mac</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">macOS Intel 安装包</a></td>
-      <td align="left" valign="middle">Intel 芯片的 Mac</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">Windows 安装包</a></td>
-      <td align="left" valign="middle">Windows x64</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="https://github.com/vsymbol/onebis/releases">Linux AppImage</a></td>
-      <td align="left" valign="middle">Linux x64</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">npm 启动 <a href="https://www.npmjs.com/package/onebis"><img src="https://img.shields.io/npm/v/onebis" alt="npm 版本"></a></td>
-      <td align="left" valign="middle">已安装 Node.js 22.12 或更新版本</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="#从源码运行">源码运行</a></td>
-      <td align="left" valign="middle">开发者</td>
-    </tr>
-  </tbody>
-</table>
+| 方式 | 适用环境 |
+| --- | --- |
+| [macOS Apple Silicon 安装包](https://github.com/vsymbol/onebis/releases) | M 系列芯片的 Mac |
+| [macOS Intel 安装包](https://github.com/vsymbol/onebis/releases) | Intel 芯片的 Mac |
+| [Windows 安装包](https://github.com/vsymbol/onebis/releases) | Windows x64 |
+| [Linux AppImage](https://github.com/vsymbol/onebis/releases) | Linux x64 |
+| npm 启动 [![npm 版本](https://img.shields.io/npm/v/onebis)](https://www.npmjs.com/package/onebis) | 已安装 Node.js 22.12 或更新版本 |
+| [源码运行](#从源码运行) | 开发者 |
 
 > 桌面安装包是否已签名、公证，以对应版本的 Release 说明为准：未签名的 macOS 版本可能提示“无法验证开发者”，未签名的 Windows 版本可能显示 SmartScreen 提示。请只从本仓库 Releases 下载，并核对同版本的 `SHA256SUMS`（macOS 用 `shasum -a 256 -c`，Linux 用 `sha256sum -c`）；校验只能确认文件与发布时一致，不能替代签名和公证。
 
@@ -105,7 +70,7 @@ Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径�
 
 启动成功后，终端会输出带 `#access_token=…` 的完整本机地址，并用默认浏览器直接打开已解锁的工作台。页面用这个字符串换取 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除地址栏中的片段。
 
-访问令牌在首次启动时生成并存入系统钥匙串，之后每次启动复用同一条，书签、刷新和重启都不用再输入；需要让脚本或自动化使用另一条令牌时，可以在启动前设置 `ONEBIS_DESK_TOKEN`。Desk API 使用 `Authorization: Bearer <令牌>`，它与 MCP 的 `ONEBIS_MCP_TOKEN` 相互独立。
+访问令牌在首次启动时生成并保存在当前用户配置目录的本地令牌文件里（仅当前系统用户可读写），之后每次启动复用同一条，书签、刷新和重启都不用再输入；需要让脚本或自动化使用另一条令牌时，可以在启动前设置 `ONEBIS_DESK_TOKEN`。Desk API 使用 `Authorization: Bearer <令牌>`，它与 MCP 的 `ONEBIS_MCP_TOKEN` 相互独立。
 
 只需要 MCP、不需要网页工作台时：
 
@@ -144,52 +109,15 @@ npm run studio
 
 “支持”指平台稿纸、字段校验、预览和对应导出；平台发布接口在路线图中。
 
-<table>
-  <thead>
-    <tr>
-      <th scope="col" align="left" valign="middle" width="280">平台</th>
-      <th scope="col" align="left" valign="middle" width="140">稿件</th>
-      <th scope="col" align="left" valign="middle" width="430">导出形式</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="left" valign="middle">公众号</td>
-      <td align="left" valign="middle">长文</td>
-      <td align="left" valign="middle">带配图的富文本</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">小红书</td>
-      <td align="left" valign="middle">图文笔记</td>
-      <td align="left" valign="middle">正文、话题与配图</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">公众号贴图</td>
-      <td align="left" valign="middle">图文</td>
-      <td align="left" valign="middle">正文与配图</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">知乎</td>
-      <td align="left" valign="middle">回答或文章</td>
-      <td align="left" valign="middle">带标题层级、引用和列表的富文本</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">X、微博、Threads、<br>Bluesky、Mastodon、即刻</td>
-      <td align="left" valign="middle">短帖</td>
-      <td align="left" valign="middle">纯文本；图片按平台字段准备</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">少数派、V2EX、掘金、小众软件</td>
-      <td align="left" valign="middle">文章或帖子</td>
-      <td align="left" valign="middle">Markdown</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle">抖音、视频号</td>
-      <td align="left" valign="middle">视频片单</td>
-      <td align="left" valign="middle">视频、标题、说明、封面、话题和位置</td>
-    </tr>
-  </tbody>
-</table>
+| 平台 | 稿件 | 导出形式 |
+| --- | --- | --- |
+| 公众号 | 长文 | 带配图的富文本 |
+| 小红书 | 图文笔记 | 正文、话题与配图 |
+| 公众号贴图 | 图文 | 正文与配图 |
+| 知乎 | 回答或文章 | 带标题层级、引用和列表的富文本 |
+| X、微博、Threads、Bluesky、Mastodon、即刻 | 短帖 | 纯文本；图片按平台字段准备 |
+| 少数派、V2EX、掘金、小众软件 | 文章或帖子 | Markdown |
+| 抖音、视频号 | 视频片单 | 视频、标题、说明、封面、话题和位置 |
 
 每个平台的必填字段、素材限制和导出格式以编辑器及 `get_pipeline` 返回的规范为准。完整的[平台能力与数据边界](./docs/平台能力.md)逐项列出了导出、发布记录和直接发布的区别。
 
@@ -271,56 +199,18 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 ## 文档与开发
 
-<table>
-  <thead>
-    <tr>
-      <th scope="col" align="left" valign="middle" width="300">文档</th>
-      <th scope="col" align="left" valign="middle" width="550">内容</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="left" valign="middle"><a href="./docs/平台能力.md">平台能力与数据边界</a></td>
-      <td align="left" valign="middle">各平台导出、发布记录、直接发布与数据流向</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./docs/稿件台.md">稿件台</a></td>
-      <td align="left" valign="middle">界面、平台字段、版本、技能和 MCP 控制台</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./docs/MCP接入.md">MCP 接入</a></td>
-      <td align="left" valign="middle">宿主配置、工具顺序、参数示例、修订号和发布记录</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./docs/常见问题.md">常见问题</a></td>
-      <td align="left" valign="middle">启动、端口、目录权限、导出、AI 错误、备份和隐私</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./docs/外部接口.md">外部接口</a></td>
-      <td align="left" valign="middle">DeepSeek、智谱 GLM、OpenRouter 与 Ollama</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./docs/本机模型.md">本机模型</a></td>
-      <td align="left" valign="middle">Apple Silicon 上的 MLX 模型准备与运行</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./examples/README.md">示例内容</a></td>
-      <td align="left" valign="middle">随包虚构稿件和图片的使用范围</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./CHANGELOG.md">更新记录</a></td>
-      <td align="left" valign="middle">各版本的用户可见变化与尚未覆盖的平台</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="https://deepwiki.com/vsymbol/onebis">DeepWiki</a></td>
-      <td align="left" valign="middle">让 AI 检索仓库代码与文档</td>
-    </tr>
-    <tr>
-      <td align="left" valign="middle"><a href="./CONTRIBUTING.md">参与开发</a></td>
-      <td align="left" valign="middle">欢迎提交 PR；依赖、测试、验收命令、桌面构建和项目结构</td>
-    </tr>
-  </tbody>
-</table>
+| 文档 | 内容 |
+| --- | --- |
+| [平台能力与数据边界](./docs/平台能力.md) | 各平台导出、发布记录、直接发布与数据流向 |
+| [稿件台](./docs/稿件台.md) | 界面、平台字段、版本、技能和 MCP 控制台 |
+| [MCP 接入](./docs/MCP接入.md) | 宿主配置、工具顺序、参数示例、修订号和发布记录 |
+| [常见问题](./docs/常见问题.md) | 启动、端口、目录权限、导出、AI 错误、备份和隐私 |
+| [外部接口](./docs/外部接口.md) | DeepSeek、智谱 GLM、OpenRouter 与 Ollama |
+| [本机模型](./docs/本机模型.md) | Apple Silicon 上的 MLX 模型准备与运行 |
+| [示例内容](./examples/README.md) | 随包虚构稿件和图片的使用范围 |
+| [更新记录](./CHANGELOG.md) | 各版本的用户可见变化与尚未覆盖的平台 |
+| [DeepWiki](https://deepwiki.com/vsymbol/onebis) | 让 AI 检索仓库代码与文档 |
+| [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和项目结构 |
 
 ## 联系方式
 
@@ -339,7 +229,7 @@ npm ci
 npm run studio
 ```
 
-The desk opens the complete local URL with an `#access_token=` fragment in your default browser at startup. The token is created once, kept in the system keychain and reused on later launches, so bookmarks and refreshes stay unlocked; `--no-open` only prints the URL. The development server defaults to port `8800`, while the MCP endpoint stays at `http://127.0.0.1:8790/mcp` and requires its own bearer token.
+The desk opens the complete local URL with an `#access_token=` fragment in your default browser at startup. The token is created once, kept in a user-only token file in the Onebis config directory and reused on later launches, so bookmarks and refreshes stay unlocked; `--no-open` only prints the URL. The development server defaults to port `8800`, while the MCP endpoint stays at `http://127.0.0.1:8790/mcp` and requires its own bearer token.
 
 Manuscripts live in a plain content directory without a database; Onebis has no telemetry. Detailed user and MCP documentation is currently in Chinese.
 

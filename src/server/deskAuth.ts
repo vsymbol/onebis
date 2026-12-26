@@ -1,15 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { newSecret, systemSecrets, type SecretStore } from '../core/secrets.ts'
+import { newSecret, readToken } from '../core/secrets.ts'
 import { DESK_AUTH_COOKIE } from '../http.ts'
 
-const DESK_TOKEN_KEY = 'desk:access-token'
-
-/** 环境变量用于自动化和显式部署；普通启动复用系统钥匙串中的同一条令牌。 */
-export function deskToken(secrets: SecretStore = systemSecrets): string {
+/** 环境变量用于自动化和显式部署；普通启动复用本机令牌文件中的同一条令牌。 */
+export function deskToken(): string {
   const configured = process.env.ONEBIS_DESK_TOKEN?.trim()
   if (configured) return configured
-  return secrets.get(DESK_TOKEN_KEY) || newSecret(secrets, DESK_TOKEN_KEY)
+  return readToken('desk') || newSecret('desk')
 }
 
 type DeskAuthState = { token: string; digest: Buffer }

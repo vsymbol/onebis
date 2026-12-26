@@ -5,7 +5,6 @@
  */
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { systemSecrets } from '../dist/core/secrets.js'
 import { mcpAuthorization, mcpToken } from '../dist/mcpAuth.js'
 
 const endpoint = new URL(process.env.ONEBIS_MCP_URL || 'http://127.0.0.1:8790/mcp')
@@ -13,7 +12,7 @@ const health = new URL(endpoint)
 health.pathname = '/health'
 let headers
 try {
-  headers = { authorization: mcpAuthorization(mcpToken(systemSecrets, false)) }
+  headers = { authorization: mcpAuthorization(mcpToken(false)) }
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
   process.exit(1)

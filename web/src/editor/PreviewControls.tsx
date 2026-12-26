@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { cssTimeMs } from '../lib/motion.ts'
 
@@ -79,6 +79,9 @@ export function usePreviewInteraction(): PreviewInteraction {
 
 export type PreviewFeedbackKind = 'comment' | 'repost' | 'share' | 'preview'
 
+/** 互动按钮的语义类型，决定点亮后使用哪个平台的互动色。 */
+export type PreviewActionKind = 'like' | 'save' | 'love' | 'agree' | 'oppose'
+
 type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string
   icon?: ReactNode
@@ -88,6 +91,9 @@ type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   onActivate?: () => void
   feedback?: PreviewFeedbackKind
   fillActive?: boolean
+  /** 激活后替换 children 的内容，例如把零互动文案换成计数。 */
+  activeChildren?: ReactNode
+  kind?: PreviewActionKind
 }
 
 /** 所有非跳转操作统一使用真实 button；选中态和反馈由 Provider 提供。 */
@@ -101,6 +107,8 @@ export function PreviewActionButton({
   onActivate,
   feedback,
   fillActive = false,
+  activeChildren,
+  kind,
   children,
   onClick,
   ...props
@@ -127,6 +135,7 @@ export function PreviewActionButton({
       data-preview-toggle={!feedback && !onActivate && active === undefined ? 'true' : undefined}
       data-preview-action={action}
       data-preview-fill={fillActive ? 'true' : undefined}
+      data-preview-kind={kind}
       data-active={selected ? 'true' : undefined}
       onClick={(event) => {
         event.stopPropagation()
@@ -137,18 +146,18 @@ export function PreviewActionButton({
       {...props}
     >
       {icon}
-      {children}
+      {selected && activeChildren !== undefined ? activeChildren : children}
       {showLabel ? <span className="preview-action-text">{label}</span> : null}
     </button>
   )
 }
 
-export function PreviewFollowButton({ className = '', labels, action = 'author-follow' }: { className?: string; labels?: { follow: string; following: string }; action?: string }) {
+export function PreviewFollowButton({ className = '', labels, action = 'author-follow' }: { className?: string; labels?: { follow?: string; following?: string }; action?: string }) {
   const { active, toggleFollow } = usePreviewInteraction()
   const copy = useCopy().platformPreview
   const following = Boolean(active[action])
-  const followLabel = labels?.follow ?? `+${copy.follow}`
-  const followingLabel = labels?.following ?? copy.following
+  const followLabel = labels?.follow ?? copy.follow
+  const followingLabel = labels?.following ?? copy.followedLabel
   return (
     <button
       type="button"
@@ -183,7 +192,7 @@ export function PreviewFeedback() {
   // key 让连续点击同一条反馈也重新播放一次入场，像游戏里的连续命中提示。
   return notice ? (
     <span key={notice.id} className="preview-toast" role="status" data-notice-id={notice.id}>
-      <Check size={14} />
+      <DESK_MARK.check className="size-3.5" aria-hidden />
       {notice.message}
     </span>
   ) : null

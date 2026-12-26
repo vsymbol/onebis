@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Field } from '@base-ui/react/field'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Play, ShieldCheck, Square, Trash2 } from 'lucide-react'
 import { apiText } from '../../../src/locale/apiCopy.ts'
@@ -12,7 +13,6 @@ import { CapabilityRail, type CapabilityRailItem } from '../components/Capabilit
 import { ListGrip } from '../components/ListGrip.tsx'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
-import { LlmFormRow } from '../ui/LlmFormRow'
 import { cn } from '../ui/cn'
 import { DialogPopup, DialogRoot } from '../ui/Dialog.tsx'
 import { LlmRemoteDialog, type LlmRemoteTarget } from './LlmRemoteDialog.tsx'
@@ -535,31 +535,29 @@ export function LlmPage() {
 
                   {plugin ? (
                     <div className="llm-form">
-                      <LlmFormRow label={copy.llm.endpoint}>
-                        <div className="llm-val">{pluginEndpoint}</div>
-                      </LlmFormRow>
-                      <LlmFormRow label={copy.llm.modelName}>
-                        <div className="llm-val">{pluginName}</div>
-                      </LlmFormRow>
+                      <dl className="contents">
+                        <dt className="llm-lab">{copy.llm.endpoint}</dt>
+                        <dd className="llm-val">{pluginEndpoint}</dd>
+                        <dt className="llm-lab">{copy.llm.modelName}</dt>
+                        <dd className="llm-val">{pluginName}</dd>
+                      </dl>
                       <div className="llm-actions">{testButton}</div>
                       {testStatus}
                     </div>
                   ) : inspectedRemote ? (
                     <div className="llm-form" aria-label={copy.llm.remoteDetails}>
-                      <LlmFormRow label={copy.llm.remoteName}>
-                        <div className="llm-val">{inspectedRemote.name}</div>
-                      </LlmFormRow>
-                      <LlmFormRow label={copy.llm.endpoint}>
-                        <div className="llm-val llm-endpoint-address">{inspectedRemote.baseUrl}</div>
-                      </LlmFormRow>
-                      <LlmFormRow label={copy.llm.modelName}>
-                        <div className="llm-val">{inspectedRemote.model}</div>
-                      </LlmFormRow>
-                      <LlmFormRow label={copy.llm.apiKey}>
-                        <div className="llm-val">
+                      <dl className="contents">
+                        <dt className="llm-lab">{copy.llm.remoteName}</dt>
+                        <dd className="llm-val">{inspectedRemote.name}</dd>
+                        <dt className="llm-lab">{copy.llm.endpoint}</dt>
+                        <dd className="llm-val llm-endpoint-address">{inspectedRemote.baseUrl}</dd>
+                        <dt className="llm-lab">{copy.llm.modelName}</dt>
+                        <dd className="llm-val">{inspectedRemote.model}</dd>
+                        <dt className="llm-lab">{copy.llm.apiKey}</dt>
+                        <dd className="llm-val">
                           {remoteKeySet ? copy.llm.apiKeySet : copy.llm.apiKeyMissing}
-                        </div>
-                      </LlmFormRow>
+                        </dd>
+                      </dl>
                       <div className="llm-actions">
                         <Button
                           variant="secondary"
@@ -594,52 +592,51 @@ export function LlmPage() {
                       )
                     }}
                   >
-                    <LlmFormRow label={copy.llm.writeParams}>
-                      <div className="llm-control">
-                        <label className="llm-num">
-                          <span className="llm-num-label">{copy.llm.temperature}</span>
-                          <Input
-                            className="ship-input w-32"
-                            fill={false}
-                            name="temperature"
-                            type="number"
-                            min={0}
-                            max={2}
-                            step="0.1"
-                            value={temperature}
-                            placeholder={copy.llm.temperaturePlaceholder}
-                            disabled={busy}
-                            onChange={(e) => setTemperature(e.target.value)}
-                          />
-                        </label>
-                        <label className="llm-num is-wide" aria-label={copy.llm.maxTokens}>
-                          <span className="llm-num-label">{copy.llm.outputLimit}</span>
-                          <Input
-                            className="ship-input w-20"
-                            fill={false}
-                            name="maxTokens"
-                            type="number"
-                            min={1}
-                            max={8192}
-                            step={1}
-                            value={maxTokens}
-                            disabled={busy}
-                            onChange={(e) => setMaxTokens(e.target.value)}
-                          />
-                        </label>
-                        {writeDirty ? (
-                          <Button
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            className="ml-auto"
-                            disabled={busy || !writeReady}
-                          >
-                            {copy.saveAction}
-                          </Button>
-                        ) : null}
-                      </div>
-                    </LlmFormRow>
+                    <span className="llm-lab">{copy.llm.writeParams}</span>
+                    <div className="llm-control">
+                      <label className="llm-num">
+                        <span className="llm-num-label">{copy.llm.temperature}</span>
+                        <Input
+                          fill={false}
+                          className="w-32 text-right tabular-nums"
+                          name="temperature"
+                          type="number"
+                          min={0}
+                          max={2}
+                          step="0.1"
+                          value={temperature}
+                          placeholder={copy.llm.temperaturePlaceholder}
+                          disabled={busy}
+                          onChange={(e) => setTemperature(e.target.value)}
+                        />
+                      </label>
+                      <label className="llm-num is-wide" aria-label={copy.llm.maxTokens}>
+                        <span className="llm-num-label">{copy.llm.outputLimit}</span>
+                        <Input
+                          fill={false}
+                          className="w-20 text-right tabular-nums"
+                          name="maxTokens"
+                          type="number"
+                          min={1}
+                          max={8192}
+                          step={1}
+                          value={maxTokens}
+                          disabled={busy}
+                          onChange={(e) => setMaxTokens(e.target.value)}
+                        />
+                      </label>
+                      {writeDirty ? (
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="sm"
+                          className="ml-auto"
+                          disabled={busy || !writeReady}
+                        >
+                          {copy.saveAction}
+                        </Button>
+                      ) : null}
+                    </div>
                   </form>
                 </div>
               </section>
@@ -708,11 +705,12 @@ export function LlmPage() {
                           )
                         }}
                       >
-                        <LlmFormRow label={copy.llm.idle} htmlFor="llm-idle">
+                        <Field.Root className="contents">
+                          <Field.Label className="llm-lab">{copy.llm.idle}</Field.Label>
                           <div className="llm-control">
                             <Input
-                              id="llm-idle"
-                              className="ship-input"
+                              fill={false}
+                              className="w-[3.75em] text-right tabular-nums"
                               name="idleMinutes"
                               type="number"
                               min={1}
@@ -736,7 +734,7 @@ export function LlmPage() {
                               </Button>
                             ) : null}
                           </div>
-                        </LlmFormRow>
+                        </Field.Root>
                       </form>
                     ) : null}
                     <p id="llm-idle-hint" className="llm-field-hint">

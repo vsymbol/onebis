@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { takeFindSeed, setFindBarOpen, type FindSeed } from '../lib/findBar.ts'
 import { useCopy } from '../lib/locale.tsx'
@@ -223,7 +223,7 @@ export function FindBar() {
   return (
     <div className="find-bar" role="search" aria-label={copy.search.findPlaceholder}>
       <div className="find-bar-row">
-        <Search className="find-bar-icon" aria-hidden />
+        <DESK_MARK.search className="find-bar-icon" aria-hidden />
         <input
           ref={queryRef}
           type="text"
@@ -251,10 +251,10 @@ export function FindBar() {
           {query.trim() ? (matches.length ? copy.search.findCount(index + 1, matches.length) : copy.search.findEmpty) : ''}
         </span>
         <button type="button" className="icon-btn" aria-label={copy.search.previous} onClick={() => step(-1)}>
-          <ChevronUp aria-hidden />
+          <DESK_MARK.chevronUp aria-hidden />
         </button>
         <button type="button" className="icon-btn" aria-label={copy.search.next} onClick={() => step(1)}>
-          <ChevronDown aria-hidden />
+          <DESK_MARK.chevronDown aria-hidden />
         </button>
         <button
           type="button"
@@ -265,7 +265,7 @@ export function FindBar() {
           {copy.search.toggleReplace}
         </button>
         <button type="button" className="icon-btn" aria-label={copy.search.close} onClick={close}>
-          <X aria-hidden />
+          <DESK_MARK.close aria-hidden />
         </button>
       </div>
       {showReplace ? (

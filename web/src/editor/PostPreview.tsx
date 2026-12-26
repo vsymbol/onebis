@@ -15,7 +15,7 @@ import { FIELD_ANCHOR } from '../desk/outline.ts'
 import { HEAD_COVER, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import { formatXhsTopics } from '../../../src/core/xhsTopics.ts'
 import { useCopy } from '../lib/locale.tsx'
-import { PreviewActionButton, type PreviewFeedbackKind } from './PreviewControls.tsx'
+import { PreviewActionButton, type PreviewActionKind, type PreviewFeedbackKind } from './PreviewControls.tsx'
 
 export type PreviewImage = { file: string; url: string }
 
@@ -119,30 +119,33 @@ export function PreviewActions({
   type ActionItem = {
     icon: LucideIcon
     label: string
+    kind?: PreviewActionKind
     feedback?: PreviewFeedbackKind
     fillActive?: boolean
   }
   const commentItem: ActionItem = { icon: MessageCircle, label: copy.comments, feedback: 'comment' }
-  const items: ActionItem[] = kind === 'answer'
-    ? [
-        { icon: Triangle, label: copy.agree, fillActive: true },
-        ...(oppose ? [{ icon: ThumbsDown, label: copy.oppose, fillActive: true }] : []),
-        ...(save ? [{ icon: Star, label: copy.save, fillActive: true }] : []),
-        ...(comment ? [commentItem] : []),
-      ]
-    : [
-        { icon: ThumbsUp, label: copy.like, fillActive: true },
-        ...(comment ? [commentItem] : []),
-        ...(save ? [{ icon: Bookmark, label: copy.save, fillActive: true }] : []),
-      ]
+  const optional = (show: boolean | undefined, item: ActionItem): ActionItem[] => show ? [item] : []
+  const answerItems: ActionItem[] = [
+    { icon: Triangle, label: copy.agree, kind: 'agree', fillActive: true },
+    ...optional(oppose, { icon: ThumbsDown, label: copy.oppose, kind: 'oppose', fillActive: true }),
+    ...optional(save, { icon: Star, label: copy.save, kind: 'save', fillActive: true }),
+    ...optional(comment, commentItem),
+  ]
+  const articleItems: ActionItem[] = [
+    { icon: ThumbsUp, label: copy.like, kind: 'like', fillActive: true },
+    ...optional(comment, commentItem),
+    ...optional(save, { icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }),
+  ]
+  const items = kind === 'answer' ? answerItems : articleItems
   return (
     <div className={`preview-actions preview-actions-${kind}`} aria-label={copy.actions}>
-      {items.map(({ icon: Icon, label, feedback, fillActive }) => (
+      {items.map(({ icon: Icon, label, kind: actionKind, feedback, fillActive }) => (
         <PreviewActionButton
           key={label}
           label={label}
           icon={<Icon size={17} aria-hidden />}
           action={`article-${kind}-${label}`}
+          kind={actionKind}
           showLabel={showLabels}
           feedback={feedback}
           fillActive={fillActive}

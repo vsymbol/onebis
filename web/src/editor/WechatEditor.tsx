@@ -1,19 +1,21 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { Field } from '@base-ui/react/field'
 import type { Stage } from '../../../src/core/status.ts'
 import type { ArticleDetail, ArticleDoc, ArticlePatch } from '../lib/http.ts'
-import { apiText } from '../../../src/locale/apiCopy.ts'
-import { getLocale, useCopy } from '../lib/locale.tsx'
+import { useCopy } from '../lib/locale.tsx'
 import { DIGEST_MAX } from '../../../src/core/digestLimit.ts'
 import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
 import { articleTextLength, renderStudioBlockEntries, type Block } from '../../../src/core/blocks.ts'
 import type { ImagePixelSize } from '../../../src/core/imageSize.ts'
-import { ArticleBodyFields, BodyCard, Field } from '../pages/ArticleBodyFields'
+import { ArticleBodyFields, BodyCard } from '../pages/ArticleBodyFields'
+import { FieldCard } from './FieldCard.tsx'
 import { LlmFieldWrite } from '../components/LlmFieldWrite.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { isOverlayBlur } from '../components/LeaveDirty.tsx'
-import { ImageLightbox, ZoomImg } from '../components/ImageLightbox.tsx'
+import { ImageLightbox } from '../components/ImageLightbox.tsx'
+import { COVER_ACCEPT, ImageField } from '../components/ImageField.tsx'
 import { ShipPanel } from '../components/ShipPanel.tsx'
-import { copyPng } from '../lib/shipPng.ts'
+import { copyImageUrl } from '../lib/imageCopy.ts'
 import { ReaderPreview } from './ReaderPreview.tsx'
 import { keepId } from './previewSync.ts'
 import type { PreviewBodyBlock } from './PreviewArticle.tsx'
@@ -77,6 +79,7 @@ export function WechatEditor({
     editScrollRef,
     canUndo,
     canRedo,
+    coverArt,
     coverSrc,
     file,
     saving,
@@ -99,8 +102,9 @@ export function WechatEditor({
     saveNow,
     retry,
     generated,
+    meta,
+    applyMeta,
     noteGenerated,
-    copyFigure,
     copyFullArticle,
     dirty,
     articleReady,
@@ -186,7 +190,7 @@ export function WechatEditor({
         <div className="pane-doc pane-doc-ship" ref={editRef}>
           <DocHeader
             extra={copyArticle}
-            status={<ManuscriptStatus segments={textStatus(copy, charCount)} />}
+            footer={<ManuscriptStatus segments={textStatus(copy, charCount)} />}
             file={file}
             saving={saving}
             savedAt={savedAt}
@@ -226,7 +230,7 @@ export function WechatEditor({
             {article.watermark ? <p className="watermark">{copy.wechat.notReference}</p> : null}
             <div className="body-edit">
               <BodyCard name={copy.field.title} tone="head" lockReason={copy.headLock.title}>
-                <Field
+                <FieldCard
                   onIssueJump={() => reveal(HEAD_TITLE)}
                   tools={
                     <LlmFieldWrite
@@ -273,10 +277,30 @@ export function WechatEditor({
                       void saveNow()
                     }}
                   />
-                </Field>
+                </FieldCard>
               </BodyCard>
+              <ArticleBodyFields
+                line="wechat"
+                articleId={article.id}
+                blocks={draft}
+                locked={locked}
+                write={write}
+                onChange={applyDraft}
+                onSeek={seek}
+                onZoom={setZoomSrc}
+                onCommit={commitBody}
+                onJump={reveal}
+                savedAnchor={flash.anchor}
+                focusAnchor={focus}
+                imageSizes={imageSizes}
+                generated={generated}
+                onGenerated={noteGenerated}
+                scrollRef={editScrollRef}
+                bodyApiRef={bodyApiRef}
+                scrollSaveKey={scrollSaveKey}
+              />
               <BodyCard name={copy.field.digest} tone="head" lockReason={copy.headLock.digest}>
-                <Field
+                <FieldCard
                   onIssueJump={() => reveal(HEAD_DIGEST)}
                   tools={
                     <LlmFieldWrite
@@ -313,52 +337,57 @@ export function WechatEditor({
                       void saveNow()
                     }}
                   />
-                </Field>
+                </FieldCard>
               </BodyCard>
-              <BodyCard name={copy.platformField.label.sourceUrl} tone="gray">
-                <Field>
-                  <div data-edit="head.sourceUrl">
+              <BodyCard name={copy.field.cover} tone="figure" lockReason={copy.headLock.cover}>
+                <FieldCard>
+                  <ImageField
+                    line="wechat"
+                    id={article.id}
+                    value={coverArt}
+                    src={coverSrc}
+                    accept={COVER_ACCEPT}
+                    ratio="2.35 / 1"
+                    fit="cover"
+                    width={article.cover?.width}
+                    height={article.cover?.height}
+                    fetchPriority="high"
+                    dataEdit={HEAD_COVER}
+                    label={copy.platformField.label.cover}
+                    pickLabel={copy.platformField.uploadCover}
+                    note={meta.coverNote}
+                    notePrefix={`${copy.platformField.label.cover} · `}
+                    busy={busy}
+                    onZoom={setZoomSrc}
+                    onImageSeek={() => seek(HEAD_COVER)}
+                    onNoteChange={(text) => applyMeta((current) => ({ ...current, coverNote: text }))}
+                    onNoteCommit={() => void saveNow()}
+                    onCopy={() => copyImageUrl(coverSrc, coverArt)}
+                    onUploaded={(file) => saveMeta({ cover: { art: file } }, copy.platformField.label.cover)}
+                    onRemove={() => saveMeta({ cover: null }, copy.platformField.label.cover)}
+                  />
+                </FieldCard>
+              </BodyCard>
+              <div className="publish-settings publish-settings-single">
+                <Field.Root className="publish-setting">
+                  <Field.Label className="publish-setting-label" htmlFor={`wechat-source-${article.id}`}>
+                    {copy.platformField.label.sourceUrl}
+                  </Field.Label>
+                  <div className="publish-setting-control">
                     <input
+                      id={`wechat-source-${article.id}`}
                       className="ship-input"
                       aria-label={copy.platformField.label.sourceUrl}
                       type="url"
                       value={sourceUrl}
                       placeholder={copy.platformField.placeholder.sourceUrl}
+                      data-edit="head.sourceUrl"
                       onChange={(event) => applySourceUrl(event.target.value)}
                       onBlur={() => void saveNow()}
                     />
                   </div>
-                </Field>
-              </BodyCard>
-              <CopyFigure
-                src={coverSrc}
-                busy={busy}
-                width={article.cover?.width}
-                height={article.cover?.height}
-                onZoom={setZoomSrc}
-                onSeek={() => seek(HEAD_COVER)}
-                onCopy={() => copyCoverFile(coverSrc)}
-              />
-              <ArticleBodyFields
-                articleId={article.id}
-                blocks={draft}
-                locked={locked}
-                copyEnabled={articleReady}
-                write={write}
-                onChange={applyDraft}
-                onSeek={seek}
-                onZoom={setZoomSrc}
-                onCopyImage={copyFigure}
-                onCommit={commitBody}
-                onJump={reveal}
-                savedAnchor={flash.anchor}
-                imageSizes={imageSizes}
-                generated={generated}
-                onGenerated={noteGenerated}
-                scrollRef={editScrollRef}
-                bodyApiRef={bodyApiRef}
-                scrollSaveKey={scrollSaveKey}
-              />
+                </Field.Root>
+              </div>
               <div data-edit={FIELD_ANCHOR.ship}>
                 <ShipPanel line="wechat" meta={article} saving={locked} onSave={(patch, field) => void saveMeta(patch, field)} />
               </div>
@@ -443,64 +472,4 @@ function WechatPreview({
     ],
   )
   return <ReaderPreview {...preview} bodyBlocks={bodyBlocks} />
-}
-
-async function copyCoverFile(src: string): Promise<'copied'> {
-  await copyPng(
-    fetch(src).then(async (res) => {
-      if (!res.ok) throw new Error(apiText(getLocale(), 'coverNotReady'))
-      return res.blob()
-    }),
-  )
-  return 'copied'
-}
-
-function CopyFigure({
-  src,
-  busy,
-  width,
-  height,
-  onZoom,
-  onSeek,
-  onCopy,
-}: {
-  src: string
-  busy: boolean
-  width?: number
-  height?: number
-  onZoom: (src: string) => void
-  onSeek: () => void
-  onCopy: () => Promise<'copied' | 'downloaded'>
-}) {
-  const copy = useCopy()
-  return (
-    <BodyCard
-      name={copy.field.cover}
-      tone="figure"
-      lockReason={copy.headLock.cover}
-      copy={{ disabled: busy, onCopy }}
-    >
-      <Field>
-        {src ? (
-          <ZoomImg
-            className="ship-figure"
-            src={src}
-            data-edit={HEAD_COVER}
-            tabIndex={0}
-            fetchPriority="high"
-            decoding="async"
-            width={width}
-            height={height}
-            onZoom={onZoom}
-            onClick={onSeek}
-            onFocus={onSeek}
-          />
-        ) : (
-          <p className="ship-figure" data-edit={HEAD_COVER}>
-            {copy.coverEmpty}
-          </p>
-        )}
-      </Field>
-    </BodyCard>
-  )
 }

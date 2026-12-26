@@ -1,4 +1,4 @@
-import { ChevronRight, Lock } from 'lucide-react'
+import { DESK_MARK } from '../components/deskMarks.tsx'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   REVISION_HISTORY_LIMIT,
@@ -318,7 +318,7 @@ export function RevisionPanel({ revisions, now = Date.now() }: { revisions: Revi
                           onClick={() => revisions.select(row.id)}
                         >
                           <span className="revision-version-when">{formatWhen(row.at, now, copy.revisions)}</span>
-                          <ChevronRight className="revision-version-chevron" aria-hidden />
+                          <DESK_MARK.chevronRight className="revision-version-chevron" aria-hidden />
                         </button>
                       ) : (
                         <div className="revision-version-hit is-static">
@@ -328,7 +328,7 @@ export function RevisionPanel({ revisions, now = Date.now() }: { revisions: Revi
                       <div className="revision-version-aside">
                         {row.name ? (
                           <p className="revision-version-name">
-                            <Lock className="revision-version-lock" aria-label={copy.revisions.locked} />
+                            <DESK_MARK.lock className="revision-version-lock" aria-label={copy.revisions.locked} />
                             <span>{row.name}</span>
                           </p>
                         ) : null}

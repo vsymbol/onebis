@@ -9,6 +9,7 @@ import { CHANNEL_KIT_MODULE_ORDER, KIT_QUERY, channelKitSpec, parseKitQuery, wit
 import { platformKitSections } from '../lib/channelKitData.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { platformKitQuery } from '../lib/query.ts'
+import { isStudioModalOpen } from '../lib/modalOpen.ts'
 
 export type ChannelFrame = {
   spine: ReactNode
@@ -69,7 +70,7 @@ export function useChannelDesk({
       if (event.key !== 'Escape' || event.isComposing) return
       const target = event.target
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (document.querySelector('.lightbox, dialog[open], [role="dialog"][data-open], [role="alertdialog"][data-open]')) return
+      if (isStudioModalOpen()) return
       event.preventDefault()
       setParams(withKitParam(params, null))
     }

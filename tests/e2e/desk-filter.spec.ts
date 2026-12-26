@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { e2eContentRoot } from './contentRootPath.ts'
+import { e2eOrigin } from './origin.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 const IDS = ['901', '902', '903'] as const
 
@@ -53,7 +55,7 @@ test.describe('筛选切换后的中栏', () => {
   test.afterAll(dropArticles)
 
   test('空筛选切到有稿的筛选会直接打开最新一篇，不再停在加载骨架', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
 
     const empty = page.locator('.pane-doc')
@@ -73,7 +75,7 @@ test.describe('筛选切换后的中栏', () => {
   })
 
   test('空筛选切到「全部」也会收敛到最新一篇', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toBeVisible()
     await expect(page.locator('.pane-doc')).not.toContainText('这个阶段还没有稿件')
@@ -123,27 +125,43 @@ test.describe('筛选切换后的中栏', () => {
     await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
   })
 
-  test('新建动态后直接聚焦正文，不停留在管理名称', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+  test('新建动态后直接聚焦正文，不停留在管理名称', async ({ page, request }) => {
+    await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/x', { waitUntil: 'domcontentloaded' })
-    await page.locator('.pane-list').getByRole('button', { name: '新建稿件' }).click()
+    // 打开渠道会先自动进入一篇稿件；等地址落定再新建，避免和新建后的跳转抢地址。
     await expect(page).toHaveURL(/\/x\/posts\/[^/?]+$/)
-    const body = page.getByRole('textbox', { name: '正文', exact: true })
-    await expect(body).toBeFocused()
-    await body.fill('新建后直接写下的内容')
-    await expect.poll(async () => {
-      const response = await page.request.get(`/api/x/${encodeURIComponent(page.url().split('/').pop() ?? '')}`)
-      return response.ok() ? (await response.json()).body : ''
-    }).toBe('新建后直接写下的内容')
+    const beforeUrl = page.url()
+    await page.locator('.pane-list').getByRole('button', { name: '新建稿件' }).click()
+    await expect.poll(() => page.url()).not.toBe(beforeUrl)
+    await expect(page).toHaveURL(/\/x\/posts\/[^/?]+$/)
+    const createdId = decodeURIComponent(page.url().split('/').pop() ?? '')
+    try {
+      const body = page.getByRole('textbox', { name: '正文', exact: true })
+      await expect(body).toBeFocused()
+      await body.fill('新建后直接写下的内容')
+      await expect.poll(async () => {
+        const response = await page.request.get(`/api/x/${encodeURIComponent(createdId)}`)
+        return response.ok() ? (await response.json()).body : ''
+      }).toBe('新建后直接写下的内容')
+    } finally {
+      await page.close()
+      await request.delete(`/api/x/${encodeURIComponent(createdId)}`, { headers: { origin: e2eOrigin() } }).catch(() => undefined)
+    }
   })
 
-  test('空态的新建入口能直接建出稿件并打开', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+  test('空态的新建入口能直接建出稿件并打开', async ({ page, request }) => {
+    await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
     await page.locator('.pane-doc').getByRole('button', { name: '新建稿件' }).click()
     await expect(page).toHaveURL(/\/wechat\/articles\/[^/?]+$/)
     expect(page.url()).not.toMatch(/\/90[123]$/)
-    await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
-    await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toHaveCount(0)
+    const createdId = decodeURIComponent(page.url().split('/').pop() ?? '')
+    try {
+      await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
+      await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toHaveCount(0)
+    } finally {
+      await page.close()
+      await request.delete(`/api/articles/${encodeURIComponent(createdId)}`, { headers: { origin: e2eOrigin() } }).catch(() => undefined)
+    }
   })
 })

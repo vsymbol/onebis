@@ -1,8 +1,9 @@
+import { Dialog } from '@base-ui/react/dialog'
 import { type ImgHTMLAttributes, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { imageFileName } from '../editor/PreviewFrame.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { cssEasing, cssTimeMs, prefersReducedMotion } from '../lib/motion.ts'
+import { ModalMarker } from '../ui/ModalMarker.tsx'
 
 /** 被双击缩略图的视口矩形，用来做灯箱的共享元素 FLIP 起点与回缩终点。 */
 export type ZoomOrigin = { left: number; top: number; width: number; height: number }
@@ -145,31 +146,27 @@ export function ImageLightbox({ src, onClose }: { src: string; onClose: () => vo
     anim.finished.then(once, once)
   }, [closing])
 
-  useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') requestClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = prev
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [requestClose])
-
-  return createPortal(
-    <div
-      ref={rootRef}
-      className={closing ? 'lightbox is-closing' : 'lightbox'}
-      role="dialog"
-      aria-modal="true"
-      aria-label={copy.preview.zoom}
-      onClick={requestClose}
+  return (
+    // 挂载即打开：Esc / 点按经 onOpenChange 转给 requestClose，等 WAAPI 退场结束后由父级卸载。
+    <Dialog.Root
+      open
+      onOpenChange={(next) => {
+        if (!next) requestClose()
+      }}
     >
-      <img ref={imgRef} src={src} alt="" />
-    </div>,
-    document.body,
+      <Dialog.Portal>
+        <Dialog.Popup
+          ref={rootRef}
+          className={closing ? 'lightbox is-closing' : 'lightbox'}
+          aria-modal="true"
+          aria-label={copy.preview.zoom}
+          onClick={requestClose}
+        >
+          <ModalMarker />
+          <img ref={imgRef} src={src} alt="" />
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }
 

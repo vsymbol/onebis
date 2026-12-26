@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import { PREVIEW_FAR_DISTANCE, PREVIEW_ROLE, previewRolesFor, type PreviewRole } from '../../../src/core/preview.ts'
+import { PREVIEW_FAR_DISTANCE, previewRolesFor, type PreviewRole } from '../../../src/core/preview.ts'
 
 const PREVIEW_HOST = '.phone-body, .outbox-block-body, .phone, .preview-stage, .pane-preview'
 
@@ -77,6 +77,14 @@ function motionToken(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
+/** 构建后的时长令牌可能是 `.18s` 或 `180ms`，统一换算成毫秒。 */
+function motionMs(name: string, fallback: number): number {
+  const raw = motionToken(name)
+  const value = Number.parseFloat(raw)
+  if (!Number.isFinite(value) || value <= 0) return fallback
+  return raw.endsWith('s') && !raw.endsWith('ms') ? value * 1000 : value
+}
+
 /** scrollTop 不能直接做动画。用一段不可见的动画读出光学曲线的进度，再写滚动位置。 */
 function easePreviewScroll(scroller: HTMLElement, target: number) {
   const token = scrollToken
@@ -90,7 +98,7 @@ function easePreviewScroll(scroller: HTMLElement, target: number) {
     document.body.append(scrollClock)
   }
   for (const running of scrollClock.getAnimations()) running.cancel()
-  const duration = Number.parseFloat(motionToken('--duration-sync')) || 180
+  const duration = motionMs('--duration-sync', 180)
   const easing = motionToken('--ease-effect') || 'ease-out'
   const anim = scrollClock.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing, fill: 'forwards' })
   const step = () => {
@@ -178,7 +186,7 @@ function playSceneFallback(scene: HTMLElement, direction: PreviewDirection) {
       { opacity: 1, transform: 'translateX(0)' },
     ],
     {
-      duration: Number.parseFloat(motionToken('--duration-enter')) || 220,
+      duration: motionMs('--duration-enter', 220),
       easing: motionToken('--ease-effect') || 'cubic-bezier(0.22, 1, 0.36, 1)',
     },
   )
@@ -392,28 +400,17 @@ function sourceBrick(field: HTMLElement): HTMLElement {
   return row instanceof HTMLElement ? row : field
 }
 
-function previewScrollScale(scroller: HTMLElement): number {
-  const phone = scroller.closest('.device-phone')
+function previewZoomOf(el: Element): number {
+  const phone = el.closest('.device-phone')
   const zoom = phone ? Number.parseFloat(getComputedStyle(phone).zoom) : 1
   return Number.isFinite(zoom) && zoom > 0 ? zoom : 1
 }
 
-const exactLayoutTimers = new WeakMap<HTMLElement, number>()
-
-/** content-visibility 的占位高度只用于滚动条估算；对齐前后短暂按真实高度排版。 */
-function holdExactPreviewLayout(scroller: HTMLElement) {
-  const previous = exactLayoutTimers.get(scroller)
-  if (previous !== undefined) window.clearTimeout(previous)
-  scroller.classList.add('is-layout-exact')
-  const duration = (Number.parseFloat(motionToken('--duration-sync')) || 180) + 80
-  exactLayoutTimers.set(scroller, window.setTimeout(() => {
-    scroller.classList.remove('is-layout-exact')
-    exactLayoutTimers.delete(scroller)
-  }, duration))
+function previewScrollScale(scroller: HTMLElement): number {
+  return previewZoomOf(scroller)
 }
 
 function alignTops(scroller: HTMLElement, source: HTMLElement, target: HTMLElement, ease = false) {
-  holdExactPreviewLayout(scroller)
   const sourceBox = source.getBoundingClientRect()
   const targetBox = target.getBoundingClientRect()
   const viewportHeight = scroller.getBoundingClientRect().height
@@ -437,10 +434,13 @@ function alignTops(scroller: HTMLElement, source: HTMLElement, target: HTMLEleme
   easePreviewScroll(scroller, scroller.scrollTop + delta)
 }
 
-/** 选区高亮沿用 Markdown Preview Enhanced 0.8.41 的 CSS Custom Highlight，只铺颜色，不改预览节点。 */
-const PREVIEW_SELECTION = 'preview-source-selection'
-
+/** 聚焦外框只描边不铺底：hits 记来源，外框挂在整块砖所在的父容器上，按砖里看得见的内容量出四边留白。 */
 let markedFocus: HTMLElement[] = []
+/** 当前带 data-focused-brick 状态的砖；外框观察器另记在 frameWatched。 */
+let markedBrick: HTMLElement | null = null
+/** 预览里当前聚焦状态的纯状态属性，只供逻辑和测试定位，不参与样式。 */
+const FOCUSED_ATTR = 'data-focused'
+const FOCUSED_BRICK_ATTR = 'data-focused-brick'
 
 type PaintedSelection = {
   field: HTMLElement
@@ -448,20 +448,318 @@ type PaintedSelection = {
   hits: HTMLElement[]
 }
 
-// 连续改字时预览节点通常没变。重建 Range/Highlight 会让浏览器同步重排右栏，
-// 即使高亮范围完全相同也一样；按预览根保留上一次结果，节点被替换后再重建。
+// 连续改字时预览节点通常没变。每次重新查询、排序和增删 class 都会让一个输入任务
+// 多出上百毫秒；按预览根保留上一次结果，节点被替换后再重来。
 const paintedSelections = new WeakMap<HTMLElement, PaintedSelection>()
 
 function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boolean {
   return a.length === b.length && a.every((el, index) => el === b[index])
 }
 
+type FrameBox = { top: number; bottom: number; left: number; right: number }
+
+/** 外框外沿到可见内容四边统一留 10 像素；含 2 像素描边后内侧到文字约 8 像素。 */
+const FRAME_GAP = 10
+const FRAME_VARS = ['--scope-frame-top', '--scope-frame-right', '--scope-frame-bottom', '--scope-frame-left'] as const
+/** 在预览里自己画出可见面的元素。 */
+const PAINTED_TAGS = new Set(['IMG', 'VIDEO', 'CANVAS', 'SVG', 'IFRAME', 'HR', 'TABLE', 'INPUT', 'TEXTAREA', 'SELECT'])
+
+/** 颜色是否真正落笔（兼容 transparent 与 rgba/oklch 等带 alpha 的写法）。 */
+function paints(color: string): boolean {
+  if (!color || color === 'transparent') return false
+  const func = /^rgba?\(([^)]+)\)$/.exec(color)
+  if (func) {
+    const parts = func[1].split(/[\s,/]+/).filter(Boolean)
+    return parts.length < 4 || Number.parseFloat(parts[3]) > 0
+  }
+  const alpha = /\/\s*([\d.]+)(%?)\s*\)$/.exec(color)
+  return !alpha || Number.parseFloat(alpha[1]) > 0
+}
+
+let frameHost: HTMLElement | null = null
+let frameWatched: { brick: HTMLElement; host: HTMLElement } | null = null
+let frameRefresh = 0
+let frameSizes: ResizeObserver | null = null
+let frameMutations: MutationObserver | null = null
+
+function clearFrameHost() {
+  if (!frameHost) return
+  frameHost.classList.remove('scope-frame-host')
+  for (const name of FRAME_VARS) frameHost.style.removeProperty(name)
+  frameHost = null
+}
+
+function clearFocusFrame() {
+  clearFrameHost()
+  frameSizes?.disconnect()
+  frameMutations?.disconnect()
+  frameWatched = null
+  if (frameRefresh) window.cancelAnimationFrame(frameRefresh)
+  frameRefresh = 0
+}
+
+function scheduleFrameFit() {
+  if (frameRefresh) return
+  frameRefresh = window.requestAnimationFrame(() => {
+    frameRefresh = 0
+    if (frameWatched?.brick.isConnected) fitFocusFrame(frameWatched.brick)
+  })
+}
+
+/**
+ * 外框不挂在砖自己身上：砖可能是在流里的文字片段（链接、加粗词），也可能自带平台装饰伪元素（少数派引用块的竖线和引号）。
+ * 把外框画在砖的父容器上，按砖里真正看得见的内容（文字行、配图、边框与伪元素装饰）算出一个包围盒，四边等距外扩。
+ */
+function focusFrameHost(brick: HTMLElement): HTMLElement | null {
+  const scroller = brick.closest('.device-screen-content')
+  for (let host = brick.parentElement; host && host !== scroller && host !== brick.ownerDocument.body; host = host.parentElement) {
+    const after = getComputedStyle(host, '::after').content
+    if (after !== 'none' && after !== 'normal') continue
+    const style = getComputedStyle(host)
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') return host
+  }
+  return null
+}
+
+/** 砖里看得见的内容的并集，用视口坐标表示。没有可见内容时返回 null。 */
+function visibleBounds(brick: HTMLElement): FrameBox | null {
+  const scale = previewZoomOf(brick)
+  const doc = brick.ownerDocument
+  const styles = new Map<Element, CSSStyleDeclaration>()
+  const styleOf = (el: Element) => {
+    let style = styles.get(el)
+    if (!style) {
+      style = getComputedStyle(el)
+      styles.set(el, style)
+    }
+    return style
+  }
+  // 超出带 overflow 的祖先前只算看得见的部分（代码块横向滚动、按行截断的标题）。
+  const clip = (from: Element, box: FrameBox): FrameBox | null => {
+    const next = { ...box }
+    for (let node: Element | null = from; node; node = node.parentElement) {
+      const style = styleOf(node)
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+        const rect = node.getBoundingClientRect()
+        if (style.overflowX !== 'visible') {
+          next.left = Math.max(next.left, rect.left + (parseFloat(style.borderLeftWidth) || 0) * scale)
+          next.right = Math.min(next.right, rect.right - (parseFloat(style.borderRightWidth) || 0) * scale)
+        }
+        if (style.overflowY !== 'visible') {
+          next.top = Math.max(next.top, rect.top + (parseFloat(style.borderTopWidth) || 0) * scale)
+          next.bottom = Math.min(next.bottom, rect.bottom - (parseFloat(style.borderBottomWidth) || 0) * scale)
+        }
+        if (next.right <= next.left || next.bottom <= next.top) return null
+      }
+      if (node === brick) break
+    }
+    return next
+  }
+  let bounds: FrameBox | null = null
+  let leftEdge = Number.POSITIVE_INFINITY
+  let rightEdge = Number.NEGATIVE_INFINITY
+  const add = (from: Element, box: FrameBox) => {
+    const clipped = clip(from, box)
+    if (!clipped) return
+    bounds = bounds
+      ? {
+          top: Math.min(bounds.top, clipped.top),
+          bottom: Math.max(bounds.bottom, clipped.bottom),
+          left: Math.min(bounds.left, clipped.left),
+          right: Math.max(bounds.right, clipped.right),
+        }
+      : clipped
+  }
+  const addBorders = (el: Element, style: CSSStyleDeclaration, box: FrameBox) => {
+    const top = (parseFloat(style.borderTopWidth) || 0) * scale
+    const right = (parseFloat(style.borderRightWidth) || 0) * scale
+    const bottom = (parseFloat(style.borderBottomWidth) || 0) * scale
+    const left = (parseFloat(style.borderLeftWidth) || 0) * scale
+    if (top > 0 && paints(style.borderTopColor)) add(el, { left: box.left, right: box.right, top: box.top, bottom: box.top + top })
+    if (right > 0 && paints(style.borderRightColor)) add(el, { left: box.right - right, right: box.right, top: box.top, bottom: box.bottom })
+    if (bottom > 0 && paints(style.borderBottomColor)) add(el, { left: box.left, right: box.right, top: box.bottom - bottom, bottom: box.bottom })
+    if (left > 0 && paints(style.borderLeftColor)) add(el, { left: box.left, right: box.left + left, top: box.top, bottom: box.bottom })
+  }
+  const addPseudo = (el: Element, pseudo: '::before' | '::after') => {
+    const style = getComputedStyle(el, pseudo)
+    const content = style.content
+    if (content === 'none' || content === 'normal' || style.display === 'none' || style.visibility === 'hidden') return
+    const empty = content === '""' || content === "''"
+    if (style.position === 'absolute' || style.position === 'fixed') {
+      if (style.position === 'fixed') return
+      let block: Element | null = el
+      while (block && styleOf(block).position === 'static') block = block.parentElement
+      if (!block) return
+      const blockStyle = styleOf(block)
+      const blockRect = block.getBoundingClientRect()
+      const base = {
+        left: blockRect.left + (parseFloat(blockStyle.borderLeftWidth) || 0) * scale,
+        top: blockRect.top + (parseFloat(blockStyle.borderTopWidth) || 0) * scale,
+        right: blockRect.right - (parseFloat(blockStyle.borderRightWidth) || 0) * scale,
+        bottom: blockRect.bottom - (parseFloat(blockStyle.borderBottomWidth) || 0) * scale,
+      }
+      const px = (name: string) => {
+        const value = Number.parseFloat(style.getPropertyValue(name))
+        return Number.isFinite(value) ? value * scale : Number.NaN
+      }
+      const width = px('width')
+      const height = px('height')
+      const borderBox = style.boxSizing === 'border-box'
+      const border = { l: px('border-left-width') || 0, r: px('border-right-width') || 0, t: px('border-top-width') || 0, b: px('border-bottom-width') || 0 }
+      const padding = { l: px('padding-left') || 0, r: px('padding-right') || 0, t: px('padding-top') || 0, b: px('padding-bottom') || 0 }
+      const boxW = Number.isFinite(width) ? width + (borderBox ? 0 : padding.l + padding.r + border.l + border.r) : Number.NaN
+      const boxH = Number.isFinite(height) ? height + (borderBox ? 0 : padding.t + padding.b + border.t + border.b) : Number.NaN
+      const left = px('left')
+      const right = px('right')
+      const top = px('top')
+      const bottom = px('bottom')
+      let x: number
+      let w: number
+      if (Number.isFinite(left)) {
+        x = base.left + left
+        w = Number.isFinite(boxW) ? boxW : Number.isFinite(right) ? base.right - right - x : Number.NaN
+      } else if (Number.isFinite(right) && Number.isFinite(boxW)) {
+        w = boxW
+        x = base.right - right - w
+      } else return
+      let y: number
+      let h: number
+      if (Number.isFinite(top)) {
+        y = base.top + top
+        h = Number.isFinite(boxH) ? boxH : Number.isFinite(bottom) ? base.bottom - bottom - y : Number.NaN
+      } else if (Number.isFinite(bottom) && Number.isFinite(boxH)) {
+        h = boxH
+        y = base.bottom - bottom - h
+      } else return
+      if (!(w > 0) || !(h > 0)) return
+      const bgPaint = paints(style.backgroundColor) || style.backgroundImage !== 'none'
+      if (empty && !bgPaint && border.l + border.r + border.t + border.b === 0) return
+      const clipToken = style.backgroundClip.split(',')[0]?.trim()
+      const contentClip = bgPaint && clipToken === 'content-box'
+      const paddingClip = bgPaint && clipToken === 'padding-box'
+      const x1 = x + (contentClip ? border.l + padding.l : paddingClip ? border.l : 0)
+      const x2 = x + w - (contentClip ? border.r + padding.r : paddingClip ? border.r : 0)
+      const y1 = y + (contentClip ? border.t + padding.t : paddingClip ? border.t : 0)
+      const y2 = y + h - (contentClip ? border.b + padding.b : paddingClip ? border.b : 0)
+      if (x2 > x1 && y2 > y1) add(block, { left: x1, right: x2, top: y1, bottom: y2 })
+      return
+    }
+    if (empty) return
+    // 在流里的伪元素（知乎列表用 table-cell 的 ::before 画序号）与文字同一行，只并入它的横向起点。
+    const rect = el.getBoundingClientRect()
+    const own = styleOf(el)
+    if (pseudo === '::before') {
+      leftEdge = Math.min(leftEdge, rect.left + ((parseFloat(own.borderLeftWidth) || 0) + (parseFloat(own.paddingLeft) || 0)) * scale)
+    } else {
+      rightEdge = Math.max(rightEdge, rect.right - ((parseFloat(own.borderRightWidth) || 0) + (parseFloat(own.paddingRight) || 0)) * scale)
+    }
+  }
+  const elements: Element[] = [brick, ...brick.querySelectorAll('*')]
+  for (const el of elements) {
+    const style = styleOf(el)
+    if (style.display === 'none' || style.visibility === 'hidden') continue
+    const rect = el.getBoundingClientRect()
+    const box = { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+    if (PAINTED_TAGS.has(el.tagName) || paints(style.backgroundColor) || style.backgroundImage !== 'none' || style.boxShadow !== 'none') {
+      add(el, box)
+    }
+    addBorders(el, style, box)
+    addPseudo(el, '::before')
+    addPseudo(el, '::after')
+    if (el.tagName === 'LI' && style.listStyleType !== 'none') {
+      const edge = rect.left + (parseFloat(style.borderLeftWidth) || 0) * scale + (parseFloat(style.paddingLeft) || 0) * scale
+      if (style.listStylePosition === 'inside') leftEdge = Math.min(leftEdge, edge)
+      else leftEdge = Math.min(leftEdge, edge - (parseFloat(style.fontSize) || 16) * 1.4 * scale)
+    }
+  }
+  const walker = doc.createTreeWalker(brick, NodeFilter.SHOW_TEXT)
+  const range = doc.createRange()
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text
+    if (!text.data.trim()) continue
+    const parent = text.parentElement
+    if (!parent) continue
+    const style = styleOf(parent)
+    if (style.display === 'none' || style.visibility === 'hidden') continue
+    range.selectNodeContents(text)
+    for (const rect of range.getClientRects()) {
+      if (rect.width > 0 && rect.height > 0) add(parent, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right })
+    }
+  }
+  if (!bounds) return null
+  const box: FrameBox = bounds
+  if (leftEdge < Number.POSITIVE_INFINITY) box.left = Math.min(box.left, leftEdge)
+  if (rightEdge > Number.NEGATIVE_INFINITY) box.right = Math.max(box.right, rightEdge)
+  return box
+}
+
+function watchFrame(brick: HTMLElement, host: HTMLElement) {
+  if (frameWatched?.brick === brick && frameWatched.host === host) return
+  frameSizes?.disconnect()
+  frameMutations?.disconnect()
+  frameWatched = { brick, host }
+  if (typeof ResizeObserver !== 'undefined') {
+    frameSizes ??= new ResizeObserver(scheduleFrameFit)
+    frameSizes.observe(brick)
+    frameSizes.observe(host)
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    frameMutations ??= new MutationObserver(scheduleFrameFit)
+    frameMutations.observe(brick, { childList: true, characterData: true, subtree: true })
+  }
+}
+
+function fitFocusFrame(brick: HTMLElement) {
+  clearFrameHost()
+  const host = focusFrameHost(brick)
+  if (!host) {
+    clearFocusFrame()
+    return
+  }
+  host.classList.add('scope-frame-host')
+  frameHost = host
+  const scale = previewZoomOf(brick)
+  let bounds = visibleBounds(brick)
+  if (!bounds) {
+    const rect = brick.getBoundingClientRect()
+    const style = getComputedStyle(brick)
+    bounds = {
+      left: rect.left + (parseFloat(style.borderLeftWidth) || 0) * scale,
+      top: rect.top + (parseFloat(style.borderTopWidth) || 0) * scale,
+      right: rect.right - (parseFloat(style.borderRightWidth) || 0) * scale,
+      bottom: rect.bottom - (parseFloat(style.borderBottomWidth) || 0) * scale,
+    }
+  }
+  const hostRect = host.getBoundingClientRect()
+  const hostStyle = getComputedStyle(host)
+  const padLeft = hostRect.left + (parseFloat(hostStyle.borderLeftWidth) || 0) * scale
+  const padTop = hostRect.top + (parseFloat(hostStyle.borderTopWidth) || 0) * scale
+  const padRight = hostRect.right - (parseFloat(hostStyle.borderRightWidth) || 0) * scale
+  const padBottom = hostRect.bottom - (parseFloat(hostStyle.borderBottomWidth) || 0) * scale
+  const gap = FRAME_GAP * scale
+  const put = (name: (typeof FRAME_VARS)[number], value: number) => host.style.setProperty(name, `${Math.round(value * 100) / 100}px`)
+  put('--scope-frame-top', (bounds.top - gap - padTop) / scale)
+  put('--scope-frame-right', (padRight - bounds.right - gap) / scale)
+  put('--scope-frame-bottom', (padBottom - bounds.bottom - gap) / scale)
+  put('--scope-frame-left', (bounds.left - gap - padLeft) / scale)
+  watchFrame(brick, host)
+}
+
 function markFocused(hits: HTMLElement[]) {
   for (const el of markedFocus) {
-    if (!hits.includes(el)) el.classList.remove('is-focused')
+    if (!hits.includes(el)) el.removeAttribute(FOCUSED_ATTR)
   }
-  for (const el of hits) el.classList.add('is-focused')
+  for (const el of hits) el.setAttribute(FOCUSED_ATTR, '')
   markedFocus = hits
+  const brick = previewBrick(hits)
+  if (markedBrick && markedBrick !== brick) markedBrick.removeAttribute(FOCUSED_BRICK_ATTR)
+  if (brick) {
+    brick.setAttribute(FOCUSED_BRICK_ATTR, '')
+    fitFocusFrame(brick)
+  } else {
+    clearFocusFrame()
+  }
+  markedBrick = brick
 }
 
 function anchorsInPreview(preview: ParentNode, anchors: readonly string[]): HTMLElement[] {
@@ -490,27 +788,26 @@ function inDocumentOrder(hits: HTMLElement[]): HTMLElement[] {
   })
 }
 
+/** 撤掉右栏的聚焦外框，并作废失焦前排队的那次对齐，外框撤掉后不会被下一帧描回来。 */
+export function clearPreviewSelection(previewRoot: HTMLElement, editRoot: ParentNode | null) {
+  alignTicket += 1
+  paintPreviewSelection(previewRoot, editRoot, '')
+}
+
 /**
- * 把中栏当前砖在右栏的对应文字铺上选区色。
- * 一块砖有多段时，从第一处锚点画到最后一处，中间的文字也算在这块砖里。
+ * 给中栏当前砖在右栏的对应文字描外框，只描边不铺底。
+ * 一块砖有多段时，外框落在预览里包住这些段落的共同外框上。
  */
 export function paintPreviewSelection(previewRoot: HTMLElement, editRoot: ParentNode | null, anchor: string) {
-  const registry = typeof Highlight === 'undefined' ? undefined : CSS.highlights
   const previous = paintedSelections.get(previewRoot)
   if (!anchor || !editRoot) {
-    if (previous) {
-      registry?.delete(PREVIEW_SELECTION)
-      paintedSelections.delete(previewRoot)
-    }
+    paintedSelections.delete(previewRoot)
     markFocused([])
     return
   }
   const field = editRoot.querySelector(`[data-edit="${CSS.escape(anchor)}"]`)
   if (!(field instanceof HTMLElement)) {
-    if (previous) {
-      registry?.delete(PREVIEW_SELECTION)
-      paintedSelections.delete(previewRoot)
-    }
+    paintedSelections.delete(previewRoot)
     markFocused([])
     return
   }
@@ -521,15 +818,7 @@ export function paintPreviewSelection(previewRoot: HTMLElement, editRoot: Parent
   const unchanged = canReuse || (previous?.field === field && previous.anchor === anchor && sameElements(previous.hits, hits))
   if (unchanged) return
   markFocused(hits)
-  registry?.delete(PREVIEW_SELECTION)
   paintedSelections.set(previewRoot, { field, anchor, hits })
-  const first = hits[0]
-  const last = hits[hits.length - 1]
-  if (!registry || !first || !last) return
-  const range = previewRoot.ownerDocument.createRange()
-  range.setStartBefore(first)
-  range.setEndAfter(last)
-  registry.set(PREVIEW_SELECTION, new Highlight(range))
   const selection = previewRoot.ownerDocument.getSelection()
   const pane = previewRoot.closest('.pane-preview') ?? previewRoot
   if (selection?.anchorNode && pane.contains(selection.anchorNode)) selection.removeAllRanges()
@@ -677,15 +966,24 @@ function alignPreview(root: HTMLElement, anchor: string, editRoot: ParentNode | 
   syncPreview(root, anchor, editRoot, false)
 }
 
-/** 中栏滚动时带动右栏。聚焦的块在预览里有对应内容就锁住；否则用上沿压住的那一块。 */
+/** 字段还有一部分落在中栏滚动视口里。 */
+function inEditorViewport(scroller: HTMLElement, field: HTMLElement): boolean {
+  const view = scroller.getBoundingClientRect()
+  const box = field.getBoundingClientRect()
+  return box.bottom > view.top + 1 && box.top < view.bottom - 1
+}
+
+/**
+ * 中栏滚动时带动右栏：聚焦的字段还在编辑区里就继续对齐它，外框留在这块上；
+ * 滚出编辑区后才改用视口上沿压住的字段对齐，外框不会跟着换给上沿的其他内容。
+ */
 export function followPreview(preview: HTMLElement, edit: HTMLElement, focusAnchor: string) {
   if (followHeld > 0) return
   const scroller = edit.querySelector('.ship-scroll')
   if (!(scroller instanceof HTMLElement)) return
   if (focusAnchor) {
     const field = edit.querySelector(`[data-edit="${CSS.escape(focusAnchor)}"]`)
-    const hits = previewHits(preview, focusAnchor).filter(shown)
-    if (field instanceof HTMLElement && shown(field) && hits.length > 0) {
+    if (field instanceof HTMLElement && inEditorViewport(scroller, field) && previewHits(preview, focusAnchor).some(shown)) {
       seekPreview(preview, focusAnchor, edit)
       return
     }

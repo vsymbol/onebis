@@ -8,6 +8,7 @@ import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { expectEqualSegmentWidths } from './segmentWidths.ts'
 import { e2eOrigin } from './origin.ts'
 import { deskFetch } from './deskAuth.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -187,7 +188,7 @@ test('本机插件可加载、测试连接并释放', async ({ page }) => {
 })
 
 test('能力页与稿件栏共享宽度偏好和拖拽范围', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/llm')
   await expect(page.locator('.capability-rail')).toBeVisible()
   const rail = page.locator('.capability-rail')
@@ -316,6 +317,7 @@ test('外部接口可以新增多条、编辑、切换、测试和删除，密�
 
   await page.locator('.capability-rail .skills-item__select', { hasText: 'Qwen3 8B' }).click()
   await expect(page.getByRole('radio', { name: '本机插件' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: '外部接口' })).toBeEnabled()
   await page.locator('.capability-rail .skills-item__select', { hasText: '已改名的备用接口' }).click()
   await expect(page.getByRole('radio', { name: '外部接口' })).toBeChecked()
   await expect(page.locator('.llm-endpoint-properties')).toContainText('已改名的备用接口')
@@ -423,7 +425,11 @@ test('改稿栏可以对当前字段采用生成，空闲后释放', async ({ pa
   await expect(title).toHaveValue(FAKE_PICK)
   if (original && original !== FAKE_PICK) {
     const restored = page.waitForResponse(
-      (res) => res.request().method() === 'PATCH' && res.url().includes('/api/articles/') && res.ok(),
+      (res) =>
+        res.request().method() === 'PATCH' &&
+        res.url().includes('/api/articles/') &&
+        res.ok() &&
+        (res.request().postDataJSON() as { title?: string } | null)?.title === original,
     )
     await title.fill(original)
     await title.blur()

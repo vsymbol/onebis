@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Field } from '@base-ui/react/field'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
-import { ArrowDown, ArrowUp, AtSign, FolderOpen, Hash, X } from 'lucide-react'
 import type { Block } from '../../../src/core/blocks.ts'
 import { blocksText, esc, renderMarkdownBlocks, renderZhihuBlocks, renderZhihuStudioBlocks } from '../../../src/core/blocks.ts'
 import { editGroup } from '../../../src/core/editHistory.ts'
@@ -10,11 +10,11 @@ import { HEAD_TITLE, PREVIEW_ROLE, previewRolesFor } from '../../../src/core/pre
 import { blockCopiesMarkdown, isBlockLine, type BlockLine } from '../../../src/core/ship.ts'
 import { OUTBOX_LINES, type OutboxLine, type PlainLine } from '../../../src/core/outboxRoutes.ts'
 import { imageLimits, isImageLine } from '../../../src/core/kindBase.ts'
-import { ZHIHU_BODY_MAX } from '../../../src/core/outboxLimits.ts'
 import { formatXhsTopics } from '../../../src/core/xhsTopics.ts'
 import { type Stage } from '../../../src/core/status.ts'
 import { Standards } from './Standards'
-import { ArticleBodyFields, BodyCard, Field } from './ArticleBodyFields'
+import { ArticleBodyFields, BodyCard } from './ArticleBodyFields'
+import { FieldCard } from '../editor/FieldCard.tsx'
 import { focusEdit } from '../editor/previewSync.ts'
 import { DocTrail } from '../editor/DocTrail.tsx'
 import type { RemoteShot } from '../editor/RemoteDiff.tsx'
@@ -26,6 +26,8 @@ import { previewHitFromTarget } from '../editor/previewSync.ts'
 import { handlePreviewCodeClick } from '../editor/previewCode.ts'
 import { usePreviewFollow } from '../editor/usePreviewFollow.ts'
 import { CopyButton } from '../components/CopyButton.tsx'
+import { DESK_MARK } from '../components/deskMarks.tsx'
+import { TOOL_MARK } from '../components/toolMarks.tsx'
 import { PreviewPane } from '../components/PreviewToggle.tsx'
 import { isOverlayBlur, useDeskDirty } from '../components/LeaveDirty.tsx'
 import { Markdown } from '../components/MdRead.tsx'
@@ -37,13 +39,12 @@ import { listStageHref, matchesListStage, parseListStage, firstWorkRow } from '.
 import { usePatchWithCheckMutation } from '../lib/mutations.ts'
 import { useManuscriptSave, type SaveRequest } from '../editor/useManuscriptSave.ts'
 import { advanceFieldBaseline, mergeFields } from '../editor/manuscriptMerge.ts'
-import { ManuscriptStatus, imageStatus, postStatus, textStatus } from '../components/ManuscriptStatus.tsx'
+import { ManuscriptStatus, postStatus, textStatus } from '../components/ManuscriptStatus.tsx'
 import { copyHtml, copyText, plainFromHtml } from '../lib/shipPng.ts'
 import { Button } from '../ui/Button'
-import { notify } from '../ui/Toast'
 import { studioScrollKey, useStudioScrollRestoration } from '../lib/scrollRestoration.ts'
 import { noteCopied } from '../lib/events.tsx'
-import { deskClientId, getJson, mediaAssetUrl, postJson, revealMedia, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
+import { deskClientId, getJson, mediaAssetUrl, postJson, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
 import { lineStandardsQuery, outboxCheckQuery, outboxDocQuery, outboxListQuery, queryClient } from '../lib/query.ts'
 import { registerDeskRoute } from '../lib/deskRouteTarget.ts'
 import { ShipPanel } from '../components/ShipPanel.tsx'
@@ -64,9 +65,11 @@ import { scrollToAnchor, useDocOutlineSpy } from '../desk/useDocOutline.ts'
 import { changedMeta, composeWebPublishText, metaOf, sameList, sameMeta, type PublishMetaShot } from '../lib/publishMeta.ts'
 import { titleLabel } from '../lib/platformFields.ts'
 import { PublishMetaFields, publishMetaRevisionRows, metaLabel } from '../components/PublishMetaFields.tsx'
-import { ImageThumb, ImageUploadButton, RemoveImageButton } from '../components/ImageListField.tsx'
+import { IMAGE_ACCEPT, ImageActions, ImageNoteField, ImageThumb, ImageUploadButton } from '../components/ImageField.tsx'
+import { ChipInput } from '../components/ChipInput.tsx'
+import { copyMediaImage } from '../lib/imageCopy.ts'
 import { hasPublishField, platformContent } from '../../../src/core/platformContent.ts'
-import { postSegmentBody, postSegmentImages, postSegmentTopics, type PostSegment } from '../../../src/core/postSegments.ts'
+import { alignImageNotes, postSegmentBody, postSegmentImages, postSegmentTopics, type PostSegment } from '../../../src/core/postSegments.ts'
 import { OutboxPreview } from '../editor/OutboxPreview.tsx'
 import { BlockPlatformPreview, previewCoverFromFirstFigure } from '../editor/BlockPlatformPreview.tsx'
 import { createImageSelection } from '../editor/PostPreview.tsx'
@@ -83,111 +86,24 @@ type Row = {
   updatedAt: string
 }
 
-type PlainDetail = Row & PublishMetaShot & { body: string; segments?: PostSegment[]; images?: string[]; topics?: string[]; readiness: Readiness; artifacts?: ArtifactInfo[] }
+type PlainDetail = Row & PublishMetaShot & { body: string; segments?: PostSegment[]; images?: string[]; imageNotes?: string[]; topics?: string[]; readiness: Readiness; artifacts?: ArtifactInfo[] }
 type ZhihuDetail = Row & PublishMetaShot & { blocks: Block[]; readiness: Readiness; artifacts?: ArtifactInfo[] }
 
-type PlainShot = { title: string; body: string; segments: PostSegment[]; topics: string[]; meta: PublishMetaShot; images: string[] }
+type PlainShot = { title: string; body: string; segments: PostSegment[]; topics: string[]; meta: PublishMetaShot; images: string[]; imageNotes: string[] }
 type PlainPatch = ShipMetaPatch & Partial<Omit<PlainShot, 'meta'>> & Partial<PublishMetaShot>
 
 function sameSegments(a: readonly PostSegment[], b: readonly PostSegment[]) {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 function samePlain(a: PlainShot, b: PlainShot) {
-  return a.title === b.title && a.body === b.body && sameSegments(a.segments, b.segments) && sameList(a.topics, b.topics) && sameMeta(a.meta, b.meta) && sameList(a.images, b.images)
+  return a.title === b.title && a.body === b.body && sameSegments(a.segments, b.segments) && sameList(a.topics, b.topics) && sameMeta(a.meta, b.meta) && sameList(a.images, b.images) && sameList(a.imageNotes, b.imageNotes)
 }
 function plainShot(value: PlainDetail): PlainShot {
-  return { title: value.title, body: value.body, segments: value.segments ?? [], topics: value.topics ?? [], meta: metaOf(value), images: value.images ?? [] }
+  const images = value.images ?? []
+  return { title: value.title, body: value.body, segments: value.segments ?? [], topics: value.topics ?? [], meta: metaOf(value), images, imageNotes: alignImageNotes(value.imageNotes ?? [], images.length) }
 }
 
 type Detail = PlainDetail | ZhihuDetail
-
-/** 话题标签化输入：回车/逗号成签、退格删签、粘贴逗号拆签（Reddit/掘金等社区通用模式）。 */
-function TopicChips({
-  topics,
-  max,
-  topicMax,
-  onChange,
-}: {
-  topics: string[]
-  max?: number
-  topicMax?: number
-  onChange: (next: string[]) => void
-}) {
-  const copy = useCopy()
-  const [draft, setDraft] = useState('')
-  const full = max != null && topics.length >= max
-  function commit(text: string) {
-    const parts = text
-      .split(/[，,]/)
-      .map((part) => part.trim().replace(/^#/, ''))
-      .filter(Boolean)
-    if (parts.length === 0) return
-    const next = [...topics]
-    for (const part of parts) {
-      if (max != null && next.length >= max) break
-      if (next.includes(part)) continue
-      next.push(part)
-    }
-    onChange(next)
-    setDraft('')
-  }
-  return (
-    <div className="topic-chips">
-      {topics.map((topic, index) => {
-        const over = topicMax != null && [...topic].length > topicMax
-        return (
-          <span key={`${topic}-${index}`} className={`topic-chip${over ? ' is-over' : ''}`} title={over && topicMax != null ? copy.outbox.topicTooLong(topicMax) : undefined}>
-            #{topic}
-            <button
-              type="button"
-              className="topic-chip-x"
-              aria-label={copy.outbox.removeTopic(topic)}
-              onClick={() => onChange(topics.filter((_, j) => j !== index))}
-            >
-              <X className="size-3" aria-hidden />
-            </button>
-          </span>
-        )
-      })}
-      <input
-        className="topic-chip-input"
-        aria-label={copy.outbox.topics}
-        placeholder={full && max != null ? copy.outbox.topicFull(max) : copy.outbox.topicPlaceholder}
-        value={draft}
-        disabled={full}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ',') {
-            e.preventDefault()
-            commit(draft)
-          } else if (e.key === 'Backspace' && draft === '' && topics.length > 0) {
-            onChange(topics.slice(0, -1))
-          }
-        }}
-        onPaste={(e) => {
-          const text = e.clipboardData.getData('text')
-          if (text && /[，,]/.test(text)) {
-            e.preventDefault()
-            commit(text)
-          }
-        }}
-        onBlur={(e) => {
-          if (isOverlayBlur(e)) return
-          if (draft.trim()) commit(draft)
-        }}
-      />
-    </div>
-  )
-}
-
-/** 字段底部的计数，超限时变红加粗。 */
-function FieldCount({ count, max }: { count: number; max: number }) {
-  return (
-    <span className={`body-stats muted${count > max ? ' ship-count-over' : ''}`}>
-      {count} / {max}
-    </span>
-  )
-}
 
 // 从其它栏目点进来时，先把列表和第一篇正文取好，过渡直接落到编辑态而不是加载骨架。
 for (const line of OUTBOX_LINES) {
@@ -243,6 +159,7 @@ function ItemDoc({
   const [topics, setTopics] = useState<string[]>(detail.topics ?? [])
   const [meta, setMeta] = useState<PublishMetaShot>(() => metaOf(detail))
   const [imageFiles, setImageFiles] = useState<string[]>(detail.images ?? [])
+  const [imageNotes, setImageNotes] = useState<string[]>(() => plainShot(detail).imageNotes)
   const titleRef = useRef(title)
   titleRef.current = title
   const bodyRef = useRef(body)
@@ -255,6 +172,8 @@ function ItemDoc({
   metaRef.current = meta
   const imageFilesRef = useRef(imageFiles)
   imageFilesRef.current = imageFiles
+  const imageNotesRef = useRef(imageNotes)
+  imageNotesRef.current = imageNotes
   const [adoptedShot, setAdoptedShot] = useState<PlainShot>(plainShot(detail))
   const adopted = useRef(adoptedShot)
   const serverBase = useRef<PlainShot>(plainShot(detail))
@@ -276,7 +195,7 @@ function ItemDoc({
   })
   const { saving, savedAt, note, retry } = saveQueue
   const shotRef = useRef<PlainShot>(plainShot(detail))
-  shotRef.current = { title, body, segments, topics, meta, images: imageFiles }
+  shotRef.current = { title, body, segments, topics, meta, images: imageFiles, imageNotes }
   const restorePlainRef = useRef<(value: PlainShot) => void>(() => {})
   const history = useEditStack<PlainShot>({
     current: () => shotRef.current,
@@ -287,13 +206,14 @@ function ItemDoc({
   const revisionsBook = useRevisionBook({
     docKey: `${line}:${id}`,
     server: adopted.current,
-    current: { title, body, segments, topics, meta, images: imageFiles },
+    current: { title, body, segments, topics, meta, images: imageFiles, imageNotes },
     disabled: saving,
     toText: (value) =>
       labeledText([
         { label: copy.field.title, text: value.title },
         { label: copy.field.body, text: line === 'jike' ? value.segments.map((segment) => segment.type === 'text' ? segment.text : segment.type === 'topic' ? `#${segment.topic}` : `[${segment.file}]`).join('\n') : value.body },
         { label: copy.field.topics, text: line === 'jike' ? '' : value.topics.join(' ') },
+        ...value.imageNotes.flatMap((note, index) => note.trim() ? [{ label: copy.outbox.imageN(index + 1), text: note }] : []),
         ...publishMetaRevisionRows(value.meta, copy),
       ]),
     onRestore: (value) => {
@@ -309,7 +229,7 @@ function ItemDoc({
   const topicsChanged = !sameList(topics, adopted.current.topics)
   const segmentsChanged = !sameSegments(segments, adopted.current.segments)
   const metaChanged = !sameMeta(meta, adopted.current.meta)
-  const imagesChanged = !sameList(imageFiles, adopted.current.images)
+  const imagesChanged = !sameList(imageFiles, adopted.current.images) || !sameList(imageNotes, adopted.current.imageNotes)
   const dirty = title !== adopted.current.title || body !== adopted.current.body || (line === 'jike' ? segmentsChanged : topicsChanged || imagesChanged) || metaChanged
   const images = line === 'jike' ? postSegmentImages(segments) : imageFiles
   const image = isImageLine(line) ? imageLimits(line) : null
@@ -320,6 +240,8 @@ function ItemDoc({
   const titleCount = [...title].length
   const noteImage = (name: string) => mediaAssetUrl(line, id, name)
   const [imageSelection] = useState(createImageSelection)
+  const [noteIndex, setNoteIndex] = useState(0)
+  const currentNote = Math.min(noteIndex, Math.max(0, images.length - 1))
   const imageFocusRef = useRef(FIELD_ANCHOR.images)
   usePreviewFollow(editRef, previewRef, imageFocusRef)
   useEffect(() => {
@@ -331,6 +253,7 @@ function ItemDoc({
   }, [images.length, imageSelection])
   const previewImages = images.map((file) => ({ file, url: noteImage(file) }))
   function selectPreviewImage(index: number) {
+    setNoteIndex(index)
     imageSelection.setIndex(index)
     const track = previewRef.current?.querySelector<HTMLElement>('.image-carousel-track')
     track?.scrollTo({ left: index * (track?.clientWidth ?? 0), behavior: 'smooth' })
@@ -352,7 +275,7 @@ function ItemDoc({
     const local = shotRef.current
     const fields = line === 'jike'
       ? ['title', 'segments', 'meta'] as const
-      : ['title', 'body', 'topics', 'meta', 'images'] as const
+      : ['title', 'body', 'topics', 'meta', 'images', 'imageNotes'] as const
     const merged = mergeFields(serverBase.current, local, remote, [...fields])
     if (merged.conflicts.length > 0 || !allowAutoMerge) {
       setRemotePlain({ ...remote, revision: next.revision })
@@ -375,6 +298,7 @@ function ItemDoc({
     topicsRef.current = next.topics
     metaRef.current = next.meta
     imageFilesRef.current = next.images
+    imageNotesRef.current = next.imageNotes
     shotRef.current = next
     setTitle(next.title)
     setBody(next.body)
@@ -382,6 +306,7 @@ function ItemDoc({
     setTopics(next.topics)
     setMeta(next.meta)
     setImageFiles(next.images)
+    setImageNotes(next.imageNotes)
   }
 
   function applyMergedPlain(previous: PlainShot, next: PlainShot) {
@@ -398,20 +323,25 @@ function ItemDoc({
 
   function markPlainSaved(next: PlainDetail, patch: PlainPatch, sent: Partial<PlainShot>) {
     serverBase.current = plainShot(next)
-    const saved: PlainShot = { ...adopted.current, meta: { ...adopted.current.meta, tags: [...adopted.current.meta.tags] } }
+    const saved: PlainShot = { ...adopted.current, meta: { ...adopted.current.meta, tags: [...adopted.current.meta.tags] }, imageNotes: [...adopted.current.imageNotes] }
     if (patch.title != null && titleRef.current.trim() === sent.title) saved.title = next.title
     if (patch.body != null && bodyRef.current === sent.body) saved.body = next.body
     if (patch.segments != null && sameSegments(segmentsRef.current, patch.segments)) {
       saved.segments = next.segments ?? []
       saved.body = next.body
       saved.images = next.images ?? []
+      saved.imageNotes = next.imageNotes ?? []
       saved.topics = next.topics ?? []
     }
     if (patch.topics != null && sent.topics && sameList(topicsRef.current, sent.topics)) {
       saved.topics = next.topics ?? []
     }
     if (sent.meta && sameMeta(metaRef.current, sent.meta)) saved.meta = metaOf(next)
-    if (patch.images != null && sameList(imageFilesRef.current, patch.images)) saved.images = next.images ?? []
+    if (patch.images != null && sameList(imageFilesRef.current, patch.images)) {
+      saved.images = next.images ?? []
+      saved.imageNotes = next.imageNotes ?? []
+    }
+    if (patch.imageNotes != null && sameList(imageNotesRef.current, patch.imageNotes)) saved.imageNotes = next.imageNotes ?? []
     adoptPlainShot(saved)
     setRemotePlain(null)
     revisionsBook.markSaved(saved)
@@ -426,6 +356,7 @@ function ItemDoc({
     const currentTopics = topicsRef.current
     const currentMeta = metaRef.current
     const currentImages = imageFilesRef.current
+    const currentImageNotes = imageNotesRef.current
     const fullWrite = saveQueue.fullWriteAfterConflictRef.current
     if (currentTitle && (fullWrite || currentTitle !== adopted.current.title)) patch.title = currentTitle
     if (line === 'jike') {
@@ -434,13 +365,14 @@ function ItemDoc({
       if (fullWrite || currentBody !== adopted.current.body) patch.body = currentBody
       if (fullWrite || !sameList(currentTopics, adopted.current.topics)) patch.topics = currentTopics
       if (fullWrite || !sameList(currentImages, adopted.current.images)) patch.images = currentImages
+      if (fullWrite || !sameList(currentImageNotes, adopted.current.imageNotes)) patch.imageNotes = currentImageNotes
     }
     const metaPatch = changedMeta(adopted.current.meta, currentMeta)
     const metaChanged = Object.keys(metaPatch).length > 0
     if (metaChanged) Object.assign(patch, metaPatch)
-    if (patch.title == null && patch.body == null && patch.segments == null && patch.topics == null && patch.images == null && !metaChanged) return null
+    if (patch.title == null && patch.body == null && patch.segments == null && patch.topics == null && patch.images == null && patch.imageNotes == null && !metaChanged) return null
     const field = patch.title != null ? copy.field.title : patch.body != null || patch.segments != null ? copy.field.body : copy.field.topics
-    const sent = { title: currentTitle, body: currentBody, segments: currentSegments, topics: [...currentTopics], images: [...currentImages], meta: { ...currentMeta, tags: [...currentMeta.tags] } }
+    const sent = { title: currentTitle, body: currentBody, segments: currentSegments, topics: [...currentTopics], images: [...currentImages], imageNotes: [...currentImageNotes], meta: { ...currentMeta, tags: [...currentMeta.tags] } }
     return { patch, label: field, onSaved: (next) => markPlainSaved(next, patch, sent) }
   }
 
@@ -467,11 +399,13 @@ function ItemDoc({
     topicsRef.current = after.topics
     metaRef.current = after.meta
     imageFilesRef.current = after.images
+    imageNotesRef.current = after.imageNotes
     if (patch.title != null) setTitle(patch.title)
     if (patch.body != null) setBody(patch.body)
     if (patch.segments) setSegments(patch.segments)
     if (patch.topics) setTopics(patch.topics)
     if (patch.images) setImageFiles(patch.images)
+    if (patch.imageNotes) setImageNotes(patch.imageNotes)
     if (patch.meta) setMeta(patch.meta)
   }
 
@@ -516,13 +450,31 @@ function ItemDoc({
   })
 
   // 标题与正文和其他产线共用同一张稿纸卡片。平台只换字段内容与限额，不再各写一套字段外壳。
+  function fieldCopy(value: string, label: string) {
+    return (
+      <CopyButton
+        variant="bare"
+        size="sm"
+        className="body-copy h-6 min-h-6 rounded-sm px-1.75"
+        disabled={!exportReady || !value.trim()}
+        idle={copy.copy}
+        ariaLabel={label}
+        title={label}
+        onCopy={async () => {
+          await copyText(value)
+        }}
+      />
+    )
+  }
+
   const titleField = (
     <BodyCard
       name={isPost ? copy.outbox.manageName : metaLabel(copy, titleLabel(line))}
       tone={isPost ? 'gray' : 'head'}
-      foot={image ? <FieldCount count={titleCount} max={image.titleMax} /> : undefined}
+      count={image ? `${titleCount} / ${image.titleMax}` : undefined}
+      countOver={image ? titleCount > image.titleMax : false}
     >
-      <Field>
+      <FieldCard tools={image ? fieldCopy(title, copy.outbox.copyTitle) : undefined}>
         <MarkedField
           generated={detail.generated}
           className={`ship-input${isPost ? ' post-manage-name' : ' ship-title'} body-grow`}
@@ -544,7 +496,7 @@ function ItemDoc({
             if (title.trim() && title !== adopted.current.title) save()
           }}
         />
-      </Field>
+      </FieldCard>
     </BodyCard>
   )
 
@@ -625,32 +577,32 @@ function ItemDoc({
     <BodyCard
       name={isPlainPost ? '' : copy.field.body}
       tone="paragraph"
-      foot={bodyMax && !isPost ? <FieldCount count={bodyCount} max={bodyMax} /> : undefined}
+      count={bodyMax != null && !isPost ? `${bodyCount} / ${bodyMax}` : undefined}
+      countOver={bodyMax != null && !isPost && bodyCount > bodyMax}
     >
-      <Field>
-        <div className={isPlainPost ? 'post-composer' : undefined} data-edit={isPlainPost ? FIELD_ANCHOR.body : undefined}>
-          <MarkedField
-            ref={bodyInputRef}
-            generated={detail.generated}
-            className="ship-input body-grow"
-            aria-label={copy.field.body}
-            placeholder={isPlainPost ? copy.outbox.postPlaceholder : undefined}
-            rows={isPlainPost ? 5 : 1}
-            value={body}
-            data-edit={isPlainPost ? undefined : FIELD_ANCHOR.body}
-            onChange={(e) => editBody(e.target.value)}
-            onBlur={(e) => {
-              if (isOverlayBlur(e)) return
-              if (body !== adopted.current.body) save()
-            }}
-          />
-          {isPlainPost ? (
-            <>
-              {images.length > 0 ? (
+      <FieldCard tools={image ? fieldCopy(body, copy.outbox.copyBodyText) : undefined}>
+        {isPlainPost ? (
+          <div className="post-composer" data-edit={FIELD_ANCHOR.body}>
+            <MarkedField
+              ref={bodyInputRef}
+              generated={detail.generated}
+              className="ship-input body-grow"
+              aria-label={copy.field.body}
+              placeholder={copy.outbox.postPlaceholder}
+              rows={5}
+              value={body}
+              onChange={(e) => editBody(e.target.value)}
+              onBlur={(e) => {
+                if (isOverlayBlur(e)) return
+                if (body !== adopted.current.body) save()
+              }}
+            />
+            {images.length > 0 ? (
+              <>
                 <div className="xhs-thumbs post-thumbs" data-edit={FIELD_ANCHOR.images}>
                   {images.map((name, index) => (
                     <ImageThumb
-                      key={name}
+                      key={`${name}-${index}`}
                       index={index}
                       src={noteImage(name)}
                       selection={imageSelection}
@@ -659,57 +611,89 @@ function ItemDoc({
                       imageLabel={copy.outbox.postImageN(index + 1)}
                       showLabel={false}
                       onSelect={() => selectPreviewImage(index)}
-                    >
-                      <RemoveImageButton
-                        label={copy.outbox.removeImage}
-                        onClick={() => changeImages(images.filter((_, imageIndex) => imageIndex !== index))}
-                      />
-                    </ImageThumb>
+                      actions={
+                        <ImageActions
+                          className="xhs-thumb-actions"
+                          line={line}
+                          id={id}
+                          file={name}
+                          accept={IMAGE_ACCEPT}
+                          onUploaded={(file) => replaceImage(index, file)}
+                          onCopy={() => copyMediaImage(line, id, name)}
+                          copyDisabled={!exportReady}
+                          onRemove={() => removeImage(index)}
+                          removeLabel={copy.imageEdit.remove}
+                        />
+                      }
+                    />
                   ))}
                 </div>
-              ) : null}
-              <div className="post-composer-tools" role="toolbar" aria-label={copy.outbox.postTools}>
-                <ImageUploadButton line={line} id={id} onUploaded={uploadImages} variant="ghost" />
-                <Button size="sm" variant="ghost" aria-label={copy.outbox.insertTopic} onMouseDown={(event) => event.preventDefault()} onClick={() => insertPostText('topic')}>
-                  <Hash className="size-3.5" aria-hidden />
-                  {copy.outbox.insertTopic}
-                </Button>
-                <Button size="sm" variant="ghost" aria-label={copy.outbox.insertMention} onMouseDown={(event) => event.preventDefault()} onClick={() => insertPostText('mention')}>
-                  <AtSign className="size-3.5" aria-hidden />
-                  {copy.outbox.insertMention}
-                </Button>
-              </div>
-            </>
-          ) : null}
-        </div>
-      </Field>
+                <ImageNoteField
+                  className="post-image-note"
+                  value={imageNotes[currentNote] ?? ''}
+                  prefix={`${copy.outbox.imageN(currentNote + 1)} · `}
+                  onChange={(text) => editImageNote(currentNote, text)}
+                  onCommit={save}
+                />
+              </>
+            ) : null}
+            <div className="post-composer-tools" role="toolbar" aria-label={copy.outbox.postTools}>
+              <ImageUploadButton line={line} id={id} onUploaded={uploadImages} variant="ghost" />
+              <Button size="sm" variant="ghost" aria-label={copy.outbox.insertTopic} onMouseDown={(event) => event.preventDefault()} onClick={() => insertPostText('topic')}>
+                <DESK_MARK.hash className="size-3.5" aria-hidden />
+                {copy.outbox.insertTopic}
+              </Button>
+              <Button size="sm" variant="ghost" aria-label={copy.outbox.insertMention} onMouseDown={(event) => event.preventDefault()} onClick={() => insertPostText('mention')}>
+                <DESK_MARK.at className="size-3.5" aria-hidden />
+                {copy.outbox.insertMention}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <MarkedField
+            ref={bodyInputRef}
+            generated={detail.generated}
+            className="ship-input body-grow"
+            aria-label={copy.field.body}
+            rows={1}
+            value={body}
+            data-edit={FIELD_ANCHOR.body}
+            onChange={(e) => editBody(e.target.value)}
+            onBlur={(e) => {
+              if (isOverlayBlur(e)) return
+              if (body !== adopted.current.body) save()
+            }}
+          />
+        )}
+      </FieldCard>
     </BodyCard>
   )
 
   const bodyField = line === 'jike' ? (
     <BodyCard name={copy.outbox.segments} tone="paragraph">
-      <Field>
+      <FieldCard>
         <div className="segment-editor" data-edit={FIELD_ANCHOR.body}>
           {segments.map((segment, index) => {
-            const controls = (
+            const controls = (mention: boolean) => (
               <div className="segment-controls">
-                <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentUp} disabled={index === 0} onClick={() => moveSegment(index, -1)}><ArrowUp className="size-3.5" /></button>
-                <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentDown} disabled={index === segments.length - 1} onClick={() => moveSegment(index, 1)}><ArrowDown className="size-3.5" /></button>
-                <button type="button" className="icon-btn" aria-label={copy.outbox.removeSegment} onClick={() => updateSegments(segments.filter((_, i) => i !== index))}><X className="size-3.5" /></button>
+                {mention ? (
+                  <button
+                    type="button"
+                    className="icon-btn segment-mention"
+                    aria-label={`${copy.outbox.insertMention} ${index + 1}`}
+                    title={copy.outbox.insertMention}
+                    onClick={() => insertSegmentMention(index)}
+                  >
+                    <DESK_MARK.at className="size-3.5" aria-hidden />
+                  </button>
+                ) : null}
+                <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentUp} disabled={index === 0} onClick={() => moveSegment(index, -1)}><TOOL_MARK.moveUp className="size-3.5" aria-hidden /></button>
+                <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentDown} disabled={index === segments.length - 1} onClick={() => moveSegment(index, 1)}><TOOL_MARK.moveDown className="size-3.5" aria-hidden /></button>
+                <button type="button" className="icon-btn" aria-label={copy.outbox.removeSegment} onClick={() => updateSegments(segments.filter((_, i) => i !== index))}><DESK_MARK.close className="size-3.5" aria-hidden /></button>
               </div>
             )
             if (segment.type === 'text') return (
               <div className="segment-row" key={`text-${index}`} data-segment-index={index}>
-                {controls}
-                <button
-                  type="button"
-                  className="icon-btn segment-mention"
-                  aria-label={`${copy.outbox.insertMention} ${index + 1}`}
-                  title={copy.outbox.insertMention}
-                  onClick={() => insertSegmentMention(index)}
-                >
-                  <AtSign className="size-3.5" />
-                </button>
                 <MarkedField
                   generated={detail.generated}
                   className="ship-input body-grow"
@@ -719,11 +703,11 @@ function ItemDoc({
                   onChange={(event) => updateSegments(segments.map((item, i) => i === index && item.type === 'text' ? { ...item, text: event.target.value } : item))}
                   onBlur={save}
                 />
+                {controls(true)}
               </div>
             )
             if (segment.type === 'topic') return (
               <div className="segment-row" key={`topic-${index}`} data-segment-index={index}>
-                {controls}
                 <div className="topic-chips">
                   <span className="topic-chip">#{segment.topic}</span>
                   <input
@@ -734,12 +718,37 @@ function ItemDoc({
                     onBlur={() => finishTopicEdit(index)}
                   />
                 </div>
+                {controls(false)}
               </div>
             )
             return (
-              <div className="segment-row" key={`image-${index}`} data-segment-index={index} data-image-edit-index={postSegmentImages(segments).indexOf(segment.file)}>
-                {controls}
-                <img className="segment-image-preview" src={noteImage(segment.file)} alt={segment.file} />
+              <div className="segment-row segment-row-image" key={`image-${index}`} data-segment-index={index} data-image-edit-index={postSegmentImages(segments).indexOf(segment.file)}>
+                <div className="segment-media">
+                  <img className="segment-image-preview" src={noteImage(segment.file)} alt={segment.file} />
+                  <ImageActions
+                    line={line}
+                    id={id}
+                    file={segment.file}
+                    accept={IMAGE_ACCEPT}
+                    leading={
+                      <>
+                        <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentUp} title={copy.outbox.moveSegmentUp} disabled={index === 0} onClick={() => moveSegment(index, -1)}><TOOL_MARK.moveUp aria-hidden /></button>
+                        <button type="button" className="icon-btn" aria-label={copy.outbox.moveSegmentDown} title={copy.outbox.moveSegmentDown} disabled={index === segments.length - 1} onClick={() => moveSegment(index, 1)}><TOOL_MARK.moveDown aria-hidden /></button>
+                      </>
+                    }
+                    onUploaded={(file) => updateSegments(segments.map((item, i) => i === index && item.type === 'image' ? { ...item, file } : item), editGroup(FIELD_ANCHOR.images))}
+                    onCopy={() => copyMediaImage(line, id, segment.file)}
+                    copyDisabled={!exportReady}
+                    onRemove={() => updateSegments(segments.filter((_, i) => i !== index), editGroup(FIELD_ANCHOR.images))}
+                    removeLabel={copy.imageEdit.removeImage}
+                  />
+                </div>
+                <ImageNoteField
+                  className="segment-note"
+                  value={segment.note ?? ''}
+                  onChange={(note) => updateSegments(segments.map((item, i) => i === index && item.type === 'image' ? { ...item, note } : item), 'segment-note', false)}
+                  onCommit={save}
+                />
               </div>
             )
           })}
@@ -749,19 +758,38 @@ function ItemDoc({
             <ImageUploadButton line={line} id={id} onUploaded={uploadSegmentImages} />
           </div>
         </div>
-      </Field>
+      </FieldCard>
     </BodyCard>
   ) : plainBodyField
 
-  function changeImages(next: string[]) {
-    editPlain({ images: next }, editGroup(FIELD_ANCHOR.images))
+  function changeImages(next: string[], nextNotes: string[]) {
+    editPlain({ images: next, imageNotes: alignImageNotes(nextNotes, next.length) }, editGroup(FIELD_ANCHOR.images))
     void saveQueue.saveNow()
   }
 
   function uploadImages(files: string[]) {
-    editPlain({ images: [...imageFilesRef.current, ...files] }, editGroup(FIELD_ANCHOR.images))
-    void saveQueue.saveNow()
+    const current = imageFilesRef.current
+    const notes = imageNotesRef.current
+    changeImages([...current, ...files], [...alignImageNotes(notes, current.length), ...files.map(() => '')])
   }
+
+  function removeImage(index: number) {
+    const current = imageFilesRef.current
+    const notes = alignImageNotes(imageNotesRef.current, current.length)
+    changeImages(current.filter((_, i) => i !== index), notes.filter((_, i) => i !== index))
+  }
+
+  function replaceImage(index: number, file: string) {
+    changeImages(imageFilesRef.current.map((name, i) => (i === index ? file : name)), alignImageNotes(imageNotesRef.current, imageFilesRef.current.length))
+  }
+
+  function editImageNote(index: number, text: string) {
+    const current = imageFilesRef.current
+    const notes = alignImageNotes(imageNotesRef.current, current.length)
+    notes[index] = text
+    editPlain({ imageNotes: notes }, editGroup(`${FIELD_ANCHOR.images}.note.${index}`))
+  }
+
 
   const preview = (
     <OutboxPreview
@@ -889,22 +917,9 @@ function ItemDoc({
                 }}
               />
             }
-            status={
+            footer={
               <ManuscriptStatus
-                segments={
-                  image
-                    ? imageStatus(copy, {
-                        images: images.length,
-                        imagesMax: image.imagesMax,
-                        body: bodyCount,
-                        bodyMax: image.bodyMax,
-                        topics: topics.length,
-                        topicsMax: image.topicsMax,
-                      })
-                    : isPost
-                      ? postStatus(copy, bodyCount, images.length)
-                      : textStatus(copy, bodyCount)
-                }
+                segments={isPost || image ? postStatus(copy, bodyCount, images.length) : textStatus(copy, bodyCount)}
               />
             }
             piece={{ line, id: detail.id, title, api: spec.api, listPath: spec.listTo }}
@@ -920,19 +935,24 @@ function ItemDoc({
               </div>
             ) : imageField ? (
               <div className="body-edit">
-                <BodyCard name={copy.outbox.images} tone="figure">
-                  <Field>
-                    <div data-edit={FIELD_ANCHOR.images}>
-                      {images.length === 0 ? (
-                        <div className="body-empty">
-                          <ImageUploadButton appearance="tile" line={line} id={id} onUploaded={uploadImages} />
-                          <p className="muted">{copy.outbox.noImages}</p>
-                        </div>
-                      ) : (
-                        <div className="xhs-thumbs">
+                <BodyCard
+                name={copy.outbox.images}
+                tone="figure"
+                count={image ? `${images.length} / ${image.imagesMax}` : undefined}
+                countOver={image ? images.length > image.imagesMax : false}
+              >
+                  <FieldCard>
+                    {images.length === 0 ? (
+                      <div className="body-empty" data-edit={FIELD_ANCHOR.images}>
+                        <ImageUploadButton appearance="tile" line={line} id={id} onUploaded={uploadImages} />
+                        <p className="muted">{copy.outbox.noImages}</p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="xhs-thumbs" data-edit={FIELD_ANCHOR.images}>
                           {images.map((name, i) => (
                             <ImageThumb
-                              key={name}
+                              key={`${name}-${i}`}
                               index={i}
                               src={noteImage(name)}
                               selection={imageSelection}
@@ -940,72 +960,73 @@ function ItemDoc({
                               coverLabel={i === 0 ? copy.outbox.cover : copy.outbox.imageN(i + 1)}
                               imageLabel={copy.outbox.imageN(i + 1)}
                               onSelect={() => selectPreviewImage(i)}
-                            >
-                              <div className="mt-1.5 flex h-8 items-stretch overflow-hidden rounded-mark border border-line-strong bg-surface">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-full min-w-0 flex-1 rounded-none px-1.5"
-                                  title={copy.outbox.openImageHint}
-                                  onClick={() => {
-                                    void revealMedia(line, id, name).catch((error: unknown) => {
-                                      notify(error instanceof Error && error.message ? error.message : copy.outbox.openImageFailed)
-                                    })
-                                  }}
-                                >
-                                  <FolderOpen className="size-3.5" aria-hidden />
-                                  {copy.outbox.openImage}
-                                </Button>
-                                <RemoveImageButton
-                                  label={copy.outbox.removeImage}
-                                  className="h-full w-8 shrink-0 rounded-none border-l border-line text-muted transition-colors duration-(--duration-fast) hover:bg-danger/10 hover:text-danger"
-                                  onClick={() => changeImages(images.filter((_, index) => index !== i))}
+                              actions={
+                                <ImageActions
+                                  className="xhs-thumb-actions"
+                                  line={line}
+                                  id={id}
+                                  file={name}
+                                  accept={IMAGE_ACCEPT}
+                                  onUploaded={(file) => replaceImage(i, file)}
+                                  onCopy={() => copyMediaImage(line, id, name)}
+                                  copyDisabled={!exportReady}
+                                  onRemove={() => removeImage(i)}
+                                  removeLabel={copy.imageEdit.remove}
                                 />
-                              </div>
-                            </ImageThumb>
+                              }
+                            />
                           ))}
                           <ImageUploadButton appearance="tile" line={line} id={id} onUploaded={uploadImages} />
                         </div>
-                      )}
-                    </div>
-                  </Field>
+                        <ImageNoteField
+                          className="xhs-image-note"
+                          value={imageNotes[currentNote] ?? ''}
+                          prefix={`${currentNote === 0 ? copy.outbox.cover : copy.outbox.imageN(currentNote + 1)} · `}
+                          onChange={(text) => editImageNote(currentNote, text)}
+                          onCommit={save}
+                        />
+                      </>
+                    )}
+                  </FieldCard>
                 </BodyCard>
                 {titleField}
                 {bodyField}
                 {publishMetaFields}
                 {hasPublishField(line, 'topics') ? (
-                  <BodyCard
-                    name={copy.field.topics}
-                    tone="gray"
-                    foot={
-                      <>
-                        <CopyButton
-                          size="sm"
-                          disabled={!exportReady || topics.length === 0}
-                          idle={copy.outbox.copyTopics}
-                          onCopy={async () => {
-                            await copyText(formatXhsTopics(topics))
-                          }}
-                        />
-                        {image?.topicsMax != null ? <FieldCount count={topics.length} max={image.topicsMax} /> : null}
-                      </>
-                    }
-                  >
-                    <Field>
-                      <div data-edit={FIELD_ANCHOR.topics}>
-                        <TopicChips
-                          topics={topics}
+                  <div className="publish-settings publish-settings-single">
+                    <Field.Root className="publish-setting publish-setting-topics">
+                      <Field.Label className="publish-setting-label" htmlFor={`xhs-topics-${id}`}>
+                        {copy.field.topics}
+                      </Field.Label>
+                      <div className="publish-setting-control publish-setting-control-topics">
+                        <ChipInput
+                          id={`xhs-topics-${id}`}
+                          value={topics}
+                          ariaLabel={copy.field.topics}
+                          placeholder={copy.outbox.topicPlaceholder}
+                          prefix="#"
                           max={image?.topicsMax}
-                          topicMax={image?.topicMax}
+                          fullLabel={image?.topicsMax != null ? copy.outbox.topicFull(image.topicsMax) : undefined}
+                          itemMax={image?.topicMax}
+                          itemTooLong={copy.outbox.topicTooLong}
+                          removeLabel={copy.outbox.removeTopic}
+                          dataEdit={FIELD_ANCHOR.topics}
                           onChange={(next) => {
                             editPlain({ topics: next }, editGroup(FIELD_ANCHOR.topics))
                             scheduleAutosave()
                           }}
                         />
+                        {image?.topicsMax != null ? (
+                          <span className={`publish-setting-count muted${topics.length > image.topicsMax ? ' ship-count-over' : ''}`}>
+                            {topics.length} / {image.topicsMax}
+                          </span>
+                        ) : null}
+                        <span className="publish-setting-actions">
+                          {fieldCopy(formatXhsTopics(topics), copy.outbox.copyTopics)}
+                        </span>
                       </div>
-                    </Field>
-                  </BodyCard>
+                    </Field.Root>
+                  </div>
                 ) : null}
               </div>
             ) : (
@@ -1223,7 +1244,7 @@ function BlockItemDoc({
                 onCopy={copyRich}
               />
             }
-            status={<ManuscriptStatus segments={textStatus(copy, bodyCount)} />}
+            footer={<ManuscriptStatus segments={textStatus(copy, bodyCount)} />}
             piece={{ line, id: detail.id, title: doc.title, api: spec.api, listPath: spec.listTo }}
             previewOpen={previewOpen}
             onTogglePreview={onTogglePreview}
@@ -1231,7 +1252,7 @@ function BlockItemDoc({
             <div className="ship-scroll" ref={scrollRef}>
             <div className="body-edit">
               <BodyCard name={metaLabel(copy, titleLabel(line))} tone="head">
-                <Field>
+                <FieldCard>
                   <MarkedField
                     generated={doc.generated}
                     className="ship-input ship-title body-grow"
@@ -1257,13 +1278,13 @@ function BlockItemDoc({
                       void doc.saveNow()
                     }}
                   />
-                </Field>
+                </FieldCard>
               </BodyCard>
               <ArticleBodyFields
+                line={line}
                 articleId={id}
                 blocks={doc.draft}
                 locked={false}
-                copyEnabled={exportReady}
                 onChange={doc.applyDraft}
                 onSeek={doc.seek}
                 onZoom={() => {}}
@@ -1273,9 +1294,6 @@ function BlockItemDoc({
                 onGenerated={doc.noteGenerated}
               />
               <PublishMetaFields line={line} id={id} meta={doc.meta} onChange={doc.applyMeta} onSave={() => void doc.saveNow()} />
-              <p className={`body-stats muted${bodyCount > ZHIHU_BODY_MAX ? ' ship-count-over' : ''}`}>
-                {copy.outbox.bodyCount(bodyCount, ZHIHU_BODY_MAX)}
-              </p>
               <div data-edit={FIELD_ANCHOR.ship}>
                 <ShipPanel line={line} meta={detail} saving={doc.saving} onSave={(patch, field) => void doc.saveMeta(patch, field)} />
               </div>

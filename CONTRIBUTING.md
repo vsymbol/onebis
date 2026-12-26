@@ -26,7 +26,7 @@ npm run studio
 - `tests/e2e` 只保留跨浏览器/视觉、真实服务进程联动和输入性能这类必须走真实浏览器的链路。Codecov 只汇总 Vitest 覆盖率，不合并 Playwright e2e 覆盖率。
 - 共享测试设施在 `tests/web/setup.ts` 与 `tests/web/helpers/`：setup 统一 cleanup、重置 MSW handlers、恢复中文 locale 并清理 localStorage，测试文件不要再重复注册 `cleanup()` 或重置 locale。页面统一用 `renderWithProviders` 渲染，接口用 `server.use(...)` 补充 handler，SSE 用 `helpers/sse.ts`。
 
-开发服务器默认监听回环地址 `127.0.0.1`，端口为 `8800`。如果需要更换端口，可以把端口号作为参数传给启动脚本；启动后会用默认浏览器打开带 `#access_token=…` 的完整地址，`--no-open` 只打印不打开。页面用该片段兑换 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除片段。Desk 令牌优先取 `ONEBIS_DESK_TOKEN`，未设置时由系统钥匙串中的 `desk:access-token` 提供，首次启动生成后复用。不要在源码中增加跳过认证的开关，也不要把令牌写入 `localStorage`、日志或稿件目录。
+开发服务器默认监听回环地址 `127.0.0.1`，端口为 `8800`。如果需要更换端口，可以把端口号作为参数传给启动脚本；启动后会用默认浏览器打开带 `#access_token=…` 的完整地址，`--no-open` 只打印不打开。页面用该片段兑换 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除片段。Desk 令牌优先取 `ONEBIS_DESK_TOKEN`，未设置时由当前用户配置目录下的 `tokens.json`（macOS/Linux 目录 `0700`、文件 `0600`，Windows 依赖用户配置目录的 NTFS 权限）提供，首次启动生成后复用。不要在源码中增加跳过认证的开关，也不要把令牌写入 `localStorage`、日志或稿件目录。
 
 ## 验证门禁与输入性能标准
 
@@ -52,7 +52,7 @@ npm run dist:linux
 
 产物写入 `release/`。electron-builder 要求固定 Electron 版本；升级时同步修改 `package.json` 与 `electron-builder.yml`。业务代码和普通依赖留在 `app.asar` 中，不把 `dist`、`bin` 或整份 `node_modules` 解包。示例目录需要复制到用户稿件目录，因此和 `@napi-rs/keyring` 等原生模块一起保留在 `app.asar.unpacked` 中；原生模块必须按 Electron ABI 重建。文件锁使用纯 JavaScript 的 `proper-lockfile`，不要为了这一项引入需要按 Electron ABI 分别编译的原生模块。Electron 的 Node 子进程直接运行 ASAR 内的启动器，不把 `app.asar` 当作普通工作目录。
 
-桌面产物的真实写入验收使用 `npm run smoke:desktop -- <可执行文件路径>`。脚本会先把完整应用复制到隔离临时目录，避免偶然读到源码仓库的 `node_modules`，再创建临时用户目录和稿件目录，检查本地访问认证、页面会话、HTTP 与 stdio MCP、稿件保存、旧修订号冲突和正常退出。测试所需的 Desk 与 MCP 令牌都由环境变量显式提供，不读取真实钥匙串。Linux 无显示器的运行环境通过 `xvfb-run` 执行。GitHub Release 工作流在 macOS Intel、macOS Apple Silicon、Windows x64 和 Linux x64 的对应运行器上分别构建并运行这项验收；只确认安装包存在不算通过。
+桌面产物的真实写入验收使用 `npm run smoke:desktop -- <可执行文件路径>`。脚本会先把完整应用复制到隔离临时目录，避免偶然读到源码仓库的 `node_modules`，再创建临时用户目录和稿件目录，检查本地访问认证、页面会话、HTTP 与 stdio MCP、稿件保存、旧修订号冲突和正常退出。测试所需的 Desk 与 MCP 令牌都由环境变量显式提供，不读取真实令牌文件或钥匙串。Linux 无显示器的运行环境通过 `xvfb-run` 执行。GitHub Release 工作流在 macOS Intel、macOS Apple Silicon、Windows x64 和 Linux x64 的对应运行器上分别构建并运行这项验收；只确认安装包存在不算通过。
 
 macOS 签名与公证使用维护者的 Developer ID 证书和 App Store Connect Team API Key（electron-builder 的 `mac.notarize` 设为 `true`）。发布工作流从仓库级 Secrets 读取 `CSC_LINK`、`CSC_KEY_PASSWORD`、`APPLE_API_KEY_P8`、`APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER`，只在 macOS 构建作业把 `.p8` 写入临时文件，构建结束后删除；构建后由工作流校验 Developer ID Application 签名和 `stapler` 票据，再运行桌面冒烟。Windows 代码签名需要相应证书，目前未配置。本地缺少 Developer ID 证书时产物未签名；如果钥匙串已有 Developer ID 证书但没有提供 API Key，electron-builder 会完成签名并只提示跳过公证，因此本地产物也必须执行 `codesign --verify --deep --strict --verbose=2 <路径>/Onebis.app` 和 `xcrun stapler validate <路径>/Onebis.app`，通过后才能写成“已签名”或“已公证”。Windows 和 Linux 安装包应分别在对应系统或 GitHub Actions 上构建并做启动验证；macOS 上的交叉编译结果不能代替这些验证。
 
@@ -127,7 +127,7 @@ Desk 与独立 MCP 进程在写入同一篇稿件前，还会通过 `src/core/fi
 
 ## 写操作安全策略
 
-`PATCH`、`POST`、`PUT`、`DELETE` 等接口会修改内容，服务端会严格校验浏览器的 `Origin` 请求头。请求来源的协议必须是 `http`，主机名必须是 `127.0.0.1` 或 `localhost`，端口必须与当前 Desk 服务一致。请求没有携带 `Origin` 请求头、来源是外部站点，或者来自其他本机端口时，接口会直接返回 `403 Forbidden origin`，拒绝这次请求。Desk 的 `/api/*`、`/media/*` 和其他稿件素材路由同时要求有效凭据：脚本使用 `Authorization: Bearer <ONEBIS_DESK_TOKEN>`，浏览器使用一年期 HttpOnly Cookie。用自定义脚本调用写接口时，还要带上与当前界面完全一致的 `Origin` 请求头。`GET` 与 `POST /api/auth/session` 分别用于检查会话和用 Bearer 兑换 Cookie；其他方法返回 405。静态页面和哈希前端资源可以公开返回，但其中不含稿件内容。开发服务器还禁止通过 Vite 的 `/@fs`、`/@id` 直接读取稿件目录，新增调试路由时不要绕过 `studioMiddleware`。Desk 的 JSON 请求体上限为 8 MiB，超过上限返回 413；图片和视频继续使用各自的上传大小限制。MCP 与 Desk 令牌是两套独立边界，不要混用。MCP 始终校验 Bearer：`mcpAuth.ts` 在设置非空的 `ONEBIS_MCP_TOKEN` 时使用环境变量，否则从系统钥匙串的 `mcp:access-token` 条目读取首次生成的随机值。`mcpConfig.ts` 为 HTTP 客户端生成授权头，stdio 桥接只读取钥匙串中已经保存的令牌，不自行生成。Desk 启动伴生子进程前先解析令牌，并只通过子进程环境传递同一个值；不要写回父进程，否则默认 stdio 配置会误以为用户显式设置了环境变量。`mcpCompanionToken.test.ts` 覆盖首次生成时的传递，其他测试通过 `tests/contentRoot.ts` 设置隔离的 MCP 令牌，不接触真实凭据。
+`PATCH`、`POST`、`PUT`、`DELETE` 等接口会修改内容，服务端会严格校验浏览器的 `Origin` 请求头。请求来源的协议必须是 `http`，主机名必须是 `127.0.0.1` 或 `localhost`，端口必须与当前 Desk 服务一致。请求没有携带 `Origin` 请求头、来源是外部站点，或者来自其他本机端口时，接口会直接返回 `403 Forbidden origin`，拒绝这次请求。Desk 的 `/api/*`、`/media/*` 和其他稿件素材路由同时要求有效凭据：脚本使用 `Authorization: Bearer <ONEBIS_DESK_TOKEN>`，浏览器使用一年期 HttpOnly Cookie。用自定义脚本调用写接口时，还要带上与当前界面完全一致的 `Origin` 请求头。`GET` 与 `POST /api/auth/session` 分别用于检查会话和用 Bearer 兑换 Cookie；其他方法返回 405。静态页面和哈希前端资源可以公开返回，但其中不含稿件内容。开发服务器还禁止通过 Vite 的 `/@fs`、`/@id` 直接读取稿件目录，新增调试路由时不要绕过 `studioMiddleware`。Desk 的 JSON 请求体上限为 8 MiB，超过上限返回 413；图片和视频继续使用各自的上传大小限制。MCP 与 Desk 令牌是两套独立边界，不要混用。MCP 始终校验 Bearer：`mcpAuth.ts` 在设置非空的 `ONEBIS_MCP_TOKEN` 时使用环境变量，否则从当前用户配置目录 `tokens.json` 的 `mcp` 字段读取首次生成的随机值。`mcpConfig.ts` 为 HTTP 客户端生成授权头，stdio 桥接只读取令牌文件中已经保存的令牌，不自行生成。Desk 启动伴生子进程前先解析令牌，并只通过子进程环境传递同一个值；不要写回父进程，否则默认 stdio 配置会误以为用户显式设置了环境变量。`mcpCompanionToken.test.ts` 覆盖首次生成时的传递，其他测试通过 `tests/contentRoot.ts` 设置隔离的 MCP 令牌，不接触真实令牌文件。
 
 单元测试在 `tests/contentRoot.ts` 中设置固定 Desk 令牌，`tests/deskFetch.ts` 只为本机数据请求补 Bearer；验证 401 时必须使用 `fetchWithoutDeskAuth`。Playwright 通过 `tests/e2e/deskAuth.ts` 设置同源 Cookie，新建浏览器上下文也要使用这份状态；直接运行在 Node 中的接口请求使用 `deskFetch`。这些辅助函数只属于测试，不得进入产品代码。`tests/server/deskAuth.test.ts` 覆盖无凭据、错误令牌、Cookie、令牌持久化、启动自动打开、Host/Origin 和 Vite 文件读取边界。
 

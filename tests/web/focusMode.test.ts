@@ -79,12 +79,13 @@ test('专注模式只做静态虚化两侧：没有浮层、打字机滚动和�
   expect(css).toContain('pointer-events: none')
   // 顶栏退出按钮的静态 Esc 提示，窄容器下逐级收拢而不影响中栏。
   expect(css).toContain('.focus-exit-btn {')
-  expect(css).toContain('@container ship-head (width < theme(--container-pair))')
+  expect(css).toContain('@container ship-head (width < theme(--container-compact))')
   // 顶栏次要控件只降颜色/透明度，不改布局；退出、保存状态、缺项提示保持原对比度。
   expect(css).toContain('.desk.is-focus .ship-head-stage,')
   expect(css).toContain('.desk.is-focus .ship-head-primary {')
   expect(css).toContain('opacity: 0.62')
-  expect(css).toContain('.desk.is-focus .ship-head-actions .manuscript-status')
+  expect(css).toContain('.desk.is-focus .ship-statusbar')
+  expect(css).not.toContain('.desk.is-focus .ship-head-actions .manuscript-status')
   expect(css).toContain("data-tool='versions'")
   expect(css).toContain("aria-controls='desk-preview'")
   expect(css).toContain('.desk.is-focus .ship-head-more .icon-btn')

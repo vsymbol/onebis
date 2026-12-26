@@ -25,17 +25,17 @@ const blocks: Block[] = [
   { type: 'section', no: '02', title: '第二节' },
 ]
 
-test('公众号目录按标题、摘要、封面、正文分节、发布记录排', () => {
+test('公众号目录按标题、正文分节、摘要、封面、发布记录排', () => {
   const outline = blockOutline(blocks, copyZh, { digest: true, cover: true, ship: true })
   expect(outline.map((row) => row.anchor)).toEqual([
     HEAD_TITLE,
-    HEAD_DIGEST,
-    HEAD_COVER,
     '1',
     '3',
+    HEAD_DIGEST,
+    HEAD_COVER,
     FIELD_ANCHOR.ship,
   ])
-  expect(outline[3]).toEqual({ anchor: '1', title: '第一节', no: '01' })
+  expect(outline[1]).toEqual({ anchor: '1', title: '第一节', no: '01' })
   expect(outline.at(-1)?.title).toBe(copyZh.ship.record)
 })
 

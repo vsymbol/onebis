@@ -137,6 +137,7 @@ export function wechatAdapter(): ChannelAdapter {
           id,
           title: title.trim(),
           cover: null,
+          coverNote: '',
           digest: '',
           sourceUrl: '',
           blocks: [],

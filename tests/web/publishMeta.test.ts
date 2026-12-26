@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { changedMeta, composeWebPublishText, metaOf, sameMeta, withMetaPatch } from '../../web/src/lib/publishMeta.ts'
+import { changedMeta, composeWebPublishText, metaOf, parseTagsInput, sameMeta, splitChipTokens, withMetaPatch } from '../../web/src/lib/publishMeta.ts'
 
 const meta = metaOf({
   node: '分享创造',
@@ -18,6 +18,13 @@ describe('网页发布元数据', () => {
     expect(sameMeta(meta, next)).toBe(false)
     expect(sameMeta(next, withMetaPatch(next, { tags: ['Vue'] }))).toBe(true)
     expect(meta.tags).toEqual(['React'])
+  })
+
+  test('标签拆分按空白和逗号，去掉前导 #、空白与重复项', () => {
+    expect(parseTagsInput(' React, #Vue，React  TypeScript ')).toEqual(['React', 'Vue', 'TypeScript'])
+    expect(splitChipTokens('露营，装备, 露营，#露营', false)).toEqual(['露营', '装备'])
+    expect(splitChipTokens('  独立开发   #React  ', true)).toEqual(['独立开发', 'React'])
+    expect(parseTagsInput(' , ， ')).toEqual([])
   })
 
   test('复制文本复用平台过滤，并使用当前语言的利益声明', () => {

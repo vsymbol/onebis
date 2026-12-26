@@ -1,4 +1,3 @@
-import { Sparkles } from 'lucide-react'
 import { Popover } from '@base-ui/react/popover'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { type LlmWriteStream } from '../../../src/llm/status.ts'
@@ -15,6 +14,7 @@ import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { readWriteSchemeIds, rememberWriteSchemeIds } from '../lib/llmWritePreferences.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
 import { Button } from '../ui/Button'
+import { TOOL_MARK } from './toolMarks.tsx'
 import { notify } from '../ui/Toast'
 
 /** 续写会发给模型，不随界面语言变化。 */
@@ -457,16 +457,16 @@ export function LlmFieldWrite({
           render={
             <button
               type="button"
-              className="llm-write-trigger inline-flex h-6 min-h-6 w-auto items-center gap-1 rounded-sm bg-transparent px-1.75 text-xs text-ai hover:bg-hover"
+              className="llm-write-trigger button-bare inline-flex h-6 min-h-6 w-auto items-center gap-1 rounded-sm px-1.75 text-xs text-ai"
               disabled={disabled || writeHeld}
             />
           }
         >
-          <Sparkles className="size-3.5" aria-hidden />
+          <TOOL_MARK.write className="size-3.5" />
           {triggerLabel}
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Positioner sideOffset={8} align="start" className="z-50">
+          <Popover.Positioner sideOffset={8} align="start" className="overlay-positioner">
             <Popover.Popup
               className="llm-write-pop"
               aria-label={triggerLabel}

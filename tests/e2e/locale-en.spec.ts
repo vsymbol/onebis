@@ -7,6 +7,16 @@ test('英文模型页可以新增、编辑和删除外部连接', async ({ page 
   await page.goto('/llm', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Add connection', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Add an external connection' })
+  await expect(dialog).toBeVisible()
+  for (const label of ['Connection name', 'Endpoint URL', 'Model name', 'API key']) {
+    const labelEl = dialog.locator('.llm-lab', { hasText: label })
+    const input = dialog.getByLabel(label)
+    const [labelBox, inputBox] = await Promise.all([labelEl.boundingBox(), input.boundingBox()])
+    expect(labelBox, `${label} label box`).not.toBeNull()
+    expect(inputBox, `${label} input box`).not.toBeNull()
+    expect(labelBox!.x + labelBox!.width, `${label} label overlaps input`).toBeLessThanOrEqual(inputBox!.x)
+    expect(await labelEl.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${label} label clipped`).toBe(true)
+  }
   await dialog.getByLabel('Connection name').fill('English endpoint')
   await dialog.getByLabel('Endpoint URL').fill('http://127.0.0.1:19998/v1')
   await dialog.getByLabel('Model name').fill('english-model')

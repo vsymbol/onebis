@@ -38,9 +38,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
         // 列表先返回，第一篇稿件随后在过渡中自动打开。等编辑器挂载后再操作抽屉，避免外壳切换时重置开合状态。
         await expect(page.locator('.pane-list .seg')).toHaveCount(1)
         await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
+        // 1280 视口下稿单常驻网格；只有更窄的抽屉档才需要点开稿件列表。
+        await expect(page.locator('.pane-list')).toBeVisible()
         const listToggle = page.getByRole('button', { name: '稿件列表' })
-        await expect(listToggle).toBeVisible()
-        if ((await listToggle.getAttribute('aria-expanded')) !== 'true') await listToggle.click()
+        if (await listToggle.isVisible()) {
+          if ((await listToggle.getAttribute('aria-expanded')) !== 'true') await listToggle.click()
+        }
         const nav = page.getByRole('navigation', { name: `${item.heading}平台导航` })
         await expect(nav).toBeVisible()
         await expect.poll(async () => (await nav.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(0)
@@ -53,3 +56,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
   }
 }
+
+test('强制颜色模式下键盘焦点仍显示系统色外环', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const target = page.locator('.desk-sidebar-toggle')
+  await expect(target).toBeVisible()
+  for (let i = 0; i < 8; i += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) break
+    await page.keyboard.press('Tab')
+  }
+  const focus = await target.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      active: el === document.activeElement,
+      visible: el.matches(':focus-visible'),
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      color: style.outlineColor,
+    }
+  })
+  expect(focus).toEqual({ active: true, visible: true, style: 'solid', width: '2px', color: expect.not.stringMatching(/rgba\(0, 0, 0, 0\)/) })
+})

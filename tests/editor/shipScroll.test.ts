@@ -22,42 +22,64 @@ describe('改稿锚点', () => {
   })
 })
 
-describe('预览选区绘制', () => {
-  test('同一预览节点不重复建 Range，节点替换或换锚点后重画', () => {
+describe('预览聚焦外框', () => {
+  test('同一预览节点不重复查询，节点替换或换锚点后外框跟着移动', () => {
     document.body.innerHTML = `
       <div class="pane-doc"><div class="body-card"><div data-edit="3"></div></div><div class="body-card"><div data-edit="4"></div></div></div>
       <div class="pane-preview"><div data-preview="3">旧正文</div><div data-preview="4">下一段</div></div>
     `
     const edit = document.querySelector('.pane-doc') as HTMLElement
     const preview = document.querySelector('.pane-preview') as HTMLElement
-    const highlights = new Map<string, unknown>()
     const nativeCss = globalThis.CSS
-    vi.stubGlobal('Highlight', class { constructor(_range: Range) {} })
-    vi.stubGlobal('CSS', { escape: nativeCss.escape.bind(nativeCss), highlights })
-    const createRange = vi.spyOn(document, 'createRange')
+    vi.stubGlobal('CSS', { escape: nativeCss.escape.bind(nativeCss) })
     const queryPreview = vi.spyOn(preview, 'querySelectorAll')
     try {
       paintPreviewSelection(preview, edit, '3')
       paintPreviewSelection(preview, edit, '3')
-      expect(createRange).toHaveBeenCalledTimes(1)
       expect(queryPreview).toHaveBeenCalledTimes(1)
-      expect(highlights.has('preview-source-selection')).toBe(true)
-      expect(preview.querySelector('[data-preview="3"]')?.classList.contains('is-focused')).toBe(true)
+      const hit = preview.querySelector('[data-preview="3"]') as HTMLElement
+      expect(hit.hasAttribute('data-focused')).toBe(true)
+      expect(hit.hasAttribute('data-focused-brick')).toBe(true)
 
-      const oldHit = preview.querySelector('[data-preview="3"]') as HTMLElement
-      const replacement = oldHit.cloneNode() as HTMLElement
+      const replacement = hit.cloneNode() as HTMLElement
       replacement.textContent = '新正文'
-      oldHit.replaceWith(replacement)
+      hit.replaceWith(replacement)
       paintPreviewSelection(preview, edit, '3')
-      expect(createRange).toHaveBeenCalledTimes(2)
+      expect(queryPreview).toHaveBeenCalledTimes(2)
+      expect(replacement.hasAttribute('data-focused-brick')).toBe(true)
 
       paintPreviewSelection(preview, edit, '4')
-      expect(createRange).toHaveBeenCalledTimes(3)
-      expect(replacement.classList.contains('is-focused')).toBe(false)
-      expect(preview.querySelector('[data-preview="4"]')?.classList.contains('is-focused')).toBe(true)
+      expect(queryPreview).toHaveBeenCalledTimes(3)
+      expect(replacement.hasAttribute('data-focused')).toBe(false)
+      expect(replacement.hasAttribute('data-focused-brick')).toBe(false)
+      const next = preview.querySelector('[data-preview="4"]') as HTMLElement
+      expect(next.hasAttribute('data-focused')).toBe(true)
+      expect(next.hasAttribute('data-focused-brick')).toBe(true)
     } finally {
       queryPreview.mockRestore()
-      createRange.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('一块砖有多个锚点时外框只描在共同外框上', () => {
+    document.body.innerHTML = `
+      <div class="pane-doc"><div class="body-card"><div data-edit="7"></div></div></div>
+      <div class="pane-preview"><section><p data-preview="7">甲</p><p data-preview="7">乙</p></section></div>
+    `
+    const edit = document.querySelector('.pane-doc') as HTMLElement
+    const preview = document.querySelector('.pane-preview') as HTMLElement
+    const nativeCss = globalThis.CSS
+    vi.stubGlobal('CSS', { escape: nativeCss.escape.bind(nativeCss) })
+    try {
+      paintPreviewSelection(preview, edit, '7')
+      const section = preview.querySelector('section') as HTMLElement
+      expect(section.hasAttribute('data-focused-brick')).toBe(true)
+      expect(preview.querySelectorAll('p[data-focused-brick]')).toHaveLength(0)
+
+      paintPreviewSelection(preview, edit, '')
+      expect(section.hasAttribute('data-focused-brick')).toBe(false)
+      expect(preview.querySelectorAll('[data-focused]')).toHaveLength(0)
+    } finally {
       vi.unstubAllGlobals()
     }
   })

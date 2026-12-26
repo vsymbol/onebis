@@ -70,7 +70,7 @@ test('允许名单内的文章可改状态、文头与图注并还原', () => {
       reference: false,
       blocks: [
         { type: 'paragraph', text: '只用于写回测试。' },
-        { type: 'figure', file: '01-roles.svg', title: '', script: '', caption: '旧图注' },
+        { type: 'figure', file: '01-roles.svg', script: '', caption: '旧图注' },
       ],
     }, null, 2)}\n`,
   )
@@ -86,7 +86,7 @@ test('允许名单内的文章可改状态、文头与图注并还原', () => {
     expect(headBody.digest).toBe('新摘要')
     expect(headBody.stage).toBe('review')
 
-    const cap = articlePatch(id, { figureCaption: { file: '01-roles.svg', title: '', script: '', caption: '新图注' } })
+    const cap = articlePatch(id, { figureCaption: { file: '01-roles.svg', script: '', caption: '新图注' } })
     expect(cap?.status).toBe(200)
     const capBody = JSON.parse(cap?.body ?? '{}') as { figures: { file: string; caption: string }[] }
     expect(capBody.figures.find((f) => f.file === '01-roles.svg')?.caption).toBe('新图注')
@@ -98,7 +98,7 @@ test('允许名单内的文章可改状态、文头与图注并还原', () => {
     const body = articlePatch(id, {
       blocks: [
         { type: 'paragraph', text: '改过的正文。' },
-        { type: 'figure', file: '01-roles.svg', title: '', script: '', caption: '新图注' },
+        { type: 'figure', file: '01-roles.svg', script: '', caption: '新图注' },
       ],
     })
     expect(body?.status, body?.body).toBe(200)

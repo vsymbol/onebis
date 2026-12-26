@@ -15,7 +15,10 @@ type Doc = Record<string, unknown> & {
   body: string
   topics: string[]
   images: string[]
-  segments: Array<{ type: string; text?: string; topic?: string; file?: string }>
+  imageNotes?: string[]
+  coverNote?: string
+  segments: Array<{ type: string; text?: string; topic?: string; file?: string; note?: string }>
+  blocks?: Array<Record<string, unknown>>
   revision: string
   updatedAt: string
 }
@@ -33,6 +36,8 @@ function detailFixture(overrides: Partial<Doc> = {}): Doc {
     updatedAt: '2026-12-23T00:00:00.000Z',
     body: '旧正文。',
     images: ['cover.png'],
+    imageNotes: [''],
+    coverNote: '',
     topics: ['旧话题'],
     segments: [],
     node: '',
@@ -57,7 +62,7 @@ function detailFixture(overrides: Partial<Doc> = {}): Doc {
   }
 }
 
-function serveOutbox(line: 'xiaohongshu' | 'jike', initial: Doc) {
+function serveOutbox(line: 'xiaohongshu' | 'jike' | 'sspai', initial: Doc) {
   let current = initial
   let seq = 1
   const patches: Array<Record<string, unknown>> = []
@@ -110,12 +115,13 @@ function serveOutbox(line: 'xiaohongshu' | 'jike', initial: Doc) {
   return { patches, checks, current: () => current }
 }
 
-function renderLine(line: 'xiaohongshu' | 'jike', id: string) {
+function renderLine(line: 'xiaohongshu' | 'jike' | 'sspai', id: string) {
+  const segment = line === 'jike' ? 'posts' : line === 'sspai' ? 'articles' : 'notes'
   return renderWithProviders(
     <Routes>
       <Route path={`/${line}/*`} element={<OutboxDesk line={line} />} />
     </Routes>,
-    { route: `/${line}/${line === 'jike' ? 'posts' : 'notes'}/${id}` },
+    { route: `/${line}/${segment}/${id}` },
   )
 }
 
@@ -125,6 +131,49 @@ beforeEach(() => {
 
 afterEach(() => {
   resetRevisionStoreForTests()
+})
+
+test('文章稿按标题、正文、摘要、封面、发布设置、发布排，统计在底部状态栏', async () => {
+  const user = userEvent.setup()
+  const api = serveOutbox(
+    'sspai',
+    detailFixture({
+      id: 's1',
+      title: '少数派标题',
+      body: '',
+      blocks: [{ type: 'paragraph', text: '正文一段。' }],
+      summary: '旧摘要',
+      tags: ['旧标签'],
+      declaration: 'none',
+      images: [],
+      topics: [],
+      readiness: { ok: true, exportReady: true, items: [{ id: 'title', done: true }, { id: 'body', done: true }] },
+    }),
+  )
+  renderLine('sspai', 's1')
+
+  const title = (await screen.findByLabelText('标题')) as HTMLElement
+  const body = screen.getByLabelText('段落')
+  const summary = screen.getByLabelText('摘要')
+  const cover = document.querySelector('[data-edit="head.cover"]')!
+  const heading = screen.getByRole('heading', { name: '发布设置' })
+  const section = heading.closest('section')!
+  const ship = document.querySelector('[data-edit="field.ship"]')!
+  for (const [before, after] of [[title, body], [body, summary], [summary, cover], [cover, section], [section, ship]] as const) {
+    expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
+  expect([...section.querySelectorAll('.publish-setting-label')].map((label) => label.textContent)).toEqual(['标签', '利益声明'])
+  expect(document.querySelector('select')).toBeNull()
+  expect(document.querySelector('.ship-head [data-body-stats]')).toBeNull()
+  expect(document.querySelector('.ship-statusbar [data-body-stats]')?.textContent).toContain('5 字')
+
+  const statusbarBefore = document.querySelector('.ship-statusbar [data-body-stats]')?.textContent
+  await user.click(screen.getByRole('combobox', { name: '利益声明' }))
+  await user.click(await screen.findByRole('option', { name: '存在直接利益关系' }))
+  await user.keyboard('{Control>}s{/Control}')
+  await waitFor(() => expect(api.current().declaration).toBe('direct-interest'))
+  expect(api.patches.at(-1)).toMatchObject({ declaration: 'direct-interest' })
+  expect(document.querySelector('.ship-statusbar [data-body-stats]')?.textContent).toBe(statusbarBefore)
 })
 
 test('出箱稿件台加载稿件，编辑标题正文与话题后保存并同步列表', async () => {
@@ -168,6 +217,46 @@ test('出箱稿件台加载稿件，编辑标题正文与话题后保存并同�
     topics: ['新话题'],
   })
   expect(screen.queryByText('#旧话题')).toBeNull()
+
+  const order = ['field.images', 'head.title', 'field.body', 'field.topics', 'field.ship']
+  const nodes = order.map((anchor) => document.querySelector(`[data-edit="${anchor}"]`)!)
+  for (let i = 0; i < nodes.length - 1; i += 1) {
+    expect(nodes[i]!.compareDocumentPosition(nodes[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
+  expect(document.querySelectorAll('.body-card')).toHaveLength(3)
+  const topicsRow = document.querySelector('.publish-setting-topics')!
+  expect(topicsRow.querySelector('.publish-setting-count')?.textContent).toBe('1 / 5')
+  expect(screen.getByRole('button', { name: '复制话题' })).toBeTruthy()
+  expect(document.querySelector('.ship-head [data-body-stats]')).toBeNull()
+  const statusbar = document.querySelector('.ship-statusbar [data-body-stats]')
+  expect(statusbar?.textContent).toContain('4 字')
+  expect(statusbar?.textContent).toContain('图片 1')
+})
+
+test('图片稿编辑生图说明并删除配图，只提交对应字段并同步说明', async () => {
+  const user = userEvent.setup()
+  const api = serveOutbox(
+    'xiaohongshu',
+    detailFixture({ id: 'n2', images: ['cover.png', '02.png'], imageNotes: ['旧说明', ''] }),
+  )
+  renderLine('xiaohongshu', 'n2')
+
+  const row = await screen.findByRole('button', { name: /^生图说明/ })
+  expect(row.textContent).toContain('封面 · 1 行')
+  await user.click(row)
+  const input = screen.getByLabelText('生图说明') as HTMLTextAreaElement
+  expect(input.value).toBe('旧说明')
+  await user.clear(input)
+  await user.type(input, '新说明')
+  await user.tab()
+  await waitFor(() => expect(api.current().imageNotes).toEqual(['新说明', '']))
+  expect(api.patches.at(-1)).toMatchObject({ imageNotes: ['新说明', ''] })
+  expect(api.patches.at(-1)).not.toHaveProperty('images')
+
+  await user.click(screen.getAllByRole('button', { name: '删除', exact: true })[0]!)
+  await waitFor(() => expect(api.current().images).toEqual(['02.png']))
+  expect(api.current().imageNotes).toEqual([''])
+  expect(api.patches.at(-1)).toMatchObject({ images: ['02.png'], imageNotes: [''] })
 })
 
 test('即刻稿件台用片段编辑器添加、排序和删除内容片段后保存', async () => {

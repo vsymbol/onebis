@@ -1,4 +1,4 @@
-import { PanelRight } from 'lucide-react'
+import { DESK_MARK } from './deskMarks.tsx'
 import { useCopy } from '../lib/locale.tsx'
 
 export function PreviewToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
@@ -13,7 +13,7 @@ export function PreviewToggle({ open, onToggle }: { open: boolean; onToggle: () 
       title={open ? copy.preview.collapse : copy.preview.open}
       onClick={onToggle}
     >
-      <PanelRight aria-hidden />
+      <DESK_MARK.preview aria-hidden />
     </button>
   )
 }

@@ -5,7 +5,6 @@ import { loadSearch, type SearchItem, type SearchPayload } from '../lib/http.ts'
 import { collectionLabel } from '../lib/labels.ts'
 import { useCopy, useLocale } from '../lib/locale.tsx'
 import { emitFindOpen, saveFindSeed } from '../lib/findBar.ts'
-import { setStudioModal } from '../lib/modalOpen.ts'
 import { DialogPopup, DialogRoot } from '../ui/Dialog'
 import { cn } from '../ui/cn.ts'
 
@@ -55,7 +54,6 @@ export function SearchOverlay({ open, onOpenChange }: { open: boolean; onOpenCha
   )
 
   useEffect(() => {
-    setStudioModal('search', open)
     if (!open) {
       setQuery('')
       setPayload(null)
@@ -64,7 +62,6 @@ export function SearchOverlay({ open, onOpenChange }: { open: boolean; onOpenCha
     } else {
       window.setTimeout(() => inputRef.current?.focus(), 0)
     }
-    return () => setStudioModal('search', false)
   }, [open])
 
   useEffect(() => {

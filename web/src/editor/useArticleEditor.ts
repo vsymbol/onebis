@@ -1,28 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { exportBlockMessage, exportHold } from '../../../src/core/exportHold.ts'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import type { ArticleDetail, ArticleDoc, ArticlePatch } from '../lib/http.ts'
 import { getLocale } from '../lib/locale.tsx'
 import { embedArticleImages } from '../../../src/core/blocks.ts'
 import { studioScrollKey, useStudioScrollRestoration } from '../lib/scrollRestoration.ts'
-import { blobDataUrl, copyHtml, copyPng, downloadBlob, pngName, rasterizeArticleImage } from '../lib/shipPng.ts'
+import { blobDataUrl, copyHtml, rasterizeArticleImage } from '../lib/shipPng.ts'
 import { noteCopied } from '../lib/events.tsx'
+import { metaOf } from '../lib/publishMeta.ts'
 import { useDocEditor, type DocPatch } from './useDocEditor.ts'
 
 function htmlText(html: string): string {
   const box = document.createElement('div')
   box.innerHTML = html
   return box.innerText
-}
-
-async function copyImage(source: Blob | Promise<Blob>, filename: string): Promise<'copied' | 'downloaded'> {
-  try {
-    await copyPng(source)
-    return 'copied'
-  } catch {
-    downloadBlob(await source, filename)
-    return 'downloaded'
-  }
 }
 
 /** 公众号编辑器的产线壳：封面、复制时的配图栅格化和嵌图复制留在这层，编辑核心在 useDocEditor。 */
@@ -39,7 +30,7 @@ export function useArticleEditor({
 }) {
   const locked = busy || article.watermark
   const doc = useDocEditor({
-    doc: article,
+    doc: { ...article, meta: metaOf(article) },
     docKey: `wechat:${article.id}`,
     locked,
     onPatch: async (patch: DocPatch, expectedRevision: string) => {
@@ -48,7 +39,7 @@ export function useArticleEditor({
     onReload: onReload
       ? async () => {
           const next = await onReload()
-          return next && next.kind === 'article' ? next : null
+          return next && next.kind === 'article' ? { ...next, meta: metaOf(next) } : null
         }
       : undefined,
   })
@@ -79,12 +70,6 @@ export function useArticleEditor({
       : doc.saving || doc.dirty
         ? apiText(locale, 'saveBeforeCopy')
         : ''
-
-  // 传给正文块的引用保持稳定，换筛选等重渲染不牵动两百多块正文。
-  const copyFigure = useCallback(
-    (fileName: string) => copyImage(rasterizeArticleImage(article.id, fileName), pngName(fileName)),
-    [article.id],
-  )
 
   async function copyFullArticle() {
     if (!articleReady) {
@@ -172,8 +157,9 @@ export function useArticleEditor({
     saveNow: doc.saveNow,
     retry: doc.retry,
     generated: doc.generated,
+    meta: doc.meta,
+    applyMeta: doc.applyMeta,
     noteGenerated: doc.noteGenerated,
-    copyFigure,
     copyFullArticle,
     dirty: doc.dirty,
     articleReady,

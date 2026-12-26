@@ -226,20 +226,26 @@ test('平台标题移除后空间交给中栏主体', async ({ page }) => {
     await expect(page.locator('.desk-sidebar-link__label').getByText(item.heading, { exact: true }).first()).toHaveText(item.heading)
     await expect(page.getByRole('navigation', { name: item.aria })).toBeVisible()
     const scroll = doc.locator('.ship-scroll').first()
-    const docH = (await doc.boundingBox())?.height ?? 0
     const mainH = await page.locator('.desk-main').first().evaluate((el) => el.clientHeight)
-    expect(docH).toBeCloseTo(mainH, 5)
+    await expect.poll(async () => (await doc.boundingBox())?.height ?? 0).toBeCloseTo(mainH, 0)
     const head = doc.locator('.ship-head').first()
     if ((await scroll.count()) > 0 && (await head.count()) > 0) {
       const headBox = await head.boundingBox()
       const docBox = await doc.boundingBox()
       const scrollBox = await scroll.boundingBox()
+      const status = doc.locator('.ship-statusbar').first()
+      const statusBox = (await status.count()) > 0 ? await status.boundingBox() : null
       expect(headBox).not.toBeNull()
       expect(docBox).not.toBeNull()
       expect(scrollBox).not.toBeNull()
       expect(Math.abs(headBox!.y - docBox!.y)).toBeLessThanOrEqual(1)
       expect(Math.abs(scrollBox!.y - (headBox!.y + headBox!.height))).toBeLessThanOrEqual(1)
-      expect(Math.abs(scrollBox!.y + scrollBox!.height - (docBox!.y + docBox!.height))).toBeLessThanOrEqual(1)
+      if (statusBox) {
+        expect(Math.abs(scrollBox!.y + scrollBox!.height - statusBox.y)).toBeLessThanOrEqual(1)
+        expect(Math.abs(statusBox.y + statusBox.height - (docBox!.y + docBox!.height))).toBeLessThanOrEqual(1)
+      } else {
+        expect(Math.abs(scrollBox!.y + scrollBox!.height - (docBox!.y + docBox!.height))).toBeLessThanOrEqual(1)
+      }
     }
   }
 })

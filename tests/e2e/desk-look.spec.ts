@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { assumeNormalTransparency } from './media.ts'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -11,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('侧栏按稿件形态列出渠道', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 1716, height: 1000 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const nav = page.getByRole('navigation', { name: '导航' })
   await expect(nav.getByText('长文', { exact: true })).toBeVisible()
@@ -276,9 +277,9 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   )
+  await expect.poll(async () => new Set((await geometry()).icons.map((icon) => Math.round(icon.x))).size).toBe(1)
   const collapsed = await geometry()
   expect(collapsed.icons).toHaveLength(4)
-  expect(new Set(collapsed.icons.map((icon) => Math.round(icon.x))).size).toBe(1)
   for (const icon of collapsed.icons) expect(Math.abs(icon.x - collapsed.channelX!)).toBeLessThan(1)
   expect(collapsed.icons[1]?.top).toBeGreaterThan(collapsed.icons[0]?.top ?? 0)
   expect(collapsed.icons[2]?.top).toBeGreaterThan(collapsed.icons[1]?.top ?? 0)
@@ -297,7 +298,7 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
 })
 
 test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一张稿纸', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-doc')).toBeVisible()
   await expect(page.locator('.pane-list')).toBeVisible()
@@ -628,9 +629,9 @@ test('侧栏顶栏与底栏固定夹住滚动列表，上下边缘模糊带随�
     const dock = document.querySelector<HTMLElement>('.desk-side-dock')!.getBoundingClientRect()
     return { lastBottom: last.bottom, dockTop: dock.top }
   })
-  expect(lastRow.lastBottom).toBeCloseTo(lastRow.dockTop, 0)
-  expect(settled!.groupTop - lastRow.lastBottom).toBeGreaterThan(6)
-  expect(settled!.groupTop - lastRow.lastBottom).toBeLessThan(10)
+  // 滚窗上下各留 2 像素给行内外描线，滚到底不裁线；再加底栏 8 像素上间距，最后一行与能力组相隔 10 像素。
+  expect(lastRow.dockTop - lastRow.lastBottom).toBeCloseTo(2, 0)
+  expect(settled!.groupTop - lastRow.lastBottom).toBeCloseTo(10, 0)
 
   await page.setViewportSize({ width: 1280, height: 1600 })
   await expect.poll(async () => {
@@ -730,6 +731,122 @@ test('侧栏收起为窄栏后上下模糊带仍是同样的固定带', async ({
   expect(rail!.dockInScroller).toBe(false)
 })
 
+test('平台栏悬停高光跟随光标，按下保留选中底，收起时底栏与列表连续让位', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: '导航' })
+  const row = nav.locator('.desk-sidebar-scroll .desk-sidebar-link:not([aria-current="page"]):visible').first()
+  await expect(row).toBeVisible()
+  const box = (await row.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.35)
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.65)
+  await expect.poll(async () => row.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      mx: el.style.getPropertyValue('--mx'),
+      my: el.style.getPropertyValue('--my'),
+      opacity: getComputedStyle(el, '::before').opacity,
+      translate: style.translate,
+    }
+  })).toMatchObject({ opacity: '1', translate: '0px -1px' })
+  const lit = await row.evaluate((el) => ({
+    mx: Number.parseFloat(el.style.getPropertyValue('--mx')),
+    my: Number.parseFloat(el.style.getPropertyValue('--my')),
+    shadow: getComputedStyle(el).boxShadow,
+  }))
+  expect(lit.mx).toBeGreaterThan(60)
+  expect(lit.my).toBeGreaterThan(50)
+  expect(lit.shadow).not.toBe('none')
+
+  const current = nav.locator('.desk-sidebar-scroll .desk-sidebar-link[aria-current="page"]:visible').first()
+  const currentBox = (await current.boundingBox())!
+  await page.mouse.move(currentBox.x + currentBox.width / 2, currentBox.y + currentBox.height / 2)
+  await page.mouse.down()
+  const pressed = await current.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { bg: style.backgroundColor, image: style.backgroundImage }
+  })
+  await page.mouse.up()
+  expect(pressed.bg).toBe('rgba(0, 0, 0, 0)')
+  expect(pressed.image).toContain('linear-gradient')
+
+  await page.mouse.move(4, 4)
+  const motion = await page.evaluate(async () => {
+    const root = document.querySelector<HTMLElement>('.desk-sidebar')!
+    const dock = document.querySelector<HTMLElement>('.desk-side-dock')!
+    const list = document.querySelector<HTMLElement>('.desk-sidebar-list')!
+    const scroller = document.querySelector<HTMLElement>('.desk-sidebar-scroll')!
+    const icon = scroller.querySelector<HTMLElement>('.desk-rail-slot')!
+    const divider = dock.querySelector<HTMLElement>('.desk-side-tools__divider')!
+    const read = () => ({
+      time: performance.now(),
+      dock: dock.getBoundingClientRect().height,
+      list: list.getBoundingClientRect().height,
+      iconLeft: icon.getBoundingClientRect().left,
+    })
+    const before = read()
+    document.querySelector<HTMLElement>('.desk-sidebar-toggle')!.click()
+    const frames = [read()]
+    let running = { dock: dock.getAnimations().length, divider: divider.getAnimations().length }
+    await new Promise<void>((resolve) => {
+      const start = performance.now()
+      const step = () => {
+        frames.push(read())
+        const currentAnims = { dock: dock.getAnimations().length, divider: divider.getAnimations().length }
+        running = {
+          dock: Math.max(running.dock, currentAnims.dock),
+          divider: Math.max(running.divider, currentAnims.divider),
+        }
+        if (performance.now() - start < 320) requestAnimationFrame(step)
+        else resolve()
+      }
+      requestAnimationFrame(step)
+    })
+    return { collapsed: root.hasAttribute('data-rail-collapsed'), before, after: read(), frames, running }
+  })
+  expect(motion.collapsed).toBe(true)
+  expect(motion.running.dock).toBeGreaterThan(0)
+  expect(motion.running.divider).toBeGreaterThan(0)
+  expect(motion.after.dock).toBeGreaterThan(motion.before.dock + 1)
+  expect(motion.after.list).toBeLessThan(motion.before.list - 1)
+  expect(Math.abs(motion.after.iconLeft - motion.before.iconLeft)).toBeLessThan(0.5)
+  const dockSeries = motion.frames.map((frame) => frame.dock)
+  const listSeries = motion.frames.map((frame) => frame.list)
+  for (let i = 1; i < dockSeries.length; i += 1) expect(dockSeries[i]!).toBeGreaterThanOrEqual(dockSeries[i - 1]! - 0.5)
+  for (let i = 1; i < listSeries.length; i += 1) expect(listSeries[i]!).toBeLessThanOrEqual(listSeries[i - 1]! + 0.5)
+  expect(dockSeries.some((height) => height > motion.before.dock + 0.5 && height < motion.after.dock - 0.5)).toBe(true)
+  expect(listSeries.some((height) => height < motion.before.list - 0.5 && height > motion.after.list + 0.5)).toBe(true)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const reduced = await page.evaluate(async () => {
+    const root = document.querySelector<HTMLElement>('.desk-sidebar')!
+    const dock = document.querySelector<HTMLElement>('.desk-side-dock')!
+    document.querySelector<HTMLElement>('.desk-sidebar-toggle')!.click()
+    await new Promise(requestAnimationFrame)
+    return { collapsed: root.hasAttribute('data-rail-collapsed'), animations: dock.getAnimations().length }
+  })
+  expect(reduced).toEqual({ collapsed: false, animations: 0 })
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const reversal = await page.evaluate(async () => {
+    const root = document.querySelector<HTMLElement>('.desk-sidebar')!
+    const dock = document.querySelector<HTMLElement>('.desk-side-dock')!
+    const toggle = document.querySelector<HTMLElement>('.desk-sidebar-toggle')!
+    toggle.click()
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    const mid = dock.getBoundingClientRect().height
+    toggle.click()
+    await new Promise(requestAnimationFrame)
+    const next = dock.getBoundingClientRect().height
+    await new Promise((resolve) => setTimeout(resolve, 320))
+    return { mid, next, expanded: !root.hasAttribute('data-rail-collapsed'), settled: dock.getBoundingClientRect().height }
+  })
+  // 过渡中反向展开时，从当前视觉高度继续走，不跳回收起端再重来。
+  expect(reversal.expanded).toBe(true)
+  expect(reversal.next).toBeLessThanOrEqual(reversal.mid + 1)
+  expect(reversal.next).toBeGreaterThan(reversal.settled + 1)
+})
+
 test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async ({ page }) => {
   const probe = () =>
     page.evaluate(() => {
@@ -751,7 +868,7 @@ test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async
       }
     })
 
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1716, height: 900 })
   await page.goto('/sspai/articles', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-list-scroll .pick-list')).toBeVisible()
   expect(await probe()).toMatchObject({
@@ -764,7 +881,7 @@ test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async
   })
 
   // 窗口要矮到让目录和列表真正溢出，并给中间滚动位置留出空间；320 像素高度时只剩几像素可滚。
-  await page.setViewportSize({ width: 1440, height: 200 })
+  await page.setViewportSize({ width: 1716, height: 200 })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-list-scroll .pick-outline-list')).toBeVisible()
   const scroller = page.locator('.pane-list-scroll')
@@ -839,7 +956,7 @@ test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async
   await page.keyboard.press('Escape')
   await expect(scroller).toBeVisible()
 
-  await page.setViewportSize({ width: 1440, height: 1400 })
+  await page.setViewportSize({ width: 1716, height: 1400 })
   await scroller.evaluate((el) => { el.scrollTop = 0 })
   await expect.poll(async () => {
     const state = await probe()
@@ -847,17 +964,15 @@ test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async
   }).toEqual({ overflows: false, fadeStart: 0, fadeEnd: 0 })
 })
 
-test('窄到两栏放不下时列表是抽屉，预览改为浮层', async ({ page }) => {
+test('窄到两栏放不下时列表是抽屉，预览默认关闭、点开为浮层', async ({ page }) => {
   await page.setViewportSize({ width: 980, height: 800 })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.status-picker')).toBeVisible()
   await expect(page.locator('.pane-doc')).toBeVisible()
   await expect(page.locator('.pane-list')).toBeHidden()
-  const toggle = page.getByRole('button', { name: '稿件列表' })
-  await toggle.click()
-  await expect(page.locator('.pane-list')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.pane-list')).toBeHidden()
+  await expect(page.locator('.pane-preview')).toBeHidden()
+  await page.getByRole('button', { name: '预览', exact: true }).click()
+  await expect(page.locator('.pane-preview')).toBeVisible()
   const overlay = await page.locator('.pane-preview').evaluate((el) => {
     const preview = getComputedStyle(el)
     const doc = getComputedStyle(document.querySelector('.pane-doc')!)
@@ -891,6 +1006,19 @@ test('窄到两栏放不下时列表是抽屉，预览改为浮层', async ({ pa
   const wide = await headerProbe()
   expect(wide.preview!.y, JSON.stringify(wide)).toBeGreaterThanOrEqual(wide.more!.y + wide.more!.h - 1)
   expect(wide.hit, JSON.stringify(wide)).toBe('更多')
+  // 窄屏下列表抽屉和预览同一时刻只开一个：打开列表会收起预览，按 Esc 收回列表后预览保持收起。
+  const toggle = page.getByRole('button', { name: '稿件列表' })
+  await toggle.click()
+  await expect(page.locator('.pane-list')).toBeVisible()
+  await expect(page.locator('.pane-preview')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pane-list')).toBeHidden()
+  await expect(page.locator('.pane-preview')).toBeHidden()
+  // 页头的预览按钮可以把浮层重新打开，列表保持收起。
+  await page.getByRole('button', { name: '预览', exact: true }).click()
+  await expect(page.locator('.pane-preview')).toBeVisible()
+  await expect(page.locator('.pane-list')).toBeHidden()
+  await expect.poll(async () => (await headerProbe()).preview?.w ?? 0).toBeGreaterThan(0)
   await page.setViewportSize({ width: 640, height: 800 })
   await expect.poll(headerProbe).toMatchObject({ folded: true, hit: '更多' })
   await page.locator('.ship-head').getByRole('button', { name: '更多' }).click()
@@ -904,7 +1032,7 @@ test('窄到两栏放不下时列表是抽屉，预览改为浮层', async ({ pa
 test('未保存离开用页内对话框', async ({ page }) => {
   const other = createStagedArticle('_studio-leave-target-e2e')
   try {
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.status-picker')).toBeVisible()
     const title = page.locator('.ship-title')
@@ -930,7 +1058,7 @@ test('小红书未保存离开用页内对话框', async ({ page }) => {
   })
   await page.goto('/xiaohongshu', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-doc')).toBeVisible()
-  const editor = page.getByLabel('正文')
+  const editor = page.getByRole('textbox', { name: '正文' })
   const original = await editor.inputValue()
   await editor.click()
   await editor.fill('e2e-leave-hold')
@@ -1008,7 +1136,7 @@ test('代码块保留换行、缩进并支持复制与展开', async ({ page }) 
       2,
     )}\n`,
   )
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   try {
     await page.goto(`/wechat/articles/${fixture.id}`, { waitUntil: 'domcontentloaded' })
@@ -1058,7 +1186,7 @@ test('代码块保留换行、缩进并支持复制与展开', async ({ page }) 
 })
 test('减弱动态下滚动边缘渐隐照常保留', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 1440, height: 200 })
+  await page.setViewportSize({ width: 1716, height: 200 })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-list-scroll .pick-outline-list')).toBeVisible()
   const scroller = page.locator('.pane-list-scroll')

@@ -24,11 +24,11 @@ Onebis 启动后会提供本机 MCP 服务，默认地址是 `http://127.0.0.1:8
 
 ### MCP 令牌从哪里来
 
-Onebis 首次启动 MCP 服务时生成独立的随机令牌，并保存到当前操作系统用户的钥匙串。Desk 和独立 MCP 进程读取同一个条目，因此重启后令牌保持不变。`ONEBIS_MCP_TOKEN` 可以在启动前显式指定令牌，适合自动化、容器或需要固定配置的开发环境；设置后优先使用这个值。使用固定值时，Desk、独立 MCP 服务、doctor 和 stdio 客户端必须持有同一个值，否则健康检查或工具调用会返回 401。MCP 服务不再接受无令牌请求，`/health` 同样需要授权。
+Onebis 首次启动 MCP 服务时生成独立的随机令牌，并保存到当前用户的 Onebis 配置目录中的 `tokens.json`（与 Desk 令牌同一个文件、不同字段；macOS 和 Linux 目录权限 `0700`、文件权限 `0600`，Windows 依赖用户配置目录的 NTFS 权限）。Desk 和独立 MCP 进程读取同一份令牌，因此重启后令牌保持不变。`ONEBIS_MCP_TOKEN` 可以在启动前显式指定令牌，适合自动化、容器或需要固定配置的开发环境；设置后优先使用这个值。使用固定值时，Desk、独立 MCP 服务、doctor 和 stdio 客户端必须持有同一个值，否则健康检查或工具调用会返回 401。MCP 服务不再接受无令牌请求，`/health` 同样需要授权。
 
-HTTP 客户端在每个请求中发送 `Authorization: Bearer <MCP 令牌>`。Codex 的 TOML 配置使用 `bearer_token_env_var = "ONEBIS_MCP_TOKEN"` 从进程环境读取令牌，其他宿主使用各自 JSON 结构中的 `headers`；MCP 页面生成的片段已经包含这些配置。Codex 不会自动读取 Onebis 的钥匙串，因此使用 Codex HTTP 配置时需要在启动 Codex 的 shell 或宿主环境中提供同一个 `ONEBIS_MCP_TOKEN`。如果没有显式设置过这个环境变量，可以先复制任一 HTTP 配置片段，从 `Authorization: Bearer …` 中取出当前令牌；不想配置环境变量时，也可以直接改用页面生成的 stdio 桥接配置。
+HTTP 客户端在每个请求中发送 `Authorization: Bearer <MCP 令牌>`。Codex 的 TOML 配置使用 `bearer_token_env_var = "ONEBIS_MCP_TOKEN"` 从进程环境读取令牌，其他宿主使用各自 JSON 结构中的 `headers`；MCP 页面生成的片段已经包含这些配置。Codex 不会自动读取 Onebis 的令牌文件，因此使用 Codex HTTP 配置时需要在启动 Codex 的 shell 或宿主环境中提供同一个 `ONEBIS_MCP_TOKEN`。如果没有显式设置过这个环境变量，可以先复制任一 HTTP 配置片段，从 `Authorization: Bearer …` 中取出当前令牌；不想配置环境变量时，也可以直接改用页面生成的 stdio 桥接配置。
 
-stdio 桥接默认从钥匙串读取 MCP 服务已经保存的令牌，不会自行生成另一份，因此生成的 `env` 只包含 `ONEBIS_MCP_URL`，不会再复制一份秘密到 AI 客户端配置。如果启动 Onebis 时设置了非空的 `ONEBIS_MCP_TOKEN`，生成的 stdio 片段会包含同一个环境变量，桥接进程优先使用它。`ONEBIS_DESK_TOKEN` 只用于工作台 API 和浏览器会话，不能用于 MCP。
+stdio 桥接默认从当前用户配置目录的令牌文件读取 MCP 服务已经保存的令牌，不会自行生成另一份，因此生成的 `env` 只包含 `ONEBIS_MCP_URL`，不会再复制一份秘密到 AI 客户端配置。如果启动 Onebis 时设置了非空的 `ONEBIS_MCP_TOKEN`，生成的 stdio 片段会包含同一个环境变量，桥接进程优先使用它。`ONEBIS_DESK_TOKEN` 只用于工作台 API 和浏览器会话，不能用于 MCP。
 
 | 工具 | 配置方式 |
 | --- | --- |

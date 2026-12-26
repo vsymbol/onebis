@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
-test.use({ viewport: { width: 1440, height: 900 } })
+test.use({ viewport: THREE_PANE_VIEWPORT })
 
 type Metrics = {
   railLeft: number
