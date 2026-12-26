@@ -261,9 +261,13 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
   await nav.getByRole('button', { name: '快捷键' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await nav.getByRole('combobox', { name: '语言' }).click()
   await expect(page.getByRole('option', { name: '跟随系统' })).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: '跟随系统' })).toHaveCount(0)
+  // 等菜单把焦点还给触发按钮再收起侧栏，避免焦点落定晚于收起时再次打开临时展开。
+  await expect(nav.getByRole('combobox', { name: '语言' })).toBeFocused()
 
   await nav.getByRole('button', { name: '收起侧栏' }).click()
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
