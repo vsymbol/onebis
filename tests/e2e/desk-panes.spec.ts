@@ -15,7 +15,9 @@ const CHANNELS = [
 ] as const
 
 async function boxOf(page: Page, selector: string) {
-  const box = await page.locator(selector).boundingBox()
+  const locator = page.locator(selector)
+  await expect(locator, selector).toBeVisible()
+  const box = await locator.boundingBox()
   expect(box, selector).not.toBeNull()
   return box!
 }
