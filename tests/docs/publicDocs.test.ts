@@ -5,10 +5,29 @@ import { expect, test } from 'vitest'
 
 const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
+const skippedDirs = new Set(['node_modules', 'dist', 'release', 'build', '.git', '.tmp', 'test-results', '.venv', 'weights'])
+const repoBoundaryTokens = [
+  'app_client',
+  '../shared',
+  '.cursor/rules',
+  'onebis/skills',
+  'VWeiwo',
+  'onebis_content',
+  'docs/plans',
+  '主仓',
+  'Onebis品牌与传播',
+  'Onebis中文文案规范',
+  'Onebis界面文案规范',
+  'Onebis宣传梳理',
+  'Onebis公开仓库实现约定',
+  'Onebis独立仓库与Submodule流程',
+]
+const privateReleaseTokens = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY_P8', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER', 'Trusted Publisher']
+
 function markdownFiles(dir: string): string[] {
   const found: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'release'].includes(entry.name)) continue
+    if (skippedDirs.has(entry.name)) continue
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) found.push(...markdownFiles(full))
     else if (entry.name.endsWith('.md')) found.push(full)
@@ -70,44 +89,22 @@ test('Onebis 文档的本地 Markdown 锚点能够解析到现有标题', () => 
 })
 
 test('Onebis 公开文档不包含内部设计、主仓路径或私有发布流程', () => {
-  const tokens = [
-    'app_client',
-    '../shared',
-    '.cursor/rules',
-    'onebis/skills',
-    'VWeiwo',
-    'docs/plans',
-    '主仓',
-    'Onebis品牌与传播',
-    'Onebis中文文案规范',
-    'Onebis界面文案规范',
-    'Onebis宣传梳理',
-    'Onebis公开仓库实现约定',
-    'Onebis独立仓库与Submodule流程',
-    'CSC_LINK',
-    'CSC_KEY_PASSWORD',
-    'APPLE_API_KEY_P8',
-    'APPLE_API_KEY_ID',
-    'APPLE_API_ISSUER',
-    'Trusted Publisher',
-  ]
   const hits: string[] = []
   for (const file of markdownFiles(studioRoot)) {
     const text = readFileSync(file, 'utf8')
     const rel = path.relative(studioRoot, file)
-    for (const token of tokens) {
+    for (const token of [...repoBoundaryTokens, ...privateReleaseTokens]) {
       if (text.includes(token)) hits.push(`${rel}: ${token}`)
     }
   }
   expect(hits).toEqual([])
 })
 
-test('Onebis 源码与脚本注释不引用主仓路径或内部文档', () => {
-  const tokens = ['VWeiwo', 'onebis_content', 'docs/plans', '.cursor/rules', '主仓', 'Onebis品牌与传播', 'Onebis中文文案规范', 'Onebis宣传梳理', 'Onebis公开仓库实现约定', 'Onebis独立仓库与Submodule流程']
-  const sourceDirs = ['src', 'web', 'electron', 'scripts']
+test('Onebis 源码与脚本不引用主仓路径或内部文档', () => {
+  const sourceDirs = ['src', 'web', 'electron', 'scripts', 'bin']
   const hits: string[] = []
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (['node_modules', 'dist', 'release', '.tmp'].includes(entry.name)) return []
+    if (skippedDirs.has(entry.name)) return []
     const full = path.join(dir, entry.name)
     return entry.isDirectory() ? walk(full) : /\.(ts|tsx|mjs|cjs|js|css|html)$/.test(entry.name) ? [full] : []
   })
@@ -115,7 +112,7 @@ test('Onebis 源码与脚本注释不引用主仓路径或内部文档', () => {
     for (const file of walk(path.join(studioRoot, dir))) {
       const text = readFileSync(file, 'utf8')
       const rel = path.relative(studioRoot, file)
-      for (const token of tokens) {
+      for (const token of repoBoundaryTokens) {
         if (text.includes(token)) hits.push(`${rel}: ${token}`)
       }
     }
