@@ -29,11 +29,17 @@ async function settleRow(page: Page, row: Locator) {
   await page.waitForTimeout(150)
 }
 
+/** 卡片工具条靠 dock-pop 入场；等动画真正结束再点，别让点击落在收尾中的节点上。 */
+async function settleDock(row: Locator) {
+  const dock = cardOf(row).locator('.body-card-toolbar > .body-card-actions')
+  await dock.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+}
+
 /** 悬浮后才出现卡片工具条，等过渡落定再点，别让点击落在过渡中的节点上。 */
 async function hoverRow(page: Page, row: Locator) {
   await settleRow(page, row)
   await row.locator('.body-field').hover()
-  await page.waitForTimeout(200)
+  await settleDock(row)
 }
 
 /** 菜单右缘到最长一行文字右缘的空隙。固定最小宽度会把这里拉到一百像素以上。 */
@@ -1220,6 +1226,7 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     })
     const row = page.locator('.body-block').filter({ hasText: '第 9 段。' })
     await row.locator('.body-field').click()
+    await settleDock(row)
     const before = await place('第 9 段。')
     expect(before).toBeTruthy()
     expect(before!.scrollTop).toBeGreaterThan(80)
