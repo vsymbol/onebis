@@ -92,7 +92,7 @@ export type BodyIssue = { anchor?: string; message: string }
 /** 窗口化只覆盖正文卡片，行距与章节额外上间距跟 `.body-edit` 的排版保持同值。 */
 const ROW_GAP = 14
 const EXTRA_TOP: Record<string, number> = { section: 26, heading: 8 }
-/** 按单行正文卡片的实测高度估算（含卡片内容 57px，行距另算）；高估会把刷新后的目标卡片甩出渲染窗，低估由落点校正收敛。 */
+/** 单行正文卡片初始估算高度（px），实际高度由虚拟列表测量校正；行距另算。 */
 const ESTIMATED_ROW = 57
 /** 拖动时多留几行，落点能落进已挂载的卡片。 */
 const OVERSCAN_IDLE = 4

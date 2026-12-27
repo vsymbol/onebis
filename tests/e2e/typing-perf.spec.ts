@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { settleLayout } from './motion.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 
@@ -122,7 +123,7 @@ async function measureTyping(page: Page, sample: number): Promise<TypingSample> 
   // 用 ASCII 字母走真实的 keydown/input 路径；中文会被 Playwright 以 Input.insertText 注入，
   // 不产生键盘交互，Event Timing 也就没有 interactionId 可算。
   for (let i = 0; i < 120; i += 1) await page.keyboard.type('abcdefg', { delay: 25 })
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await settleLayout(page)
   await page.waitForTimeout(100)
   return page.evaluate((sampleIndex) => {
     type EventSample = { name: string; duration: number; startTime: number; interactionId: number }

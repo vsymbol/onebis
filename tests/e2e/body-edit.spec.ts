@@ -431,7 +431,7 @@ test('刷新后回到同一篇稿件的编辑位置', async ({ page }) => {
     await expect(page.locator('.body-card-slot').first()).toBeAttached()
     await expect.poll(async () => {
       const first = await readMark()
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      await settleLayout(page)
       const second = await readMark()
       return first !== null && second !== null && first.index === second.index && Math.abs(first.offset - second.offset) <= 1
     }).toBe(true)
@@ -1104,7 +1104,7 @@ test('中栏滚动带动右栏，右栏滚动不带动中栏', async ({ page }) 
       return Math.abs(el.scrollTop - before)
     })
     expect(previewMoved).toBeGreaterThan(40)
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await settleLayout(page)
     expect(await scroll.evaluate((el) => el.scrollTop)).toBe(editorTop)
 
     const lockedAnchor = await scroll.evaluate((el) => {

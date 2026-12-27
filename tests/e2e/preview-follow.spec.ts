@@ -225,7 +225,7 @@ test('窄预览缩放后，短帖正文滚动仍与预览对齐，预览滚动�
       return Math.abs(el.scrollTop - before)
     })
     expect(previewMoved).toBeGreaterThan(40)
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await settleLayout(page)
     expect(await scroll.evaluate((el) => el.scrollTop)).toBe(editorTop)
   } finally {
     cleanup()
@@ -293,7 +293,7 @@ test('点右栏一段时右栏不动，中栏只把顶边对齐', async ({ page 
       return el.scrollTop
     })
     expect(previewScrolled).toBeGreaterThan(200)
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await settleLayout(page)
     const target = await page.evaluate(() => {
       const view = document.querySelector('.device-screen-content')
       const editor = document.querySelector('.ship-scroll')
@@ -567,7 +567,7 @@ test('聚焦字段滚出中栏后，右栏改按上沿继续跟随，外框仍�
       const fieldLeft = fieldBox === null || fieldBox.bottom <= editorBox.top || fieldBox.top >= editorBox.bottom
       return fieldLeft && brick.getAttribute('data-preview') === '0'
     })).toBe(true)
-    await settleScroll(page, '.device-screen-content')
+    await settleScroll(page.locator('.device-screen-content'))
     const settled = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
     await settleLayout(page)
     expect(await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)).toBeCloseTo(settled, 0)
@@ -608,7 +608,7 @@ test('长文按 End 滚到底后，聚焦卡片仍挂载，焦点和右栏外框
     // macOS Chromium 里 End 会把最近的滚动容器滚到底；聚焦卡片若被虚拟列表卸下，焦点会掉回 body、右栏撤框。
     await page.keyboard.press('End')
     await expect.poll(() => page.locator('.ship-scroll').evaluate((el) => Math.round(el.scrollTop))).toBeGreaterThan(600)
-    await settleScroll(page, '.ship-scroll')
+    await settleScroll(page.locator('.ship-scroll'))
     const kept = await page.evaluate(() => {
       const active = document.activeElement
       const scroller = document.querySelector('.ship-scroll')
@@ -672,14 +672,14 @@ test('聚焦下方段落时，滚动不会把右栏外框换给上方的块', as
     await field.click({ position: { x: 30, y: 14 } })
     const frame = page.locator('.pane-preview [data-focused-brick]')
     await expect(frame).toHaveAttribute('data-preview', '1')
-    await settleScroll(page, '.device-screen-content')
+    await settleScroll(page.locator('.device-screen-content'))
 
     const box = await page.locator('.ship-scroll').boundingBox()
     if (!box) throw new Error('没有中栏滚动区')
     await page.mouse.move(box.x + 40, box.y + 200)
     const before = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, 1)
-    await settleScroll(page, '.device-screen-content')
+    await settleScroll(page.locator('.device-screen-content'))
     const after = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
     // 微滚动时右栏仍对齐当前字段，外框仍围住这一段，没有跳到上面的引用块。
     await expect(frame).toHaveAttribute('data-preview', '1')
@@ -838,11 +838,11 @@ test('浏览器预览里中栏滚动时右栏持续跟随，聚焦字段滚出�
     await expect(field).toBeVisible()
     await field.click({ position: { x: 30, y: 14 } })
     await expect(page.locator('.pane-preview [data-focused-brick]')).toHaveCount(1)
-    await settleScroll(page, '.device-screen-content')
+    await settleScroll(page.locator('.device-screen-content'))
     const focused = await previewScroll()
     await page.mouse.wheel(0, 600)
     await expect.poll(previewScroll).toBeGreaterThan(focused + 100)
-    await settleScroll(page, '.device-screen-content')
+    await settleScroll(page.locator('.device-screen-content'))
     const bar = await previewScroll()
     await settleLayout(page)
     expect(await previewScroll()).toBeCloseTo(bar, 0)
@@ -873,7 +873,7 @@ test('点中长文后半段时，预览只平滑跟随且不出现逐帧回跳',
     await field.scrollIntoViewIfNeeded()
     await expect(field).toBeVisible()
     await settleBox(field)
-    await settleScroll(page, '.device-screen-content')
+    await settleScroll(page.locator('.device-screen-content'))
     await page.evaluate(() => {
       const view = document.querySelector('.device-screen-content') as HTMLElement
       const target = document.querySelector('.device-screen [data-preview="12"]') as HTMLElement

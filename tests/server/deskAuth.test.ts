@@ -166,7 +166,9 @@ test('开发服务器打印的启动链接可以直接解锁', async () => {
 test.skipIf(process.platform === 'win32')('启动后用默认浏览器打开带令牌的地址，--no-open 和测试端口不打开', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'onebis-open-'))
   const log = path.join(dir, 'opened.txt')
-  writeFileSync(path.join(dir, 'open'), `#!/bin/sh\nprintf '%s\\n' "$@" >> "${log}"\n`, { mode: 0o755 })
+  for (const name of ['open', 'xdg-open']) {
+    writeFileSync(path.join(dir, name), `#!/bin/sh\nprintf '%s\\n' "$@" >> "${log}"\n`, { mode: 0o755 })
+  }
   const stub = { PATH: `${dir}:${process.env.PATH}` }
   try {
     const opening = await startDevDesk([String(await unusedPort())], stub)

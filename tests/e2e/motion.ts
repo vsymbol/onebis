@@ -42,8 +42,8 @@ export async function settleBox(target: Locator): Promise<void> {
 }
 
 /** 等滚动容器停下：连续 5 帧 scrollTop 不变，最多等 2 秒。 */
-export async function settleScroll(page: Page, selector: string): Promise<void> {
-  await page.locator(selector).first().evaluate((node) => new Promise<void>((resolve) => {
+export async function settleScroll(target: Locator): Promise<void> {
+  await target.evaluate((node) => new Promise<void>((resolve) => {
     let last = node.scrollTop
     let stable = 0
     const started = performance.now()

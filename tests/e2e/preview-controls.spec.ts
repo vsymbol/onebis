@@ -614,11 +614,11 @@ test('场景切换：所有平台预览共用一轮柔和过渡，具名部位�
   // 公众号：消息列表 → 主页（身份、账号名、封面、标题与容器层同向变形）→ 正文（近距档，容器/封面/标题连续）。
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
-  await page.evaluate(() => document.fonts.ready)
+  await settleLayout(page)
   await installMotionProbe(page)
   const wechatTabs = page.locator('.pane-preview .device-switch')
   // 编辑区初始焦点会把预览对齐到摘要；等这段滚动停稳再回到顶部，验证顶部状态下的共享角色变形。
-  await settleScroll(page, '.device-screen-content')
+  await settleScroll(page.locator('.device-screen-content'))
   const wechatContent = page.locator('.device-screen-content')
   await wechatContent.evaluate((node: HTMLElement) => { node.scrollTop = 0 })
   await expect.poll(() => wechatContent.evaluate((node: HTMLElement) => node.scrollTop)).toBe(0)
