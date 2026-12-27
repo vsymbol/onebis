@@ -21,8 +21,9 @@ concurrency:
 jobs:
   verify:
     name: Verify and package
-    # 与本地开发环境及视觉基线保持一致：macOS 27.0.1 arm64（xcode-27）。
-    runs-on: xcode-27
+    # 静态检查、单测/功能集成、打包与密钥扫描不依赖 macOS 图形环境；
+    # macOS 运行器只保留依赖平台基线与交互延迟采样的 e2e 和 typing-perf。
+    runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       contents: read
@@ -38,12 +39,13 @@ jobs:
       - run: npm ci
       - name: Install betterleaks
         run: |
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
           arch="$(uname -m)"
           case "$arch" in arm64|aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) echo "Unsupported arch: $arch"; exit 1 ;; esac
-          asset="betterleaks_1.9.0_darwin_${arch}.tar.gz"
+          asset="betterleaks_1.9.0_${os}_${arch}.tar.gz"
           curl -fsSL --retry 3 -o "/tmp/$asset" "https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/$asset"
           curl -fsSL --retry 3 -o /tmp/betterleaks-checksums.txt https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/checksums.txt
-          (cd /tmp && grep "  $asset$" betterleaks-checksums.txt | shasum -a 256 -c -)
+          (cd /tmp && grep "  $asset$" betterleaks-checksums.txt | (command -v sha256sum >/dev/null 2>&1 && sha256sum -c - || shasum -a 256 -c -))
           tar -xzf "/tmp/$asset" -C /tmp betterleaks
           echo "/tmp" >> "$GITHUB_PATH"
       - run: npm run verify
