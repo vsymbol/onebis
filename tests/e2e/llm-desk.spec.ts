@@ -216,6 +216,8 @@ test('能力页与稿件栏共享宽度偏好和拖拽范围', async ({ page }) 
   await expect.poll(() => page.locator('.pane-list').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(340)
 
   await page.goto('/llm')
+  await expect.poll(() => rail.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(340)
+  await settleLayout(page)
   const restored = await rail.boundingBox()
   const restoredHandle = await grip.boundingBox()
   await page.mouse.move(restoredHandle!.x + restoredHandle!.width / 2, restoredHandle!.y + 120)
