@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copyZh } from '../../web/src/lib/copy/zh.ts'
 import {
@@ -271,7 +272,8 @@ async function reliableGet(page: Page, url: string, init?: { headers?: Record<st
     } catch (error) {
       if (attempt >= 2) throw error
     }
-    await page.waitForTimeout(150)
+    // 请求重试的退避间隔，不是 UI 等待。
+    await delay(150)
   }
 }
 

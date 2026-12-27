@@ -167,7 +167,7 @@ test('选择目录弹窗把路径填进输入框，保存后显示重启提示',
   await expect(page.getByText(/重启 Onebis 后，内容目录将切换到/)).toBeVisible()
 })
 
-test('平台可以隐藏、恢复，并在刷新后保留', async ({ page }) => {
+test('平台可以隐藏、恢复，并在刷新后保留', { tag: '@smoke' }, async ({ page }) => {
   await writePlatformRail(page, defaultPlatformRail())
   await page.goto('/settings', { waitUntil: 'domcontentloaded' })
   const settingsResponse = await page.request.get('/api/settings')
@@ -305,7 +305,7 @@ test('英文界面显示平台设置的英文名称', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Reorder WeChat', exact: true })).toBeVisible()
 })
 
-test('主题选择立即生效并在刷新后保留', async ({ page }) => {
+test('主题选择立即生效并在刷新后保留', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/settings', { waitUntil: 'domcontentloaded' })
   const theme = page.getByRole('group', { name: '主题', exact: true })
   await theme.getByRole('button', { name: '暗色' }).click()

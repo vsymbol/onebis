@@ -5,6 +5,9 @@ import { resetE2eContent } from './contentRootPath.ts'
 import { assumeNormalTransparency } from './media.ts'
 import { e2eOrigin } from './origin.ts'
 
+// 视觉基线按默认动效偏好比对；功能类用例默认走减弱动态，避免动画干扰取样。
+test.use({ reducedMotion: 'no-preference' })
+
 test.beforeAll(() => {
   resetE2eContent()
   rmSync(RUNTIME_FAKE_USAGE, { force: true })
@@ -156,8 +159,6 @@ for (const item of pages) {
         await expect(page).toHaveScreenshot(`${item.name}-${width}.png`, {
           animations: 'disabled',
           caret: 'hide',
-          // 表单控件文字在不同宿主 GPU 上的次像素抗锯齿会有极少量像素差异；只放宽到 0.05% 像素。
-          maxDiffPixelRatio: 0.0005,
           // 用量与操作记录会随本会话的生成和保存次数变化。
           mask: [
             ...(item.name === 'llm' ? [page.locator('.llm-usage-card')] : []),

@@ -70,9 +70,11 @@ describe('本地草稿与版本恢复', () => {
 
     await waitFor(() => expect(result.current.ui.offer).not.toBeNull())
     rerender({ server: '服务端稿', current: '接着写的新稿' })
-    await waitFor(() => expect(readPending<string>('doc')?.snapshot).toBe('接着写的新稿'), { timeout: 2500 })
-    expect(result.current.ui.offer).toBeNull()
-    expect(result.current.ui.usage?.count).toBe(1)
+    await waitFor(() => {
+      expect(readPending<string>('doc')?.snapshot).toBe('接着写的新稿')
+      expect(result.current.ui.offer).toBeNull()
+      expect(result.current.ui.usage?.count).toBe(1)
+    }, { timeout: 2500 })
   })
 
   test('改稿停顿后写入本地草稿，保存成功后清草稿并进入版本列表', async () => {

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { DRAWER_VIEWPORT, LAPTOP_VIEWPORT, THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleBox } from './motion.ts'
 
 const CHANNELS = [
   { name: '公众号', path: '/wechat/articles/01', outline: '标题' },
@@ -76,7 +77,7 @@ test('删除确认的遮罩盖住稿纸顶栏、侧栏和预览', async ({ page 
   await expect(dialog).toHaveCount(0)
 })
 
-test('预览开合按渠道记住，收起后把宽度还给稿纸', async ({ page }) => {
+test('预览开合按渠道记住，收起后把宽度还给稿纸', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/xiaohongshu', { waitUntil: 'domcontentloaded' })
   const preview = page.locator('.pane-preview')
@@ -97,8 +98,7 @@ test('预览开合按渠道记住，收起后把宽度还给稿纸', async ({ pa
   await expect(page.locator('.pane-preview')).toBeVisible()
 })
 
-test('1440px 标准笔记本：四栏并排，稿单和预览按比例压缩，右侧不留空白', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+test('1440px 标准笔记本：四栏并排，稿单和预览按比例压缩，右侧不留空白', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize(LAPTOP_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const list = page.locator('.pane-list')
@@ -145,7 +145,6 @@ test('三栏放得下时列表留在原位', async ({ page }) => {
 })
 
 test('稿纸、四栏与开栏边界：785/786、1039/1040、1183/1184、1499/1500', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   const cases = [
     { width: 857, content: 785, sheet: 721, overlay: '1', previewVisible: false, position: 'absolute', toggle: true, list: false },
     { width: 858, content: 786, sheet: 722, overlay: '1', previewVisible: false, position: 'absolute', toggle: true, list: false },
@@ -211,7 +210,6 @@ test('稿纸、四栏与开栏边界：785/786、1039/1040、1183/1184、1499/15
 })
 
 test('渠道资料 stage 保持旧 908 档：1280 并排、1100 上下分', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const [width, sideBySide] of [[1280, true], [1440, true], [1100, false]] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/xiaohongshu/notes/01', { waitUntil: 'domcontentloaded' })
@@ -231,7 +229,6 @@ test('渠道资料 stage 保持旧 908 档：1280 并排、1100 上下分', asyn
 })
 
 test('窗口缩放只切换并排↔浮层呈现，不自动开关预览', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const preview = page.locator('.pane-preview')
@@ -343,7 +340,6 @@ test('正文滚动时工作台外层不发生纵向滚动或过度滚动', async
 })
 
 test('拖到极限时正文列保底 480px，预览跟随轨道收窄', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   const dragBy = async (selector: string, dx: number) => {
     const grip = page.locator(selector)
     await expect(grip).toBeVisible()
@@ -358,7 +354,7 @@ test('拖到极限时正文列保底 480px，预览跟随轨道收窄', async ({
     await page.mouse.down()
     await page.mouse.move(x + dx, y, { steps: 12 })
     await page.mouse.up()
-    await page.waitForTimeout(250)
+    await settleBox(page.locator('.panes'))
   }
   const previewTrack = async () => {
     const tracks = await page.locator('.panes').evaluate((el) => getComputedStyle(el).gridTemplateColumns)
@@ -392,7 +388,6 @@ test('拖到极限时正文列保底 480px，预览跟随轨道收窄', async ({
 })
 
 test('移动 390 与短高 200 仍保持单栏和无横向溢出', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const viewport of [{ width: 390, height: 844 }, { width: 1716, height: 200 }]) {
     await page.setViewportSize(viewport)
     await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })

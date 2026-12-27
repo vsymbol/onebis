@@ -5,7 +5,7 @@ import { expectEqualSegmentWidths } from './segmentWidths.ts'
 
 const shotsDir = path.resolve(import.meta.dirname, '../../.tmp/mcp-shots')
 
-test('MCP B′ 手机布局保留完整拓扑，页头与指标不重叠', async ({ page }) => {
+test('MCP B′ 手机布局保留完整拓扑，页头与指标不重叠', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.route('**/api/mcp/tools', (route) => route.abort('failed'))
   await page.goto('/mcp', { waitUntil: 'domcontentloaded' })
@@ -45,7 +45,7 @@ test('MCP B′ 手机布局保留完整拓扑，页头与指标不重叠', async
   ).toBe(true)
 })
 
-test('MCP B′ 拓扑：三列顶对齐、连线跟随实测行高、品牌图标同源', async ({ page }) => {
+test('MCP B′ 拓扑：三列顶对齐、连线跟随实测行高、品牌图标同源', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 1000 })
   await page.goto('/mcp', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.mcp-host-row')).toHaveCount(13)
@@ -149,7 +149,7 @@ test('MCP B′ 拓扑：三列顶对齐、连线跟随实测行高、品牌图�
   ).toEqual([1])
 })
 
-test('MCP 控制台：B′ 座舱、能力拓扑、四项自检与宿主配置零跳动切换', async ({ page }) => {
+test('MCP 控制台：B′ 座舱、能力拓扑、四项自检与宿主配置零跳动切换', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 920 })
   await page.goto('/mcp', { waitUntil: 'domcontentloaded' })
 

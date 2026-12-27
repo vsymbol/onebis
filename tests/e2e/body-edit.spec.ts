@@ -1,10 +1,10 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { studioScrollKey } from '../../web/src/lib/scrollRestoration.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
-import { settleAnimations } from './motion.ts'
+import { settleAnimations, settleBox, settleLayout } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: THREE_PANE_VIEWPORT })
@@ -25,9 +25,10 @@ function rowCenter(box: { y: number; height: number }) {
 }
 
 /** 正文窗口化后先按估算高度落位，滚到中部再等测量落定，避免点到移动中的工具条。 */
-async function settleRow(page: Page, row: Locator) {
+async function settleRow(row: Locator) {
   await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  await page.waitForTimeout(150)
+  await expect(row).toBeInViewport()
+  await settleBox(row)
 }
 
 /** 卡片工具条靠 dock-pop 入场；等动画真正结束再点，别让点击落在收尾中的节点上。 */
@@ -36,8 +37,8 @@ async function settleDock(row: Locator) {
 }
 
 /** 悬浮后才出现卡片工具条，等过渡落定再点，别让点击落在过渡中的节点上。 */
-async function hoverRow(page: Page, row: Locator) {
-  await settleRow(page, row)
+async function hoverRow(row: Locator) {
+  await settleRow(row)
   await row.locator('.body-field').hover()
   await settleDock(row)
 }
@@ -58,7 +59,9 @@ async function menuTrailingSlack(menu: Locator) {
   })
 }
 
-test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) => {
+test('正文可插入小标题，误删后可用 ⌘Z 撤回', { tag: '@smoke' }, async ({ page }) => {
+  // 这条用例要核对工具条 dock-pop 动画时长，按默认动效偏好运行。
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const fixture = createStagedArticle('_studio-body-undo-e2e')
   writeFileSync(
     fixture.sourcePath,
@@ -189,7 +192,7 @@ test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) 
     await expect(page.locator('.body-card-name').filter({ hasText: '小标题' })).toBeVisible()
     await expect(page.getByRole('button', { name: '撤销' })).toBeEnabled()
 
-    await hoverRow(page, rows.first())
+    await hoverRow(rows.first())
     const themeButton = await blockTool(rows.first(), '.body-theme')
     await themeButton.click()
     const themeMenu = page.locator('.body-theme-menu')
@@ -207,7 +210,7 @@ test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) 
     await expect(themeMenu.getByRole('menuitem', { name: '小标题' })).toHaveCount(0)
     expect(await menuTrailingSlack(themeMenu), '版式菜单应贴着最长的一项').toBeLessThan(32)
     await page.keyboard.press('Escape')
-    await hoverRow(page, rows.first())
+    await hoverRow(rows.first())
     await (await blockTool(rows.first(), '.body-remove')).click()
     await expect(rows).toHaveCount(1)
     await page.getByRole('button', { name: '撤销' }).click()
@@ -218,7 +221,7 @@ test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) 
     await page.getByRole('button', { name: '重做' }).click()
     await expect(rows).toHaveCount(2)
 
-    await hoverRow(page, rows.first())
+    await hoverRow(rows.first())
     await (await blockTool(rows.first(), '.body-insert')).click()
     await page.getByRole('menu', { name: '插入' }).getByRole('menuitem', { name: '引用' }).click()
     await expect(page.locator('.body-card-name').filter({ hasText: '引用' })).toBeVisible()
@@ -227,7 +230,7 @@ test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) 
     await expect(rows).toHaveCount(2)
     await page.keyboard.press('Shift+Meta+z')
     await expect(rows).toHaveCount(3)
-    await hoverRow(page, rows.nth(1))
+    await hoverRow(rows.nth(1))
     await (await blockTool(rows.nth(1), '.body-remove')).click()
     await expect(rows).toHaveCount(2)
     await page.getByRole('button', { name: '撤销' }).click()
@@ -428,7 +431,7 @@ test('刷新后回到同一篇稿件的编辑位置', async ({ page }) => {
     await expect(page.locator('.body-card-slot').first()).toBeAttached()
     await expect.poll(async () => {
       const first = await readMark()
-      await page.waitForTimeout(250)
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       const second = await readMark()
       return first !== null && second !== null && first.index === second.index && Math.abs(first.offset - second.offset) <= 1
     }).toBe(true)
@@ -895,7 +898,7 @@ test('步骤每行工具条一致，列表样式在工具条里切换，选中�
   }
 })
 
-test('输入停顿后自动保存：芯片变已保存，不弹 toast', async ({ page }) => {
+test('输入停顿后自动保存：芯片变已保存，不弹 toast', { tag: '@smoke' }, async ({ page }) => {
   const fixture = createStagedArticle('_studio-autosave-e2e')
   writeFileSync(
     fixture.sourcePath,
@@ -1162,7 +1165,7 @@ test('中栏滚动带动右栏，右栏滚动不带动中栏', async ({ page }) 
   }
 })
 
-test('改字、插入、删除和搬移时，画面上的段落留在原处', async ({ page }) => {
+test('改字、插入、删除和搬移时，画面上的段落留在原处', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1716, height: 900 })
   const fixture = createStagedArticle('_studio-scroll-anchor-e2e')
   writeFileSync(
@@ -1195,6 +1198,13 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
         preview: screen instanceof HTMLElement ? screen.scrollTop : 0,
       }
     }, text)
+  }
+
+  function expectAnchored(text: string, baseline: number) {
+    return expect.poll(async () => {
+      const now = await place(text)
+      return now ? Math.abs(now.top - baseline) : 99
+    }).toBeLessThan(3)
   }
 
   try {
@@ -1251,16 +1261,15 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     await page.getByRole('menu', { name: '插入' }).getByRole('menuitem', { name: '小标题' }).click()
     await expect(page.locator('.body-card').filter({ hasText: '小标题' })).toHaveCount(1)
     await insertSaveSeen
-    const inserted = await place('第 9 段。')
-    expect(Math.abs(inserted!.top - before!.top)).toBeLessThan(3)
+    await expectAnchored('第 9 段。', before!.top)
 
     await page.keyboard.press('Meta+z')
     await expect(page.locator('.body-card').filter({ hasText: '小标题' })).toHaveCount(0)
-    const undone = await place('第 9 段。')
-    expect(Math.abs(undone!.top - before!.top)).toBeLessThan(3)
+    await expectAnchored('第 9 段。', before!.top)
     releaseInsertSave()
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
     await page.unroute('**/api/articles/**')
+    await settleLayout(page)
 
     const rested = await place('第 9 段。')
     await page.evaluate(() => {
@@ -1274,16 +1283,7 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
       field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: next }))
     })
     await expect(page.locator('[data-edit="8"]')).toHaveValue(/补上一行高度。/)
-    await expect.poll(async () => {
-      const now = await place('第 9 段。')
-      if (!now) return 99
-      return Math.abs(now.top - rested!.top)
-    }).toBeLessThan(3)
-    await expect.poll(async () => {
-      const now = await place('第 9 段。')
-      if (!now) return 99
-      return Math.abs(now.top - rested!.top)
-    }).toBeLessThan(3)
+    await expectAnchored('第 9 段。', rested!.top)
     const grown = await place('第 9 段。')
     await expect.poll(async () => page.evaluate(() => {
       const screen = document.querySelector('.device-screen-content')
@@ -1299,8 +1299,7 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
       field?.closest('.body-card')?.querySelector<HTMLElement>('.body-remove')?.click()
     })
     await expect.poll(async () => (await place('第 10 段。')) ?? 'gone').toBe('gone')
-    const removed = await place('第 9 段。')
-    expect(Math.abs(removed!.top - grown!.top)).toBeLessThan(3)
+    await expectAnchored('第 9 段。', grown!.top)
 
     const above = await place('第 8 段。')
     const movedSaved = page.waitForResponse((response) => {
@@ -1318,8 +1317,7 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', as
     const movedResponse = await movedSaved
     expect(movedResponse.ok()).toBe(true)
     await expect.poll(async () => (await place('第 9 段。'))?.top ?? 0).toBeGreaterThan(before!.top + 20)
-    const aboveAfter = await place('第 8 段。')
-    expect(Math.abs(aboveAfter!.top - above!.top)).toBeLessThan(3)
+    await expectAnchored('第 8 段。', above!.top)
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
   } finally {
     await cleanupStagedArticle(page, fixture)

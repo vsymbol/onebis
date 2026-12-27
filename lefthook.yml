@@ -1,0 +1,14 @@
+# 推送前门禁：所有推送先过 verify；改动涉及运行时代码或 e2e 时再跑 @smoke 子集。
+# 用 jobs 保序（commands 映射会按名称字母序执行，e2e-smoke 会跑到 verify 前面）。
+# 逃生口：git push --no-verify（例外而非常态，见 CONTRIBUTING.md）。
+pre-push:
+  jobs:
+    - name: verify
+      run: npm run verify
+    - name: e2e-smoke
+      glob:
+        - "web/**"
+        - "electron/**"
+        - "tests/e2e/**"
+      # {push_files} 仅用于让 lefthook 按 glob 判定是否跳过；Playwright 不接受文件参数，放进注释占位。
+      run: node scripts/run-e2e.mjs --grep @smoke # {push_files}
