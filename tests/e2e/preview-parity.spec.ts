@@ -10,6 +10,7 @@ import {
   type PreviewScene,
   type PublishField,
 } from '../../src/core/platformContent.ts'
+import { settleLayout } from './motion.ts'
 import { e2eOrigin } from './origin.ts'
 
 const FIXED_TIME = '2026-12-04T12:00:00+08:00'
@@ -2033,7 +2034,7 @@ for (const [line, profile] of platformEntries) {
       }
 
       try {
-        await page.evaluate(() => document.fonts.ready)
+        await settleLayout(page)
         const scale = await readPhoneScale(page, line)
         if (scale) scaleBaselines.set(scene, scale)
         evidence.geometry = await collectGeometry(page, line, scene)

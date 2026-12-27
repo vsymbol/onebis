@@ -34,8 +34,7 @@ export default defineConfig({
   expect: {
     timeout: 15_000,
     toHaveScreenshot: {
-      // 单像素色差阈值保持 Playwright 默认 0.2；0.2% 像素容差只吸收宿主 GPU 的字体抗锯齿差异，
-      // 12-26 CI 实测 387 像素（约 0.04%），比原 0.05% 容差留出约 5 倍余量。
+      // 单像素色差阈值保持 Playwright 默认 0.2；0.2% 像素容差只吸收宿主 GPU 的字体抗锯齿差异。
       threshold: 0.2,
       maxDiffPixelRatio: 0.002,
     },
