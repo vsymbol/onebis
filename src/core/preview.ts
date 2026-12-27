@@ -20,7 +20,7 @@ export const PREVIEW_ROLE = {
 export type PreviewRole = (typeof PREVIEW_ROLE)[keyof typeof PREVIEW_ROLE]
 
 /** 微信四个场景的配对表：账号名和日期在主页↔正文会反向横穿，保留为单侧淡入淡出。 */
-export const WECHAT_PAIR_ROLES: Record<string, readonly PreviewRole[]> = {
+const WECHAT_PAIR_ROLES: Record<string, readonly PreviewRole[]> = {
   'home|messages': ['surface', 'avatar', 'author', 'cover', 'title'],
   'body|home': ['surface', 'cover', 'title'],
   'body|messages': ['surface', 'cover', 'title'],
@@ -30,7 +30,7 @@ export const WECHAT_PAIR_ROLES: Record<string, readonly PreviewRole[]> = {
 }
 
 /** 其余平台按形态分组，每组 4–5 个共享角色：容器、媒体/正文、标题、身份、元信息。 */
-export const PLATFORM_ROLE_SETS: Record<string, readonly PreviewRole[]> = {
+const PLATFORM_ROLE_SETS: Record<string, readonly PreviewRole[]> = {
   xiaohongshu: ['surface', 'cover', 'title', 'avatar', 'author'],
   'wechat-pic': ['surface', 'cover', 'title', 'avatar', 'author'],
   x: ['surface', 'body', 'avatar', 'author', 'meta'],

@@ -23,6 +23,7 @@ const repoBoundaryTokens = [
   'Onebis独立仓库与Submodule流程',
 ]
 const privateReleaseTokens = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY_P8', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER', 'Trusted Publisher']
+const markdownLink = /\[[^\]]*\]\(([^)\s]+)\)/g
 
 function markdownFiles(dir: string): string[] {
   const found: string[] = []
@@ -35,16 +36,38 @@ function markdownFiles(dir: string): string[] {
   return found
 }
 
+function linkTargets(text: string): string[] {
+  return [...text.matchAll(markdownLink)].map((match) => match[1])
+}
+
+function headingAnchors(text: string): Set<string> {
+  const anchors = new Set<string>()
+  for (const line of text.split('\n')) {
+    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/)?.[1]
+    if (!heading) continue
+    const slug = heading
+      .toLowerCase()
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+      .replace(/\s+/g, '-')
+    anchors.add(slug)
+  }
+  return anchors
+}
+
+const markdownDocs = markdownFiles(studioRoot).map((file) => ({
+  file,
+  rel: path.relative(studioRoot, file),
+  text: readFileSync(file, 'utf8'),
+}))
+
 test('Onebis 说明不指向包外的仓库路径', () => {
   const leaks: string[] = []
-  const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g
-  for (const file of markdownFiles(studioRoot)) {
-    const text = readFileSync(file, 'utf8')
-    const rel = path.relative(studioRoot, file)
-    for (const match of text.matchAll(linkRe)) {
-      const target = match[1].split('#')[0]
-      if (!target || target.startsWith('#') || /^https?:\/\//.test(target) || target.startsWith('mailto:')) continue
-      const resolved = path.resolve(path.dirname(file), target)
+  for (const { file, rel, text } of markdownDocs) {
+    for (const target of linkTargets(text)) {
+      const filePart = target.split('#')[0]
+      if (!filePart || target.startsWith('#') || /^https?:\/\//.test(target) || target.startsWith('mailto:')) continue
+      const resolved = path.resolve(path.dirname(file), filePart)
       const inside = resolved === studioRoot || resolved.startsWith(studioRoot + path.sep)
       if (!inside) leaks.push(`${rel}: ${target} 指向包外`)
       else if (!existsSync(resolved)) leaks.push(`${rel}: ${target} 不存在`)
@@ -54,34 +77,18 @@ test('Onebis 说明不指向包外的仓库路径', () => {
 })
 
 test('Onebis 文档的本地 Markdown 锚点能够解析到现有标题', () => {
-  const files = markdownFiles(studioRoot)
-  const headings = new Map<string, Set<string>>()
-  const slug = (text: string) => text
-    .toLowerCase()
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s+/g, '-')
-  for (const file of files) {
-    const anchors = new Set<string>()
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      const heading = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/)?.[1]
-      if (heading) anchors.add(slug(heading))
-    }
-    headings.set(path.normalize(file), anchors)
-  }
+  const headings = new Map(markdownDocs.map(({ file, text }) => [path.normalize(file), headingAnchors(text)]))
 
   const broken: string[] = []
-  for (const file of files) {
-    const text = readFileSync(file, 'utf8')
-    for (const match of text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
-      const target = match[1]
+  for (const { file, rel, text } of markdownDocs) {
+    for (const target of linkTargets(text)) {
       if (!target || /^https?:\/\//.test(target) || target.startsWith('mailto:')) continue
-      const [filePart, anchor] = target.split('#')
+      const [filePart = '', anchor] = target.split('#')
       if (!anchor) continue
       const resolved = path.normalize(path.resolve(path.dirname(file), filePart || file))
       if (!headings.has(resolved)) continue
       if (!headings.get(resolved)?.has(decodeURIComponent(anchor))) {
-        broken.push(`${path.relative(studioRoot, file)}: ${target}`)
+        broken.push(`${rel}: ${target}`)
       }
     }
   }
@@ -90,9 +97,7 @@ test('Onebis 文档的本地 Markdown 锚点能够解析到现有标题', () => 
 
 test('Onebis 公开文档不包含内部设计、主仓路径或私有发布流程', () => {
   const hits: string[] = []
-  for (const file of markdownFiles(studioRoot)) {
-    const text = readFileSync(file, 'utf8')
-    const rel = path.relative(studioRoot, file)
+  for (const { rel, text } of markdownDocs) {
     for (const token of [...repoBoundaryTokens, ...privateReleaseTokens]) {
       if (text.includes(token)) hits.push(`${rel}: ${token}`)
     }

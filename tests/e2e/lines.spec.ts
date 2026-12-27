@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { e2eContentRoot } from './contentRootPath.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleAnimations } from './motion.ts'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'], viewport: THREE_PANE_VIEWPORT })
 
@@ -316,7 +317,7 @@ for (const line of ['xiaohongshu', 'wechat-pic'] as const) {
       await thumb.hover()
       await expect(actions).toHaveCSS('opacity', '1')
       await expect(actions).toHaveCSS('animation-name', 'dock-pop')
-      await actions.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+      await settleAnimations(actions)
       await expect(thumb.getByRole('button', { name: '替换图片' })).toBeVisible()
       await expect(thumb.getByRole('button', { name: '在文件管理器中显示' })).toBeVisible()
       await expect(thumb.getByRole('button', { name: '复制图' })).toBeDisabled()

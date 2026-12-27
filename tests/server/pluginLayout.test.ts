@@ -208,6 +208,34 @@ test('macOS 发布使用 Developer ID 签名与 API Key 公证', () => {
   ]) expect(release, `release.yml 应包含：${line}`).toContain(line)
 })
 
+test('发布工作流复用 CI 时授予可复用工作流声明的同等权限', () => {
+  const ci = readFileSync(path.join(studioRoot, '.github/workflows/ci.yml'), 'utf8')
+  const release = readFileSync(path.join(studioRoot, '.github/workflows/release.yml'), 'utf8')
+  const jobBlock = (workflow: string, name: string): string => {
+    const start = workflow.search(new RegExp(`^ {2}${name}:\\s*$`, 'm'))
+    if (start < 0) return ''
+    const rest = workflow.slice(start + 1)
+    const next = rest.search(/^ {2}[A-Za-z0-9_-]+:\s*$/m)
+    return next < 0 ? rest : rest.slice(0, next)
+  }
+  const permissionsOf = (block: string): Record<string, string> => {
+    const lines = block.match(/^ {4}permissions:\n((?: {6}[^\n]+\n?)+)/m)?.[1] ?? ''
+    return Object.fromEntries(
+      lines.trim().split('\n').filter(Boolean).map((line) => line.trim().split(/:\s*/, 2) as [string, string]),
+    )
+  }
+  const verify = jobBlock(ci, 'verify')
+  const caller = jobBlock(release, 'ci')
+  expect(verify).not.toBe('')
+  expect(caller).toContain('uses: ./.github/workflows/ci.yml')
+  const required = permissionsOf(verify)
+  expect(required['id-token']).toBe('write')
+  const granted = permissionsOf(caller)
+  for (const [permission, level] of Object.entries(required)) {
+    expect(granted[permission], `release.yml 的 ci 作业应授予 ${permission}: ${level}`).toBe(level)
+  }
+})
+
 test('发布标签必须与所有清单版本一致', () => {
   const versions = { 'package.json': '0.1.0', 'plugin.json': '0.1.0' }
   expect(releaseVersion('v0.1.0', versions)).toBe('0.1.0')

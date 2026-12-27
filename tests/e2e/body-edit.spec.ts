@@ -4,6 +4,7 @@ import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { studioScrollKey } from '../../web/src/lib/scrollRestoration.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleAnimations } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: THREE_PANE_VIEWPORT })
@@ -31,8 +32,7 @@ async function settleRow(page: Page, row: Locator) {
 
 /** 卡片工具条靠 dock-pop 入场；等动画真正结束再点，别让点击落在收尾中的节点上。 */
 async function settleDock(row: Locator) {
-  const dock = cardOf(row).locator('.body-card-toolbar > .body-card-actions')
-  await dock.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+  await settleAnimations(cardOf(row).locator('.body-card-toolbar > .body-card-actions'))
 }
 
 /** 悬浮后才出现卡片工具条，等过渡落定再点，别让点击落在过渡中的节点上。 */
@@ -85,7 +85,7 @@ test('正文可插入小标题，误删后可用 ⌘Z 撤回', async ({ page }) 
     const dock = cardOf(row).locator('.body-card-actions')
     await expect(dock).toHaveCSS('animation-name', 'dock-pop')
     await expect(dock).toHaveCSS('animation-duration', '0.35s')
-    await dock.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+    await settleAnimations(dock)
     const insert = await blockTool(row, '.body-insert')
     const convert = await blockTool(row, '.body-convert')
     const theme = await blockTool(row, '.body-theme')
@@ -286,9 +286,7 @@ test('正文按组上移下移，预览和章节跟着换，撤销能回到原�
     await expect(firstCard.locator('.body-card-actions').getByRole('button', { name: '上移', exact: true })).toBeDisabled()
     await expect(lastCard.locator('.body-card-actions').getByRole('button', { name: '下移', exact: true })).toBeDisabled()
     await firstCard.hover()
-    await firstCard
-      .locator('.body-card-actions')
-      .evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+    await settleAnimations(firstCard.locator('.body-card-actions'))
     const upBox = await firstCard.locator('.body-card-actions').getByRole('button', { name: '上移', exact: true }).boundingBox()
     const downBox = await firstCard.locator('.body-card-actions').getByRole('button', { name: '下移', exact: true }).boundingBox()
     const insertBox = await blockTool(

@@ -13,11 +13,11 @@ const ORIGIN_FRESH_MS = 1000
 
 let lastZoom: { rect: ZoomOrigin; at: number } | null = null
 
-export function rememberZoomOrigin(rect: ZoomOrigin) {
+function rememberZoomOrigin(rect: ZoomOrigin) {
   lastZoom = { rect, at: Date.now() }
 }
 
-export function freshZoomOrigin(): ZoomOrigin | null {
+function freshZoomOrigin(): ZoomOrigin | null {
   if (!lastZoom) return null
   return Date.now() - lastZoom.at <= ORIGIN_FRESH_MS ? lastZoom.rect : null
 }
