@@ -4,6 +4,7 @@ import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { assumeNormalTransparency } from './media.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleBox } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 // 这个文件验证过渡、高光和开合编排，按默认动效偏好运行；减弱动态分支在各用例里显式切换。
@@ -160,6 +161,7 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
 
   await page.mouse.move(700, 500)
   await expect(nav).not.toHaveAttribute('data-preview-open', '')
+  await settleBox(nav)
   await expect(expand).toHaveCount(0)
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
   expect(await mainPadding()).toBe('72px')
@@ -199,6 +201,7 @@ test('键盘进入收起侧栏时临时展开，Escape 移出预览', async ({ p
   await nav.getByRole('button', { name: '收起侧栏' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  await settleBox(nav)
   await nav.hover()
   await expect(nav).toHaveAttribute('data-preview-open', '')
 })
