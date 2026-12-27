@@ -7,7 +7,7 @@ import { e2eOrigin } from './origin.ts'
 test.describe.configure({ mode: 'serial' })
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
-test('打开 Onebis，一次点击进入今日稿件', async ({ page }) => {
+test('打开 Onebis，一次点击进入今日稿件', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: '今日', exact: true })).toBeVisible()
   // 结构断言而非内容快照：稿件标题与数量随作者日常更新，快照会持续漂移
@@ -26,7 +26,7 @@ test('打开 Onebis，一次点击进入今日稿件', async ({ page }) => {
   await page.keyboard.press('Escape')
 })
 
-test('改一段正文，预览立刻显示对应文字', async ({ page }) => {
+test('改一段正文，预览立刻显示对应文字', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const title = page.locator('.ship-title')
@@ -43,7 +43,7 @@ test('改一段正文，预览立刻显示对应文字', async ({ page }) => {
   await expect(field).toHaveValue(original)
 })
 
-test('让模型写一段，比较后采用', async ({ page }) => {
+test('让模型写一段，比较后采用', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const title = page.locator('.ship-title')
   await expect(title).toBeVisible()
@@ -75,7 +75,7 @@ test('让模型写一段，比较后采用', async ({ page }) => {
   await expect(title).toHaveValue(original)
 })
 
-test('看清检查项并跳到缺失封面，主操作不能复制', async ({ page }) => {
+test('看清检查项并跳到缺失封面，主操作不能复制', { tag: '@smoke' }, async ({ page }) => {
   const article = createStagedArticle('missing-cover', { coverExists: false })
   try {
     await page.goto(`/wechat/articles/${article.id}`, { waitUntil: 'domcontentloaded' })
@@ -99,7 +99,7 @@ test('看清检查项并跳到缺失封面，主操作不能复制', async ({ pa
   }
 })
 
-test('发布后在发布记录显示日期', async ({ page }) => {
+test('发布后在发布记录显示日期', { tag: '@smoke' }, async ({ page }) => {
   const article = createStagedArticle('published-date-layout')
   try {
     await page.goto(`/wechat/articles/${article.id}`, { waitUntil: 'domcontentloaded' })
@@ -120,7 +120,7 @@ test('发布后在发布记录显示日期', async ({ page }) => {
   }
 })
 
-test('各平台缺项时，主操作都写同一句', async ({ page, request }) => {
+test('各平台缺项时，主操作都写同一句', { tag: '@smoke' }, async ({ page, request }) => {
   const origin = e2eOrigin()
   const created: { line: string; id: string }[] = []
   try {
@@ -155,7 +155,7 @@ test('各平台缺项时，主操作都写同一句', async ({ page, request }) 
   }
 })
 
-test('复制图文，并在封面直接复制图', async ({ page }) => {
+test('复制图文，并在封面直接复制图', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const copy = page.getByRole('button', { name: '复制图文' })
   await expect(copy).toBeVisible()

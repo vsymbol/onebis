@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { e2eOrigin } from './origin.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleLayout, settleScroll } from './motion.ts'
 
-test.use({ viewport: THREE_PANE_VIEWPORT })
+// 场景切换断言元素级视图过渡，按默认动效偏好运行；减弱动态分支在用例里显式切换。
+test.use({ viewport: THREE_PANE_VIEWPORT, reducedMotion: 'no-preference' })
 
 const created: { line: string; id: string }[] = []
 
@@ -606,7 +608,7 @@ async function readMotionProbes(page: Page): Promise<MotionProbe[]> {
   return page.evaluate(() => (window as unknown as { __motionProbes?: MotionProbe[] }).__motionProbes ?? [])
 }
 
-test('场景切换：所有平台预览共用一轮柔和过渡，具名部位随场景连续变形', async ({ page }) => {
+test('场景切换：所有平台预览共用一轮柔和过渡，具名部位随场景连续变形', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1716, height: 1000 })
 
   // 公众号：消息列表 → 主页（身份、账号名、封面、标题与容器层同向变形）→ 正文（近距档，容器/封面/标题连续）。
@@ -615,8 +617,8 @@ test('场景切换：所有平台预览共用一轮柔和过渡，具名部位�
   await page.evaluate(() => document.fonts.ready)
   await installMotionProbe(page)
   const wechatTabs = page.locator('.pane-preview .device-switch')
-  // 编辑区初始焦点会把预览对齐到摘要，先回到顶部，验证顶部状态下的共享角色变形。
-  await page.waitForTimeout(500)
+  // 编辑区初始焦点会把预览对齐到摘要；等这段滚动停稳再回到顶部，验证顶部状态下的共享角色变形。
+  await settleScroll(page, '.device-screen-content')
   const wechatContent = page.locator('.device-screen-content')
   await wechatContent.evaluate((node: HTMLElement) => { node.scrollTop = 0 })
   await expect.poll(() => wechatContent.evaluate((node: HTMLElement) => node.scrollTop)).toBe(0)
@@ -736,8 +738,8 @@ test('预览过渡：元素级过渡在可见浏览器中只作用于预览滚�
   await page.setViewportSize({ width: 1716, height: 1000 })
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
-  // 等首屏字体与图片稳定一帧，避免把页面刚挂载时的布局抖动误算成过渡失败。
-  await page.waitForTimeout(400)
+  // 等首屏字体与布局稳定两帧，避免把页面刚挂载时的布局抖动误算成过渡失败。
+  await settleLayout(page)
   await page.evaluate(() => {
     const proto = Element.prototype as unknown as {
       startViewTransition?: (this: Element, update: ViewTransitionUpdateCallback) => ViewTransition
@@ -810,7 +812,7 @@ test('预览过渡：设备外框缩小时，过渡快照抵消二次缩放且�
   await page.setViewportSize({ width: 1716, height: 900 })
   await page.goto(`${e2eOrigin()}/wechat/articles/01`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#desk-preview')).toBeVisible({ timeout: 20_000 })
-  await page.waitForTimeout(400)
+  await settleLayout(page)
   const phoneZoom = await page.locator('.pane-preview .device-phone').evaluate((el) => Number.parseFloat(getComputedStyle(el).zoom))
   expect(phoneZoom).toBeGreaterThan(0.5)
   expect(phoneZoom).toBeLessThan(0.999)

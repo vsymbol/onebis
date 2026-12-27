@@ -6,6 +6,8 @@ import { assumeNormalTransparency } from './media.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
 
 test.describe.configure({ mode: 'serial' })
+// 这个文件验证过渡、高光和开合编排，按默认动效偏好运行；减弱动态分支在各用例里显式切换。
+test.use({ reducedMotion: 'no-preference' })
 
 test.beforeEach(async ({ page }) => {
   await assumeNormalTransparency(page)
@@ -217,7 +219,7 @@ test.describe('触屏侧栏', () => {
   })
 })
 
-test('底栏工具展开时合成一行图标，收起后竖排，并与渠道图标同轴', async ({ page }) => {
+test('底栏工具展开时合成一行图标，收起后竖排，并与渠道图标同轴', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.home-filter').first()).toBeVisible()
@@ -735,7 +737,7 @@ test('侧栏收起为窄栏后上下模糊带仍是同样的固定带', async ({
   expect(rail!.dockInScroller).toBe(false)
 })
 
-test('平台栏悬停高光跟随光标，按下保留选中底，收起时底栏与列表连续让位', async ({ page }) => {
+test('平台栏悬停高光跟随光标，按下保留选中底，收起时底栏与列表连续让位', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.addInitScript(() => {
     const takeDockAnimation = (dock: HTMLElement, root: HTMLElement, stale?: Animation) =>

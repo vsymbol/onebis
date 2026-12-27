@@ -9,6 +9,7 @@ import { expectEqualSegmentWidths } from './segmentWidths.ts'
 import { e2eOrigin } from './origin.ts'
 import { deskFetch } from './deskAuth.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleLayout } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -265,8 +266,12 @@ test('外部接口可以新增多条、编辑、切换、测试和删除，密�
     await dialog.getByLabel('接口地址').fill(`http://127.0.0.1:${port}/v1`)
     await dialog.getByLabel('模型名称').fill(model)
     if (key) await dialog.getByLabel('API 密钥').fill(key)
+    // 模型页每 2 秒轮询一次连接列表；填完草稿后再等一次轮询响应落进界面，确认草稿名没被新连接对象重置。
     await dialog.getByLabel('连接名称').fill(`${name}草稿`)
-    await page.waitForTimeout(2300)
+    const polled = page.waitForResponse((response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/llm')
+    await polled
+    await settleLayout(page)
     await expect(dialog.getByLabel('连接名称')).toHaveValue(`${name}草稿`)
     await dialog.getByLabel('连接名称').fill(name)
     await dialog.getByRole('button', { name: '保存并使用' }).click()

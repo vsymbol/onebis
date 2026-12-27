@@ -17,6 +17,7 @@ __pycache__/
 llm-regression.json
 test-results/
 test-results-*/
+blob-report/
 playwright-report/
 .DS_Store
 

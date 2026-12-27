@@ -31,7 +31,7 @@ test.afterEach(async ({ request }) => {
   }
 })
 
-test('保存状态写在页头，展开能看到上次保存时间与文件位置', async ({ page }) => {
+test('保存状态写在页头，展开能看到上次保存时间与文件位置', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const status = page.locator('.ship-head-center .ship-save-status')
   await expect(status).toBeVisible()
@@ -208,7 +208,7 @@ test('图片稿没有配图、视频稿没有成片时，中栏和右栏都给�
   await expect(page.locator('.film-phone-empty')).toContainText('还没有成片')
 })
 
-test('当前稿查找条能定位并替换正文', async ({ page }) => {
+test('当前稿查找条能定位并替换正文', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   const field = page.locator('.body-card-paragraph textarea.body-grow').first()
   const original = await field.inputValue()
@@ -246,7 +246,9 @@ test('跨稿搜索是独立浮层，命中薄染，Enter 打开稿件并定位',
   await expect(page.locator('.find-bar-input').first()).toHaveValue('规定')
 })
 
-test('⌘K Z 进入专注：只静态虚化左右两侧，中栏不重绘，按一次 Esc 退出', async ({ page }) => {
+test('⌘K Z 进入专注：只静态虚化左右两侧，中栏不重绘，按一次 Esc 退出', { tag: '@smoke' }, async ({ page }) => {
+  // 专注态虚化只在默认动效偏好下渲染；减弱动态会去掉 filter，按真实效果验证。
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.ship-title')).toBeVisible()
@@ -649,11 +651,14 @@ test('首次打开稿件页不回放历史删除事件', async ({ page, request 
   }).toBe(200)
 })
 
-test('SSE 断线期间的外部修改在重连后补拉到当前稿', async ({ page }) => {
+test('SSE 断线期间的外部修改在重连后补拉到当前稿', { tag: '@smoke' }, async ({ page }) => {
   let offline = true
+  let aborted = 0
   await page.route('**/api/events', async (route) => {
-    if (offline) await route.abort('failed')
-    else await route.continue()
+    if (offline) {
+      aborted += 1
+      await route.abort('failed')
+    } else await route.continue()
   })
   await page.goto('/xiaohongshu/notes/01', { waitUntil: 'domcontentloaded' })
   const origin = new URL(page.url()).origin
@@ -661,7 +666,8 @@ test('SSE 断线期间的外部修改在重连后补拉到当前稿', async ({ p
   await expect(title).toBeVisible()
   const initial = await (await deskFetch(`${origin}/api/xiaohongshu/01`)).json() as { revision: string }
 
-  await page.waitForTimeout(500)
+  // 等初始 SSE 连接确实被断开，再制造断线期间的外部修改。
+  await expect.poll(() => aborted).toBeGreaterThan(0)
   const external = await deskFetch(`${origin}/api/xiaohongshu/01`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json', origin },
@@ -673,7 +679,7 @@ test('SSE 断线期间的外部修改在重连后补拉到当前稿', async ({ p
   await expect(title).toHaveValue('断线期间的 MCP 修改', { timeout: 15000 })
 })
 
-test('阶段切换先保存当前草稿，并使用刚返回的修订号', async ({ page }) => {
+test('阶段切换先保存当前草稿，并使用刚返回的修订号', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/douyin/films/01', { waitUntil: 'domcontentloaded' })
   const origin = new URL(page.url()).origin
   const title = page.locator('textarea[data-edit="head.title"]').first()

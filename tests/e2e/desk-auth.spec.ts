@@ -3,7 +3,7 @@ import { e2eDeskToken } from './deskAuth.ts'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-test('手动输入访问令牌后可以进入，刷新后由 HttpOnly Cookie 保持登录', async ({ page }) => {
+test('手动输入访问令牌后可以进入，刷新后由 HttpOnly Cookie 保持登录', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: '解锁 Onebis', exact: true })).toBeVisible()
   const token = page.getByLabel('访问令牌', { exact: true })
@@ -18,7 +18,7 @@ test('手动输入访问令牌后可以进入，刷新后由 HttpOnly Cookie 保
   await expect(page.getByRole('heading', { name: '今日', exact: true })).toBeVisible()
 })
 
-test('启动链接兑换令牌后立即清除 URL 片段', async ({ page }) => {
+test('启动链接兑换令牌后立即清除 URL 片段', { tag: '@smoke' }, async ({ page }) => {
   await page.goto(`/#access_token=${encodeURIComponent(e2eDeskToken)}`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: '今日', exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('')

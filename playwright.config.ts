@@ -27,16 +27,29 @@ export default defineConfig({
   globalTeardown: './tests/e2e/global-teardown.ts',
   fullyParallel: false,
   workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  // 重试只用来留下 trace 并把 flaky 标红，不允许“重跑变绿”糊过去。
+  failOnFlakyTests: Boolean(process.env.CI),
   timeout: 60_000,
-  expect: { timeout: 15_000 },
-  reporter: [['list']],
+  expect: {
+    timeout: 15_000,
+    toHaveScreenshot: {
+      // 单像素色差阈值保持 Playwright 默认 0.2；0.2% 像素容差只吸收宿主 GPU 的字体抗锯齿差异，
+      // 12-26 CI 实测 387 像素（约 0.04%），比原 0.05% 容差留出约 5 倍余量。
+      threshold: 0.2,
+      maxDiffPixelRatio: 0.002,
+    },
+  },
+  reporter: process.env.CI ? [['github'], ['blob', { outputDir: 'blob-report' }]] : [['list']],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? './test-results',
   use: {
     baseURL: origin,
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
+    // 功能类用例默认不等 CSS 过渡；验证动效和过渡编排的 spec 自行声明 no-preference。
+    reducedMotion: 'reduce',
     screenshot: 'only-on-failure',
-    trace: 'off',
+    trace: 'on-first-retry',
     storageState: deskStorageState(),
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], locale: 'zh-CN' } }],

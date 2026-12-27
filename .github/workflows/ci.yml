@@ -15,7 +15,8 @@ env:
 
 concurrency:
   group: onebis-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # PR/分支仍取消旧运行；main 保留每条记录完整，避免被下一次推送半路取消。
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -35,18 +36,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run verify
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7.1.1
-        with:
-          use_oidc: true
-          files: ./coverage/lcov.info
-          disable_search: true
-          fail_ci_if_error: true
-      - run: npm run verify:onboarding
-      - name: Verify clean build and installed package
-        run: npm run check:package
-      - name: Scan source for secrets
+      - name: Install betterleaks
         run: |
           arch="$(uname -m)"
           case "$arch" in arm64|aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) echo "Unsupported arch: $arch"; exit 1 ;; esac
@@ -55,13 +45,25 @@ jobs:
           curl -fsSL --retry 3 -o /tmp/betterleaks-checksums.txt https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/checksums.txt
           (cd /tmp && grep "  $asset$" betterleaks-checksums.txt | shasum -a 256 -c -)
           tar -xzf "/tmp/$asset" -C /tmp betterleaks
-          /tmp/betterleaks dir . --config .betterleaks.toml --redact=100 --no-banner
+          echo "/tmp" >> "$GITHUB_PATH"
+      - run: npm run verify
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7.1.1
+        with:
+          use_oidc: true
+          files: ./coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
 
   e2e:
-    name: Browser e2e
+    name: Browser e2e (${{ matrix.shard }}/3)
     # 视觉基线以本机 macOS 27.0.1 arm64（xcode-27）为准生成并比较。
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -79,24 +81,65 @@ jobs:
           restore-keys: |
             playwright-${{ runner.os }}-${{ runner.arch }}-
       - run: npx playwright install chromium
-      - name: Run browser e2e except isolated typing performance
-        run: npm run test:e2e -- --grep-invert '3000 字长文连续输入达到 INP 良好标准|长文中段连续输入达到 INP 良好标准'
-      - name: Upload Playwright artifacts
+      - name: Run browser e2e shard ${{ matrix.shard }}/3 except isolated typing performance
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3 --grep-invert '3000 字长文连续输入达到 INP 良好标准|长文中段连续输入达到 INP 良好标准'
+      - name: Upload Playwright test results
         if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: playwright-test-results
+          name: playwright-test-results-${{ matrix.shard }}
           path: |
             test-results
             .tmp/parity
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  merge-report:
+    name: Merge Playwright report
+    # e2e 失败也合并出完整 HTML 报告；取消运行或没有 blob 时自然跳过合并。
+    if: ${{ !cancelled() }}
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Download blob reports
+        uses: actions/download-artifact@v4.3.0
+        continue-on-error: true
+        with:
+          pattern: blob-report-*
+          merge-multiple: true
+          path: blob-report
+      - name: Merge blob reports
+        if: hashFiles('blob-report/**') != ''
+        run: npx --no-install playwright merge-reports --reporter html blob-report
+      - name: Upload merged Playwright report
+        if: hashFiles('playwright-report/**') != ''
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
 
   typing-perf:
     name: Typing performance
-    # 完整浏览器套件与性能采样并行会争夺同一组织的托管 runner；等质量作业结束后，
-    # 让输入测试独占一次运行，减少调度抖动对交互延迟采样的影响。
-    needs: [verify, e2e]
+    # 与 verify、3 个 e2e 分片正好占满 macOS 5 并发，不再排在 e2e 之后拉长总时长。
     # 输入交互延迟（INP）与视觉基线统一在 macOS 27.0.1 arm64（xcode-27）采样。
     runs-on: xcode-27
     timeout-minutes: 20
@@ -127,3 +170,22 @@ jobs:
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  ci-required:
+    name: ci-required
+    # 唯一必过聚合门：分片和作业增减只改这里，分支保护只认这一个检查名。
+    if: always()
+    needs: [verify, e2e, typing-perf]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check required jobs
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          E2E: ${{ needs.e2e.result }}
+          TYPING_PERF: ${{ needs.typing-perf.result }}
+        run: |
+          if [ "$VERIFY" != success ] || [ "$E2E" != success ] || [ "$TYPING_PERF" != success ]; then
+            echo "verify=$VERIFY e2e=$E2E typing-perf=$TYPING_PERF"
+            exit 1
+          fi

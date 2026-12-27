@@ -4,8 +4,20 @@ import { contentRevision, itemDir } from '../../src/core/itemStore.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { settleBox, settleLayout, settleScroll } from './motion.ts'
+
+// 这个文件验证预览平滑跟随和聚焦外框的光学节奏，按默认动效偏好运行。
+test.use({ reducedMotion: 'no-preference' })
 
 type PreviewTarget = { anchor: string; top: number; scroll: number }
+
+/** 等右栏聚焦外框挂到宿主并量好四边，再读几何，避免读到 rAF 拟合前的空值。 */
+async function focusedFrame(page: Page, anchor: string) {
+  const frame = page.locator(`.pane-preview [data-focused-brick][data-preview="${anchor}"]`)
+  await expect(frame).toHaveCount(1)
+  await expect.poll(() => frame.evaluate((el) => el.closest('.scope-frame-host') !== null)).toBe(true)
+  return frame
+}
 
 async function findStableStepTarget(page: Page): Promise<PreviewTarget | null> {
   return page.evaluate(async (): Promise<PreviewTarget | null> => {
@@ -410,7 +422,7 @@ test('整块顶边高出中栏时，点右栏只对齐当前这一格', async ({
   }
 })
 
-test('列表卡顶边滚出中栏后聚焦一项，右栏外框围住该项并包住编号', async ({ page }) => {
+test('列表卡顶边滚出中栏后聚焦一项，右栏外框围住该项并包住编号', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   const fixture = createStagedArticle('_studio-list-frame-e2e')
   writeFileSync(
@@ -450,10 +462,7 @@ test('列表卡顶边滚出中栏后聚焦一项，右栏外框围住该项并�
     })).toBe(true)
     const field = page.locator('.ship-scroll [data-edit$=".i7"]').first()
     await field.click({ position: { x: 20, y: 14 } })
-    await page.waitForTimeout(400)
-    const frame = page.locator('.pane-preview [data-focused-brick]')
-    await expect(frame).toHaveCount(1)
-    await expect(frame).toHaveAttribute('data-preview', '0.i7')
+    const frame = await focusedFrame(page, '0.i7')
     const state = await frame.evaluate(readFrameState)
     expect(state?.tag).toBe('LI')
     expect(state?.hostScoped).toBe(true)
@@ -500,7 +509,6 @@ test('点中列表下方的段落时，右栏外框留在当前段落而不是�
     await page.goto(`/wechat/articles/${fixture.id}`)
     await expect(page.locator('.ship-title')).toHaveValue('聚焦外框落点')
     await page.locator('.ship-scroll [data-edit="1"]').click({ position: { x: 20, y: 14 } })
-    await page.waitForTimeout(400)
     const brick = page.locator('.pane-preview [data-focused-brick]')
     await expect(brick).toHaveCount(1)
     await expect(brick).toHaveAttribute('data-preview', '1')
@@ -559,15 +567,16 @@ test('聚焦字段滚出中栏后，右栏改按上沿继续跟随，外框仍�
       const fieldLeft = fieldBox === null || fieldBox.bottom <= editorBox.top || fieldBox.top >= editorBox.bottom
       return fieldLeft && brick.getAttribute('data-preview') === '0'
     })).toBe(true)
+    await settleScroll(page, '.device-screen-content')
     const settled = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
-    await page.waitForTimeout(600)
+    await settleLayout(page)
     expect(await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)).toBeCloseTo(settled, 0)
   } finally {
     await cleanupStagedArticle(page, fixture)
   }
 })
 
-test('长文按 End 滚到底后，聚焦卡片仍挂载，焦点和右栏外框都不掉', async ({ page }) => {
+test('长文按 End 滚到底后，聚焦卡片仍挂载，焦点和右栏外框都不掉', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   const fixture = createStagedArticle('_studio-focus-window-keep-e2e')
   writeFileSync(
@@ -599,7 +608,7 @@ test('长文按 End 滚到底后，聚焦卡片仍挂载，焦点和右栏外框
     // macOS Chromium 里 End 会把最近的滚动容器滚到底；聚焦卡片若被虚拟列表卸下，焦点会掉回 body、右栏撤框。
     await page.keyboard.press('End')
     await expect.poll(() => page.locator('.ship-scroll').evaluate((el) => Math.round(el.scrollTop))).toBeGreaterThan(600)
-    await page.waitForTimeout(500)
+    await settleScroll(page, '.ship-scroll')
     const kept = await page.evaluate(() => {
       const active = document.activeElement
       const scroller = document.querySelector('.ship-scroll')
@@ -616,10 +625,13 @@ test('长文按 End 滚到底后，聚焦卡片仍挂载，焦点和右栏外框
 
     // 继续打字仍写进原字段；自动保存落定后滚动位置不被带回上沿。
     const original = '第 1 段原文，用来检查长文窗口化下滚出视口后焦点和右栏外框是否还在。'
+    const autosaved = page.waitForResponse((response) =>
+      response.request().method() === 'PATCH' && response.url().includes(fixture.id) && response.ok())
     await page.keyboard.type('续')
     await expect.poll(() => field.inputValue()).toContain('续')
     expect((await field.inputValue()).replace('续', '')).toBe(original)
-    await page.waitForTimeout(1500)
+    await autosaved
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
     expect(await page.locator('.ship-scroll').evaluate((el) => Math.round(el.scrollTop))).toBe(kept.top)
     expect(await page.evaluate(() => document.activeElement?.getAttribute('data-edit') ?? '')).toBe('0')
     await expect(frame).toHaveAttribute('data-preview', '0')
@@ -660,14 +672,14 @@ test('聚焦下方段落时，滚动不会把右栏外框换给上方的块', as
     await field.click({ position: { x: 30, y: 14 } })
     const frame = page.locator('.pane-preview [data-focused-brick]')
     await expect(frame).toHaveAttribute('data-preview', '1')
-    await page.waitForTimeout(400)
+    await settleScroll(page, '.device-screen-content')
 
     const box = await page.locator('.ship-scroll').boundingBox()
     if (!box) throw new Error('没有中栏滚动区')
     await page.mouse.move(box.x + 40, box.y + 200)
     const before = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, 1)
-    await page.waitForTimeout(400)
+    await settleScroll(page, '.device-screen-content')
     const after = await page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
     // 微滚动时右栏仍对齐当前字段，外框仍围住这一段，没有跳到上面的引用块。
     await expect(frame).toHaveAttribute('data-preview', '1')
@@ -825,20 +837,21 @@ test('浏览器预览里中栏滚动时右栏持续跟随，聚焦字段滚出�
     await field.scrollIntoViewIfNeeded()
     await expect(field).toBeVisible()
     await field.click({ position: { x: 30, y: 14 } })
-    await page.waitForTimeout(350)
+    await expect(page.locator('.pane-preview [data-focused-brick]')).toHaveCount(1)
+    await settleScroll(page, '.device-screen-content')
     const focused = await previewScroll()
-    await expect.poll(async () => page.locator('.pane-preview [data-focused-brick]').count()).toBe(1)
     await page.mouse.wheel(0, 600)
     await expect.poll(previewScroll).toBeGreaterThan(focused + 100)
+    await settleScroll(page, '.device-screen-content')
     const bar = await previewScroll()
-    await page.waitForTimeout(400)
+    await settleLayout(page)
     expect(await previewScroll()).toBeCloseTo(bar, 0)
   } finally {
     cleanup()
   }
 })
 
-test('点中长文后半段时，预览只平滑跟随且不出现逐帧回跳', async ({ page }) => {
+test('点中长文后半段时，预览只平滑跟随且不出现逐帧回跳', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   const id = '_studio-preview-jitter-e2e'
   const cleanup = writeItem(
@@ -859,7 +872,8 @@ test('点中长文后半段时，预览只平滑跟随且不出现逐帧回跳',
     const field = page.locator('.ship-scroll [data-edit="12"]')
     await field.scrollIntoViewIfNeeded()
     await expect(field).toBeVisible()
-    await page.waitForTimeout(300)
+    await settleBox(field)
+    await settleScroll(page, '.device-screen-content')
     await page.evaluate(() => {
       const view = document.querySelector('.device-screen-content') as HTMLElement
       const target = document.querySelector('.device-screen [data-preview="12"]') as HTMLElement
@@ -963,13 +977,14 @@ test('中栏取消聚焦后右栏撤掉聚焦外框，随后落定的保存也�
     // 点中栏页头空白：焦点离开卡片，中栏蓝框和右栏外框一起撤掉。
     const head = await page.locator('.ship-head').boundingBox()
     if (!head) throw new Error('没有中栏页头')
+    const saved = page.waitForResponse((response) =>
+      response.request().method() === 'PATCH' && response.url().includes(id))
     await page.mouse.click(head.x + 8, head.y + 8)
     await expect(page.locator('.body-card:focus-within')).toHaveCount(0)
     await expect(frame).toHaveCount(0)
-    // 失焦时提交的保存（以及随后到点的自动保存）落定后，外框仍停在右栏之外。
-    await page.waitForTimeout(500)
-    await expect(frame).toHaveCount(0)
-    await page.waitForTimeout(900)
+    // 失焦提交的保存落定后，外框仍停在右栏之外。
+    expect((await saved).ok()).toBe(true)
+    await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
     await expect(frame).toHaveCount(0)
     // 重新聚焦这一块，外框回到它上面。
     await field.click({ position: { x: 30, y: 14 } })
