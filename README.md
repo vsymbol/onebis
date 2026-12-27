@@ -10,7 +10,7 @@
     <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
     <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
   </p>
-  <p><sub><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="#english">English</a></sub></p>
+  <p><sub><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="./README.en.md">English</a></sub></p>
 </div>
 
 <p align="center">
@@ -66,7 +66,7 @@ npx onebis
 npx onebis --port 8800 --content-root "$HOME/Documents/onebis"
 ```
 
-Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径。显式指定的稿件目录必须已经存在；不传 `--content-root` 且没有已保存目录时，Onebis 会使用 `~/Onebis`：目录不存在就创建，目录为空才复制虚构示例，随后保存这个稿件目录。
+Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径。显式指定的稿件目录必须已经存在；不传 `--content-root` 且没有已保存目录时，Onebis 会使用 `~/Onebis`：目录不存在就创建，目录为空才复制示例，随后保存这个稿件目录。
 
 启动成功后，终端会输出带 `#access_token=…` 的完整本机地址，并用默认浏览器直接打开已解锁的工作台。页面用这个字符串换取 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除地址栏中的片段。
 
@@ -207,7 +207,7 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 | [常见问题](./docs/常见问题.md) | 启动、端口、目录权限、导出、AI 错误、备份和隐私 |
 | [外部接口](./docs/外部接口.md) | DeepSeek、智谱 GLM、OpenRouter 与 Ollama |
 | [本机模型](./docs/本机模型.md) | Apple Silicon 上的 MLX 模型准备与运行 |
-| [示例内容](./examples/README.md) | 随包虚构稿件和图片的使用范围 |
+| [示例内容](./examples/README.md) | 随包示例稿件和图片的使用范围 |
 | [更新记录](./CHANGELOG.md) | 各版本的用户可见变化与尚未覆盖的平台 |
 | [DeepWiki](https://deepwiki.com/vsymbol/onebis) | 让 AI 检索仓库代码与文档 |
 | [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和贡献约束 |
@@ -215,23 +215,6 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 ## 联系方式
 
 问题与建议请提交到 [Issues](https://github.com/vsymbol/onebis/issues)。安全问题和[行为准则](./CODE_OF_CONDUCT.md)相关的私密报告请使用 [GitHub 私密漏洞报告](https://github.com/vsymbol/onebis/security/advisories/new)。
-
-## English
-
-Onebis is an open-source, self-hosted workspace for multi-platform manuscript management and marketing. It covers 16 content platforms, including WeChat Official Accounts, RedNote, Zhihu, X, and Douyin, with platform-specific fields and previews, local version history, format-aware export, and publishing records kept next to each manuscript.
-
-**Version 0.2.0 is available on npm and GitHub Releases.** macOS builds are Developer ID signed and Apple notarized; Windows and Linux builds are currently unsigned. Download from [Releases](https://github.com/vsymbol/onebis/releases), run `npx onebis` with Node.js 22.12 or later, or install from source:
-
-```bash
-git clone https://github.com/vsymbol/onebis.git
-cd onebis
-npm ci
-npm run studio
-```
-
-The desk opens the complete local URL with an `#access_token=` fragment in your default browser at startup. The token is created once, kept in a user-only token file in the Onebis config directory and reused on later launches, so bookmarks and refreshes stay unlocked; `--no-open` only prints the URL. The development server defaults to port `8800`, while the MCP endpoint stays at `http://127.0.0.1:8790/mcp` and requires its own bearer token.
-
-Manuscripts live in a plain content directory without a database; Onebis has no telemetry. Detailed user and MCP documentation is currently in Chinese.
 
 ## 许可证
 

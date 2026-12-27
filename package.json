@@ -53,6 +53,7 @@
   "files": [
     "NOTICE",
     "README.md",
+    "README.en.md",
     "CHANGELOG.md",
     "llms.txt",
     "CONTRIBUTING.md",
