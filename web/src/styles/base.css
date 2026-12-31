@@ -58,15 +58,41 @@
     stroke-width: 1.6;
   }
 
-  /* 细滚动条只走标准属性。平时透明，指针悬停或键盘进入滚动区域时才显出。 */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+  /* 滚动条宽度：Firefox 走标准 scrollbar-width 的 thin；Chromium/Electron 与 WebKit 的
+     scrollbar-width 最细只能到 thin（约 11 像素），更窄只能用浏览器自带的 ::-webkit-scrollbar
+     定宽（4 像素细轨，AppKit/macOS 悬浮条观感，圆角、透明轨道），不写自绘滚动条。
+     滑块只在滚动容器进入 data-scrolling 状态时显出，停手后由 scrollActivity 收回；不随悬停或聚焦常驻。
+     两种能力互斥：Chromium 里同时设置 scrollbar-width 会禁用 WebKit 伪元素，所以按 @supports 分支。 */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+
+    [data-scrolling='true'] {
+      scrollbar-color: var(--color-scrollbar) transparent;
+    }
   }
 
-  :hover,
-  :focus-within {
-    scrollbar-color: var(--color-scrollbar) transparent;
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar {
+      width: --spacing(1);
+      height: --spacing(1);
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border-radius: var(--radius-full);
+      background: transparent;
+    }
+
+    [data-scrolling='true']::-webkit-scrollbar-thumb {
+      background: var(--color-scrollbar);
+    }
   }
 
   .md-read {
@@ -153,15 +179,26 @@
     border-left: --spacing(0.5) solid var(--color-line);
   }
 
-  /* 换稿才把整张稿纸具名，由纸面轻移过渡。跨栏目只让中栏正文做光学淡入，
-     三栏骨架和顶栏直接落到新内容，不参与整块快照。 */
+  /* 换稿只让正文栏做轻移过渡；跨栏目让目录、正文、预览三栏共用同一组淡入，整组同一帧换内容。 */
   html[data-nav='article'] .pane-doc {
     view-transition-name: desk-doc;
+  }
+
+  html[data-nav='section'] .pane-list {
+    view-transition-name: desk-list;
   }
 
   html[data-nav='section'] .pane-doc-body,
   html[data-nav='section'] .ship-column {
     view-transition-name: desk-doc-body;
+  }
+
+  html[data-nav='section'] .pane-preview {
+    view-transition-name: desk-preview;
+  }
+
+  html[data-nav='section'] :is(.pane-list, .pane-doc-body, .ship-column, .pane-preview) {
+    view-transition-class: desk-section-pane;
   }
 
   /* 筛选滑块的节点会随路由换成新的。换稿时具名，由视图过渡把旧矩形补到新矩形。跨栏目时整块主区参与过渡，滑块不再单独具名。预览栏开合时也不具名，避免嵌进预览栏自己的快照。平时仍靠锚点过渡。 */
@@ -212,27 +249,27 @@
   }
 
   ::view-transition-group(desk-doc),
-  ::view-transition-group(desk-doc-body),
   ::view-transition-group(seg-list),
-  ::view-transition-group(seg-preview) {
+  ::view-transition-group(seg-preview),
+  ::view-transition-group(*.desk-section-pane) {
     animation-duration: var(--duration-panel);
     animation-timing-function: var(--ease-spring);
   }
 
   ::view-transition-old(desk-doc),
-  ::view-transition-old(desk-doc-body) {
+  ::view-transition-old(*.desk-section-pane) {
     animation-name: -ua-view-transition-fade-out;
   }
 
   ::view-transition-new(desk-doc),
-  ::view-transition-new(desk-doc-body) {
+  ::view-transition-new(*.desk-section-pane) {
     animation-name: -ua-view-transition-fade-in;
   }
 
   ::view-transition-old(desk-doc),
   ::view-transition-new(desk-doc),
-  ::view-transition-old(desk-doc-body),
-  ::view-transition-new(desk-doc-body) {
+  ::view-transition-old(*.desk-section-pane),
+  ::view-transition-new(*.desk-section-pane) {
     animation-duration: var(--duration-fast);
     animation-timing-function: var(--ease-effect);
     mix-blend-mode: normal;
@@ -694,7 +731,7 @@
     translate: --spacing(4) 0;
   }
 
-  /* 侧栏、稿纸顶栏和预览栏都有自己的定位层级；遮罩要盖在它们之上，对话框再排在遮罩之后。 */
+  /* 侧栏、正文栏顶栏和预览栏都有自己的定位层级；遮罩要盖在它们之上，对话框再排在遮罩之后。 */
   .desk-scrim {
     z-index: var(--z-overlay);
     transition: opacity var(--duration-fast) var(--ease-effect);

@@ -12,6 +12,7 @@ import { useCopy } from '../lib/locale.tsx'
 import { nudgeElement } from '../lib/motion.ts'
 import { controlMotion } from '../ui/Button'
 import { cn } from '../ui/cn'
+import { Tip } from '../ui/Tooltip.tsx'
 import { AllMark, DraftMark, PublishMark, ReviewMark } from './stageMarks.tsx'
 import { useSegIndicator } from '../desk/useSegIndicator.ts'
 
@@ -21,8 +22,23 @@ function StatusIcon({ status }: { status: string }) {
   return <DraftMark />
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  return <span className={statusBadgeClass(status)}>{statusLabel(status)}</span>
+/**
+ * 状态签：默认只显示阶段图标，目录栏等紧凑位置用图标表达状态；
+ * `showLabel` 打开时在图标后保留可见阶段名。形状与颜色同时区分阶段，悬停气泡和读屏名称给出阶段名。
+ */
+export function StatusBadge({ status, showLabel = false }: { status: string; showLabel?: boolean }) {
+  const text = statusLabel(status)
+  const face = (
+    <span
+      className={statusBadgeClass(status)}
+      role={showLabel ? undefined : 'img'}
+      aria-label={showLabel ? undefined : text}
+    >
+      <StatusIcon status={status} />
+      {showLabel ? <span>{text}</span> : null}
+    </span>
+  )
+  return showLabel ? face : <Tip trigger={face}>{text}</Tip>
 }
 
 export function StatusPicker({
@@ -50,7 +66,7 @@ export function StatusPicker({
   return (
     <div className="status-picker" data-edit={FIELD_ANCHOR.stage} tabIndex={-1}>
       {disabled ? (
-        <StatusBadge status={value} />
+        <StatusBadge status={value} showLabel />
       ) : (
         <Select.Root
           value={value}

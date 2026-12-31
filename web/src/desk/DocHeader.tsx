@@ -22,6 +22,10 @@ import { Tip } from '../ui/Tooltip.tsx'
 import { Kbd } from '../ui/Kbd.tsx'
 import { MenuItem, MenuShell } from '../ui/Menu'
 import { DeletePieceDialog, type PieceTarget } from './DeletePieceDialog.tsx'
+import { AiDraftOverlay, AiDraftTrigger } from '../components/AiDraft.tsx'
+import { useAiDraftSession } from '../lib/aiDraft.ts'
+import { DocScrollMarks } from './DocScrollMarks.tsx'
+import type { OutlineSection } from './outline.ts'
 
 type Tool = {
   key: string
@@ -70,21 +74,29 @@ export type DocHeaderProps = {
   }
   /** 主操作，排在左列阶段和发布说明的右侧。 */
   extra?: ReactNode
-  /** 底部阅读状态，固定在稿纸下沿，不随正文滚动。 */
+  /** 底部阅读状态，固定在正文栏下沿，不随正文滚动。 */
   footer?: ReactNode
   /** 当前这篇稿。删除整篇只出现在「更多」底部。 */
   piece: PieceTarget
   previewOpen: boolean
   onTogglePreview: () => void
-  /** 稿纸正文。页头和正文拆到同一张稿纸的两行。 */
+  /** 正文。页头和正文拆到正文栏的两行。 */
   children?: ReactNode
+  /** 稿单目录的同一组章节；滚动条出现时在轨道上显示章节号刻度。 */
+  outline?: {
+    sections: readonly OutlineSection[]
+    current?: string
+    onPick: (anchor: string) => void
+    /** 窗口化正文按锚点给出相对滚动内容上沿的偏移，未挂载的章节也能落在轨道上。 */
+    anchorTop?: (anchor: string) => number | null
+  }
 }
 
 /**
- * 稿纸页头分三列。左列是阶段、发布说明和复制。中列是撤销、重做、版本和保存状态。
+ * 正文栏页头分三列。左列是阶段、发布说明和复制。中列是撤销、重做、版本和保存状态。
  * 右列是缺少项、预览和更多。保存状态紧挨在版本右侧，占位固定，只换文字。
- * 顶栏窄于 600px 时，撤销、重做和版本收进「更多」，保存状态仍留在中列。
- * 阅读统计放在稿纸底部状态栏，和保存状态分开。删除整篇只在「更多」菜单底部，用红字。
+ * 顶栏放不下对称三列时左列按内容保底、右列让宽，避免阶段、AI 成稿与复制全文被裁切；窄于 720px 时撤销、重做和版本收进「更多」，保存状态仍留在中列。
+ * 阅读统计放在正文栏底部状态栏，和保存状态分开。删除整篇只在「更多」菜单底部，用红字。
  */
 export function DocHeader({
   file,
@@ -112,9 +124,12 @@ export function DocHeader({
   previewOpen,
   onTogglePreview,
   children,
+  outline,
 }: DocHeaderProps) {
   const copy = useCopy()
   const focusActive = useFocusMode()
+  const aiDraft = useAiDraftSession(piece.line, piece.id)
+  const aiRunning = aiDraft?.phase === 'running'
   const headRef = useRef<HTMLDivElement>(null)
   const [folded, setFolded] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -140,7 +155,7 @@ export function DocHeader({
       key: 'undo',
       label: copy.wechat.undo,
       title: copy.wechat.undoTitle,
-      disabled: Boolean(history.disabled) || !history.canUndo,
+      disabled: Boolean(history.disabled) || !history.canUndo || aiRunning,
       icon: DESK_MARK.undo,
       onClick: history.onUndo,
     })
@@ -148,7 +163,7 @@ export function DocHeader({
       key: 'redo',
       label: copy.wechat.redo,
       title: copy.wechat.redoTitle,
-      disabled: Boolean(history.disabled) || !history.canRedo,
+      disabled: Boolean(history.disabled) || !history.canRedo || aiRunning,
       icon: DESK_MARK.redo,
       onClick: history.onRedo,
     })
@@ -158,7 +173,7 @@ export function DocHeader({
       key: 'versions',
       label: copy.revisions.versions,
       title: copy.revisions.versionsTitle,
-      disabled: Boolean(revisions.disabled),
+      disabled: Boolean(revisions.disabled) || aiRunning,
       pressed: revisions.open,
       icon: DESK_MARK.history,
       onClick: revisions.toggle,
@@ -172,15 +187,18 @@ export function DocHeader({
         <span className="ship-head-stage">
           <StatusPicker
             value={stage.value}
-            // 停用会换成带圆点的文字。保存进行中仍留原来的选择按钮。
-            disabled={stage.disabled && !saving}
+            // 停用会换成带阶段图标的只读签。保存进行中仍留原来的选择按钮；AI 成稿运行中也锁住阶段。
+            disabled={(stage.disabled && !saving) || aiRunning}
             onChange={stage.onChange}
           />
         </span>
       ) : null}
       {stage?.behind ? <span className="ship-head-note muted">{copy.stage.behind}</span> : null}
-      {extra ? (
+      {extra || stage?.value === 'draft' ? (
         <div className="ship-head-primary">
+          {stage?.value === 'draft' ? (
+            <AiDraftTrigger piece={piece} disabled={Boolean(stage.disabled && !saving)} />
+          ) : null}
           {gapHold ? (
             <Tip
               trigger={
@@ -259,7 +277,7 @@ export function DocHeader({
       ) : null}
       <button
         type="button"
-        className={focusActive ? 'icon-btn focus-exit-btn' : 'icon-btn'}
+        className={focusActive ? 'icon-btn focus-toggle-btn focus-exit-btn' : 'icon-btn focus-toggle-btn'}
         aria-label={focusActive ? copy.focus.exit : copy.focus.enter}
         aria-pressed={focusActive}
         aria-keyshortcuts={focusActive ? 'Escape' : undefined}
@@ -292,7 +310,7 @@ export function DocHeader({
               ))
             : null}
           {overflow ? <div className="menu-sep" role="separator" /> : null}
-          <MenuItem className="is-danger" onClick={() => setConfirmDelete(true)}>
+          <MenuItem className="is-danger" disabled={aiRunning} onClick={() => setConfirmDelete(true)}>
             {copy.deletePiece.action}
           </MenuItem>
         </MenuShell>
@@ -312,9 +330,20 @@ export function DocHeader({
         <FindBar />
         {revisions ? <RevisionPanel revisions={revisions} /> : null}
         {children}
+        {outline ? (
+          <DocScrollMarks
+            key={file}
+            sections={outline.sections}
+            current={outline.current}
+            onPick={outline.onPick}
+            anchorTop={outline.anchorTop}
+            jumpLabel={copy.jumpSection}
+          />
+        ) : null}
         {footer ? <div className="ship-statusbar">{footer}</div> : null}
       </div>
       <DeletePieceDialog piece={piece} open={confirmDelete} onOpenChange={setConfirmDelete} />
+      {stage?.value === 'draft' ? <AiDraftOverlay piece={piece} /> : null}
     </>
   )
 }

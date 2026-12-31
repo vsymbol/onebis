@@ -7,11 +7,11 @@ import { useCopy } from '../lib/locale.tsx'
 import { useStudioScrollRestoration, studioScrollKey } from '../lib/scrollRestoration.ts'
 import { calendarDay } from '../lib/labels.ts'
 import { firstWorkRow, keepKit, matchesListStage } from '../lib/queueAttention.ts'
+import { pathOnly } from '../lib/deskRouteTarget.ts'
 import { STAGES, type Stage } from '../../../src/core/status.ts'
 import type { DeskRow } from './useDeskListNav.ts'
 import { takeJustCreated } from './justCreated.ts'
-
-const pathOnly = (value: string) => value.split(/[?#]/)[0] ?? ''
+import { useRunningAiDraftKeys } from '../lib/aiDraft.ts'
 
 /** 只替换 stage，保留 kit 和地址里的其它参数。 */
 function withStage(href: string, stage: Stage | ''): string {
@@ -65,6 +65,8 @@ export function DeskList<T extends DeskRow>({
   )
   const activeId = id ?? ''
   const activeRow = id ? rows?.find((row) => row.id === id) : undefined
+  const runningKeys = useRunningAiDraftKeys()
+  const listChannel = filterPath.split('/').filter(Boolean)[0] ?? ''
   // 新建稿件后第一份取回的列表里，把刚创建的那一行展开一次（350ms standard spatial）。
   const [justCreated, setJustCreated] = useState<string | null>(null)
   const justTimer = useRef<number | null>(null)
@@ -180,6 +182,7 @@ export function DeskList<T extends DeskRow>({
                 to={keepKit(href(row), search)}
                 data-doc-link=""
                 aria-current={id === row.id ? 'page' : undefined}
+                className={runningKeys.includes(`${listChannel}/${row.id}`) ? 'is-ai-drafting' : undefined}
                 onMouseEnter={() => onPrefetch?.(row.id)}
                 onFocus={() => onPrefetch?.(row.id)}
               >

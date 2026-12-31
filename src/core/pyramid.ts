@@ -28,7 +28,7 @@ function line(value: string, max: number): { ok: true; text: string } | { ok: fa
 }
 
 /** 站内路径才保留。读文件时丢弃不合法的链接；写入时由 normalize 拒绝。 */
-export function pyramidHref(value: string): string | null {
+function pyramidHref(value: string): string | null {
   const href = value.trim()
   if (!href || href.length > 200 || !HREF.test(href)) return null
   return href

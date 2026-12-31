@@ -10,12 +10,13 @@ import { PreviewArticle, type PreviewBodyBlock } from './PreviewArticle.tsx'
 import { calendarDay } from '../lib/labels.ts'
 import { getLocale } from '../lib/locale.tsx'
 import { publishedTimeLabel } from '../lib/activityView.ts'
-import { usePreviewIdentity } from './usePreviewIdentity.ts'
+import { previewProfileBio, usePreviewIdentity } from './usePreviewIdentity.ts'
 import { handlePreviewCodeClick } from './previewCode.ts'
 import { BookOpen } from 'lucide-react'
-import { PreviewAuthor } from './PostPreview.tsx'
+import { PreviewAuthor, PreviewAvatar } from './PostPreview.tsx'
 import { PreviewActionButton, PreviewFollowButton } from './PreviewControls.tsx'
-import { ChevronLeft, Headphones, Heart, MoreHorizontal, Search, Share2, ThumbsUp, UserRound } from 'lucide-react'
+import { ChevronLeft, Headphones, MoreHorizontal, Search, UserRound } from 'lucide-react'
+import { ChannelsHeartIcon, ChannelsShareIcon, ChannelsThumbIcon } from './previewPlatformIcons.tsx'
 
 function WechatNavActions({ scene }: { scene: PreviewScene }) {
   const copy = useCopy().platformPreview
@@ -58,6 +59,9 @@ export const ReaderPreview = memo(function ReaderPreview({
   const copy = useCopy()
   const identity = usePreviewIdentity('wechat')
   const accountName = identity?.name || ''
+  const profileBio = previewProfileBio(identity)
+  const profileTitle = identity && !identity.placeholder ? identity.title ?? '' : ''
+  const profileLocation = identity && !identity.placeholder ? identity.location ?? '' : ''
   const publishedDate = publishedAt ? calendarDay(publishedAt) : ''
   const messageTime = publishedAt ? publishedTimeLabel(publishedAt, 'relative', copy, getLocale()) : undefined
   const homeDate = publishedDate ? new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-US' : 'zh-CN', { month: 'long', day: 'numeric' }).format(new Date(`${publishedDate}T12:00:00`)) : ''
@@ -84,6 +88,9 @@ export const ReaderPreview = memo(function ReaderPreview({
       bodyBlocks={bodyBlocks}
       accountName={accountName}
       identityAvatar={identity?.avatarUrl}
+      profileBio={profileBio}
+      profileTitle={profileTitle}
+      profileLocation={profileLocation}
       publishedDate={publishedDate}
       messageTime={messageTime}
       homeDate={homeDate}
@@ -104,6 +111,9 @@ function ReaderScene({
   bodyBlocks,
   accountName,
   identityAvatar,
+  profileBio,
+  profileTitle,
+  profileLocation,
   publishedDate,
   messageTime,
   homeDate,
@@ -120,6 +130,9 @@ function ReaderScene({
   bodyBlocks: readonly PreviewBodyBlock[]
   accountName: string
   identityAvatar?: string
+  profileBio: string
+  profileTitle: string
+  profileLocation: string
   publishedDate: string
   messageTime?: string
   homeDate: string
@@ -170,7 +183,15 @@ function ReaderScene({
       {scene === 'home' ? (
         <section className="preview-stage wechat-home-scene" data-platform="wechat" data-preview-scene="home">
           <header className="wechat-home-profile">
-            <PreviewAuthor name={accountName} avatarUrl={identityAvatar} previewRole />
+            <div className="wechat-home-identity">
+              <PreviewAvatar name={accountName} avatarUrl={identityAvatar} previewRole />
+              <div className="wechat-home-meta">
+                <span className="preview-author-name" data-preview-role={PREVIEW_ROLE.author}>{accountName}</span>
+                {profileTitle ? <span className="wechat-home-job">{profileTitle}</span> : null}
+                {profileLocation ? <span className="wechat-home-region">{profileLocation}</span> : null}
+              </div>
+            </div>
+            {profileBio ? <p className="wechat-home-bio" data-preview-role={PREVIEW_ROLE.meta}>{profileBio}</p> : null}
             <div className="wechat-home-actions">
               <PreviewFollowButton className="wechat-home-follow" />
               <PreviewActionButton className="wechat-home-message" label={copy.platformPreview.privateMessage} action="wechat-home-message" feedback="preview" showLabel />
@@ -211,9 +232,9 @@ function ReaderScene({
           <footer className="wechat-article-actions preview-dock">
             <PreviewAuthor name={accountName || copy.channel.wechat} avatarUrl={identityAvatar} />
             <span className="wechat-article-action-group">
-              <PreviewActionButton label={copy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wechat-like" kind="like" fillActive />
-              <PreviewActionButton label={copy.platformPreview.shareAction} icon={<Share2 size={21} aria-hidden />} action="wechat-share" feedback="share" />
-              <PreviewActionButton label={copy.platformPreview.wow} icon={<Heart size={21} aria-hidden />} action="wechat-wow" kind="love" fillActive />
+              <PreviewActionButton label={copy.platformPreview.like} icon={<ChannelsThumbIcon />} action="wechat-like" kind="like" fillActive />
+              <PreviewActionButton label={copy.platformPreview.shareAction} icon={<ChannelsShareIcon />} action="wechat-share" feedback="share" />
+              <PreviewActionButton label={copy.platformPreview.wow} icon={<ChannelsHeartIcon />} action="wechat-wow" kind="love" fillActive />
             </span>
           </footer>
         </section>

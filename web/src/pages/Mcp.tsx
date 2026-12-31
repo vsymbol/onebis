@@ -9,6 +9,7 @@ import { useCopy } from '../lib/locale.tsx'
 import { copyText } from '../lib/shipPng.ts'
 import { runCopyTask } from '../lib/copyFeedback.ts'
 import { Button } from '../ui/Button'
+import { Switch } from '../ui/Switch.tsx'
 import { Copy, Play, RotateCw, ShieldCheck, Square } from 'lucide-react'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { cn } from '../ui/cn'
@@ -598,8 +599,7 @@ export function McpPage() {
                 {isUp ? (
                   <>
                     <Button
-                      variant="danger"
-                      className="border-line-strong bg-surface"
+                      variant="dangerOutline"
                       disabled={busy || checking}
                       onClick={() => void runServiceAction('/api/mcp/stop')}
                     >
@@ -930,18 +930,14 @@ export function McpPage() {
                       <span className="mcp-tag is-proc">{copy.hubBadge}</span>
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isUp}
+                  <Switch
+                    checked={isUp}
                     aria-label={isUp ? copy.switchStop : copy.switchStart}
                     title={isUp ? copy.switchStop : copy.switchStart}
                     disabled={busy || isStarting || checking}
                     className="mcp-switch"
                     onClick={() => void runServiceAction(isUp ? '/api/mcp/stop' : '/api/mcp/start')}
-                  >
-                    <span className="mcp-switch-thumb" />
-                  </button>
+                  />
                 </div>
 
                 <span className="block truncate font-mono text-2xs text-muted">{endpoint}</span>

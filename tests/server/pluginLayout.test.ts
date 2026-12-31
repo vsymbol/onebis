@@ -14,7 +14,7 @@ test('插件清单只声明 Agent Plugins 1.0.0 允许的字段', () => {
   expect(manifest.name).toBe('onebis')
   const allowed = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions'])
   expect(Object.keys(manifest).every((key) => allowed.has(key))).toBe(true)
-  expect(manifest.license).toBe('Apache-2.0')
+  expect(manifest.license).toBe('FSL-1.1-ALv2')
 })
 
 test('mcp.json 用 stdio 启动包内服务器，命令不逃出插件根', () => {
@@ -58,7 +58,7 @@ test('发布清单不包含包内技能，许可证与文档随包发布', () =>
     devDependencies: Record<string, string>
   }
   expect(pkg.private).toBeUndefined()
-  expect(pkg.license).toBe('Apache-2.0')
+  expect(pkg.license).toBe('FSL-1.1-ALv2')
   expect(pkg.repository).toEqual({ type: 'git', url: 'git+https://github.com/vsymbol/onebis.git' })
   expect(pkg.homepage).toBe('https://github.com/vsymbol/onebis#readme')
   expect(pkg.bugs).toEqual({ url: 'https://github.com/vsymbol/onebis/issues' })
@@ -77,6 +77,7 @@ test('发布清单不包含包内技能，许可证与文档随包发布', () =>
   expect(pkg.files).toContain('CHANGELOG.md')
   expect(pkg.files).toContain('llms.txt')
   expect(pkg.files).toContain('CODE_OF_CONDUCT.md')
+  expect(pkg.files).toContain('NOTICE')
   expect(pkg.files).toContain('THIRD_PARTY_NOTICES.md')
   for (const frontendOnly of ['react', 'react-dom', 'react-router', 'vite', '@vitejs/plugin-react', 'tailwindcss', '@tailwindcss/vite']) {
     expect(pkg.dependencies, `${frontendOnly} 不应成为 npx 消费者的运行时依赖`).not.toHaveProperty(frontendOnly)
@@ -84,7 +85,7 @@ test('发布清单不包含包内技能，许可证与文档随包发布', () =>
   }
 })
 
-test('桌面图标由同一网页源图生成，平台格式完整且没有重复运行时副本', () => {
+test('桌面图标由 1536 母版派生，平台格式完整且没有重复运行时副本', () => {
   const generated = spawnSync(pythonCommand, ['scripts/generate_desktop_icons.py', '--check'], {
     cwd: studioRoot,
     encoding: 'utf8',
@@ -97,15 +98,23 @@ test('桌面图标由同一网页源图生成，平台格式完整且没有重�
   expect(existsSync(path.join(studioRoot, 'electron/app-icon.ico'))).toBe(true)
   expect(existsSync(path.join(studioRoot, 'electron/app-icon-linux.png'))).toBe(true)
 
-  const macIconRoot = path.join(studioRoot, 'build/icons/macos/Icon.icon')
+  const appIcon = readFileSync(path.join(studioRoot, 'web/public/app-icon.png'))
+  expect([appIcon.readUInt32BE(16), appIcon.readUInt32BE(20)]).toEqual([1024, 1024])
+  // 页面与设置页、预览空态、README 用的是去掉白色底的透明图标。
+  expect(appIcon[25]).toBe(6)
+  const iconSource1536 = readFileSync(path.join(studioRoot, 'assets/icons/app-icon-1536.png'))
+  expect([iconSource1536.readUInt32BE(16), iconSource1536.readUInt32BE(20)]).toEqual([1536, 1536])
+
+  const macIconRoot = path.join(studioRoot, 'assets/icons/Icon.icon')
   const macIcon = JSON.parse(readFileSync(path.join(macIconRoot, 'icon.json'), 'utf8')) as {
     fill: { solid: string }
     groups: { layers: { 'image-name': string }[] }[]
     'supported-platforms': { squares: string }
   }
   expect(macIcon.fill.solid).toBe('extended-srgb:1.00000,1.00000,1.00000,1.00000')
-  expect(macIcon.groups[0]?.layers[0]?.['image-name']).toBe('book.png')
-  expect(existsSync(path.join(macIconRoot, 'Assets/book.png'))).toBe(true)
+  expect(macIcon.groups[0]?.layers[0]?.['image-name']).toBe('mark.png')
+  expect(existsSync(path.join(macIconRoot, 'Assets/mark.png'))).toBe(true)
+  expect(existsSync(path.join(macIconRoot, 'Assets/book.png'))).toBe(false)
   expect(macIcon['supported-platforms'].squares).toBe('shared')
 
   const ico = readFileSync(path.join(studioRoot, 'electron/app-icon.ico'))
@@ -142,20 +151,23 @@ test('桌面图标由同一网页源图生成，平台格式完整且没有重�
   expect(main).toContain(": 'app-icon.icns'")
   expect(main).toContain("path.join(here, iconFile).replace('app.asar', 'app.asar.unpacked')")
   expect(main).toContain('icon: appIcon')
-  expect(main).toContain("if (process.platform === 'darwin' && !app.isPackaged) app.dock.setIcon(appIcon)")
+  expect(main).toContain("if (isMac && !app.isPackaged) app.dock.setIcon(path.join(root, 'electron/app-icon-linux.png'))")
   expect(main.match(/app\.asar\.unpacked/g)).toHaveLength(1)
 }, 120_000)
 
 test('桌面配置只引用包内真实存在的图标和入口', () => {
   const builder = readFileSync(path.join(studioRoot, 'electron-builder.yml'), 'utf8')
-  expect(builder).toContain('icon: build/icons/macos/Icon.icon')
+  expect(builder).toContain('icon: assets/icons/Icon.icon')
   expect(builder).toContain('icon: electron/app-icon.ico')
   expect(builder).toContain('icon: electron/app-icon-linux.png')
   expect(builder).toContain('dmg:\n  icon: electron/app-icon.icns')
   expect(builder).not.toContain('icon: web/public/app-icon.png')
   expect(builder).not.toContain('build/icon.png')
+  expect(builder).not.toContain('build/icons')
   expect(builder).toContain('"!examples/.onebis/**/*"')
   expect(builder).toContain('THIRD_PARTY_NOTICES.md')
+  expect(builder).toMatch(/^\s+- LICENSE$/m)
+  expect(builder).toMatch(/^\s+- NOTICE$/m)
   const unpack = builder.split('asarUnpack:')[1]?.split('npmRebuild:')[0] ?? ''
   expect(unpack).toContain('examples/**/*')
   expect(unpack).toContain('node_modules/@napi-rs/**/*')
@@ -170,16 +182,84 @@ test('桌面配置只引用包内真实存在的图标和入口', () => {
   const contributing = readFileSync(path.join(studioRoot, 'CONTRIBUTING.md'), 'utf8')
   expect(contributing).toContain('npm run icons:desktop')
   expect(contributing).toContain('npm run check:icons:desktop')
+  expect(contributing).toContain('npm run wordmark:readme')
+  expect(contributing).toContain('npm run check:wordmark:readme')
   expect(contributing).toContain('web/public/app-icon.png')
+  expect(contributing).toContain('assets/icons/app-icon-1536.png')
+  expect(contributing).not.toContain('build/icons')
   expect(contributing).toContain('Xcode 26')
   expect(contributing).toContain('macos-26-intel')
 
   const release = readFileSync(path.join(studioRoot, '.github/workflows/release.yml'), 'utf8')
   expect(release).toContain('npm run smoke:desktop --')
   expect(release).toContain('os: macos-26-intel')
-  expect(release).toContain('release/win-unpacked/Onebis.exe')
+  expect(release).toContain('release/win-unpacked/onebis.exe')
   expect(release).toContain('release/linux-unpacked/onebis')
   expect(release).toContain('SHA256SUMS')
+})
+
+test('macOS 关窗只收起窗口：再从程序坞打开是热启动，保留原页面不重播启动欢迎层', () => {
+  const main = readFileSync(path.join(studioRoot, 'electron/main.mjs'), 'utf8')
+  // 关闭按钮只收起窗口；窗口对象与页面都留着，热打开不重新加载，只有退出流程放行关闭。
+  expect(main).toMatch(
+    /window\.on\('close', \(event\) => \{[\s\S]*?if \(process\.platform === 'darwin' && !quitting\) \{\n\s*event\.preventDefault\(\)\n\s*window\.hide\(\)\n\s*return\n\s*\}/,
+  )
+  expect(main).toMatch(/window\.on\('closed', \(\) => \{\n\s*window = null\n\s*\}\)/)
+  // 程序坞、再次启动与 activate 共用 showMainWindow：后台测试启动不弹窗，正常启动先显示再聚焦。
+  expect(main).toMatch(
+    /function showMainWindow\(\) \{\n\s*if \(backgroundLaunch\) return\n\s*if \(window\) \{\n\s*if \(window\.isMinimized\(\)\) window\.restore\(\)\n\s*window\.show\(\)\n\s*window\.focus\(\)/,
+  )
+  expect(main).toContain("app.on('activate', showMainWindow)")
+  // 退出时先确认运行中的 AI 成稿，再把 quitting 记下，后面的窗口关闭不再被收成隐藏拦住。
+  const beforeQuit = main.slice(main.indexOf("app.on('before-quit'"))
+  expect(beforeQuit.indexOf('confirmExitWithRunningAiDraft()')).toBeGreaterThan(-1)
+  const shutdown = beforeQuit.slice(beforeQuit.indexOf('quitting = true'))
+  expect(shutdown.indexOf('quitting = true')).toBeGreaterThan(-1)
+  expect(shutdown.indexOf('event.preventDefault()')).toBeGreaterThan(-1)
+})
+
+test('退出程序时仍有 AI 成稿运行：先确认，确认后才停止本地服务与 MCP', () => {
+  const main = readFileSync(path.join(studioRoot, 'electron/main.mjs'), 'utf8')
+  // 后台测试启动不弹确认框；本地服务通过 IPC 上报运行中的成稿数量。
+  expect(main).toContain("stdio: ['ignore', 'pipe', 'pipe', 'ipc']")
+  expect(main).toContain('raw.onebisAiDraft?.running')
+  expect(main).toContain('function confirmExitWithRunningAiDraft()')
+  expect(main).toContain("buttons: ['继续运行', '退出并停止']")
+  expect(main).toContain("type: 'warning'")
+  expect(main).toContain('!backgroundLaunch')
+  // Windows/Linux 关窗就是退出程序，关窗前先确认；取消保留窗口和后台服务。
+  expect(main).toMatch(
+    /window\.on\('close', \(event\) => \{[\s\S]*?!quitting && !confirmedExit && aiDraftRunning > 0 && !backgroundLaunch/,
+  )
+  // 确认后把 confirmedExit 置位再 app.quit()，后续退出流程放行并杀掉本地服务子进程。
+  expect(main).toContain('confirmedExit = true\n      app.quit()')
+})
+
+test('桌面应用后台启动保持隐藏且不抢焦点，验收脚本默认走后台模式', () => {
+  const main = readFileSync(path.join(studioRoot, 'electron/main.mjs'), 'utf8')
+  expect(main).toContain("process.env.ONEBIS_DESKTOP_BACKGROUND === '1'")
+  expect(main).toContain("process.argv.includes('--background')")
+  expect(main).toContain("arg === '--remote-debugging-port'")
+  expect(main).toContain("arg === '--user-data-dir'")
+  expect(main).toContain("if (isMac && backgroundLaunch) app.setActivationPolicy('accessory')")
+  expect(main).toContain('show: !backgroundLaunch')
+  expect(main).toContain('focusable: !backgroundLaunch')
+  expect(main).toContain('backgroundThrottling: false')
+  const smokePath = path.join(studioRoot, 'scripts/desktop-smoke.mjs')
+  const syntax = spawnSync(process.execPath, ['--check', smokePath], { encoding: 'utf8' })
+  expect(syntax.status, syntax.stderr).toBe(0)
+  const smoke = readFileSync(smokePath, 'utf8')
+  expect(smoke).toContain("'--background'")
+})
+
+test('桌面窗口无边框：画布铺到窗口顶边，顶部 36 像素标题带由页面留出', () => {
+  const mainPath = path.join(studioRoot, 'electron/main.mjs')
+  const syntax = spawnSync(process.execPath, ['--check', mainPath], { encoding: 'utf8' })
+  expect(syntax.status, syntax.stderr).toBe(0)
+  const main = readFileSync(mainPath, 'utf8')
+  // macOS 保留红绿灯浮在画布上；Windows/Linux 用透明窗口控制覆盖层，高度与 --spacing-titlebar 同为 36 像素。
+  expect(main).toContain("titleBarStyle: isMac ? 'hiddenInset' : 'hidden'")
+  expect(main).toContain("titleBarOverlay: { color: '#00000000', symbolColor: '#8a8a8a', height: 36 }")
 })
 
 test('macOS 发布使用 Developer ID 签名与 API Key 公证', () => {

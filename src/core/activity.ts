@@ -21,9 +21,9 @@ export function activityFile(channel: string, id: string): string | null {
   return path.join(CONTENT_ROOT, '.onebis', 'activity', channel, `${id}.jsonl`)
 }
 
-/** 进度、稿纸自动保存和删除不落盘；代理写入和外部文件变更要留痕。 */
+/** 进度、AI 成稿会话快照、正文栏自动保存和删除不落盘；代理写入和外部文件变更要留痕。 */
 function shouldPersist(event: StoredEvent): boolean {
-  if (event.type === 'progress' || event.type === 'item.deleted') return false
+  if (event.type === 'progress' || event.type === 'item.deleted' || event.type === 'ai-draft') return false
   if (event.type === 'item.updated') return event.source !== 'desk'
   return true
 }

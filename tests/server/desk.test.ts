@@ -21,7 +21,7 @@ test('阶段稿夹具为每次调用创建独立目录', () => {
   }
 })
 
-test('阶段接口只接受本地 Onebis Origin', async () => {
+test('阶段接口只接受本地 onebis Origin', async () => {
   const article = createStagedArticle('_studio-desk-origin-test')
   const localhostArticle = createStagedArticle('_studio-desk-localhost-origin-test')
   const { port, close } = await listenDesk(0)
@@ -159,7 +159,7 @@ test('本机写作状态可查询且不加载', async () => {
 test('壳层可打开，且不代理公网', async () => {
   const { port, close } = await listenDesk(0)
   try {
-    for (const p of ['/', '/wechat', '/douyin', '/wechat/account', '/xiaohongshu', '/xiaohongshu/standards', '/x', '/llm']) {
+    for (const p of ['/', '/wechat', '/wechat/account', '/douyin', '/xiaohongshu', '/x', '/llm']) {
       const r = await get(port, p)
       expect(r.status).toBe(200)
       const html = await r.text()
@@ -196,12 +196,11 @@ test('站点图标与轨顶标同源', async () => {
   }
 })
 
-test('DeskShell 引用 /app-icon.png', () => {
+test('DeskShell 保留壳层与平台栏导航契约', () => {
   const dir = dirname(fileURLToPath(import.meta.url))
   const shell = readFileSync(join(dir, '../../web/src/components/DeskShell.tsx'), 'utf8')
   const sidebar = readFileSync(join(dir, '../../web/src/components/Sidebar.tsx'), 'utf8')
   const rail = readFileSync(join(dir, '../../web/src/lib/queueAttention.ts'), 'utf8')
-  expect(sidebar).toMatch(/src="\/app-icon.png"/)
   expect(shell).toMatch(/CommandPalette/)
   expect(sidebar).toMatch(/end=\{item.to === '\/'\}/)
   expect(shell.includes("label: '说明'")).toBe(false)
@@ -338,7 +337,8 @@ test('改稿栏：文字行与配图行可区分', () => {
   expect(tools.indexOf("key: 'undo'")).toBeLessThan(tools.indexOf("key: 'redo'"))
   const center = header.slice(header.indexOf('const center'), header.indexOf('const overflow'))
   expect(center.indexOf('historyTools')).toBeLessThan(center.indexOf('<SaveStatusLine'))
-  expect(header).toMatch(/disabled=\{stage\.disabled && !saving\}/)
+  expect(header).toMatch(/disabled=\{\(stage\.disabled && !saving\) \|\| aiRunning\}/)
+  expect(header).toMatch(/useAiDraftSession/)
   expect(header.indexOf('ship-history')).toBeLessThan(header.indexOf('<PreviewToggle'))
   expect(fields).toMatch(/variant="ghost"/)
   expect(fields).toMatch(/function ToolMenuButton/)
@@ -363,13 +363,13 @@ test('改稿栏：文字行与配图行可区分', () => {
   expect(copyZh.field.title).toBe('标题')
   expect(copyZh.field.digest).toBe('摘要')
   expect(fields).toMatch(/lockReason/)
-  expect(page).toMatch(/idle=\{copy\.wechat\.copyFull\}/)
+  expect(page).toMatch(/idle=\{copy\.copyFull\}/)
   const coverField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
   expect(coverField).toMatch(/aria-label=\{copy\.imageEdit\.copy\}/)
   expect(page).toMatch(/onCopy=\{\(\) => copyImageUrl\(coverSrc, coverArt\)\}/)
   expect(copy).toMatch(/notifyCopied\(\)/)
   expect(copyZh.copied).toBe('已复制')
-  expect(copyZh.wechat.copyFull).toBe('复制图文')
+  expect(copyZh.copyFull).toBe('复制全文')
   expect(copyZh.imageEdit.copy).toBe('复制图')
   expect(page).toMatch(/MarkedField/)
   const marked = readFileSync(join(root, '../../web/src/editor/MarkedField.tsx'), 'utf8')

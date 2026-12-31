@@ -168,7 +168,7 @@ test('分割线保存时只说模块名', () => {
 
 test('载入和失败写成任务句', () => {
   expect(pageLoading).toBe('正在打开')
-  expect(pageUnavailable).toBe('这一页暂时无法打开，请确认 Onebis 正在运行，然后重试')
+  expect(pageUnavailable).toBe('这一页暂时无法打开，请确认 onebis 正在运行，然后重试')
 })
 
 test('徽章 class 按状态', () => {

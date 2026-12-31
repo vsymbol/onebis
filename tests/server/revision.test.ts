@@ -29,9 +29,9 @@ test('外部编辑器只改正文时，读取和冲突检查使用正文的新�
 })
 
 test.each([
-  { channel: 'x', fields: { body: '发布时的正文' }, outlet: 'x' },
-  { channel: 'wechat', fields: { blocks: [{ type: 'paragraph', text: '发布时的正文' }] }, outlet: 'wechat' },
-] as const)('$channel 只更新发布记录时不改变正文修订号', async ({ channel, fields, outlet }) => {
+  { channel: 'x', fields: { body: '发布时的正文' }, outlet: 'x', metric: 'impression' },
+  { channel: 'wechat', fields: { blocks: [{ type: 'paragraph', text: '发布时的正文' }] }, outlet: 'wechat', metric: 'read' },
+] as const)('$channel 只更新发布记录时不改变正文修订号', async ({ channel, fields, outlet, metric }) => {
   const created = await createItem(channel, '发布记录修订测试', fields)
   expect(created.ok, created.ok ? '' : created.error.message).toBe(true)
   if (!created.ok) return
@@ -46,7 +46,7 @@ test.each([
     expect(published.data.publishedBehind).toBe(false)
 
     const recorded = await saveItem(channel, id, {
-      ship: { [outlet]: { url: 'https://example.com/post/123', stats: '阅读 100' } },
+      ship: { [outlet]: { url: 'https://example.com/post/123', stats: { capturedAt: '2026-12-31', metrics: { [metric]: 100 } } } },
     }, published.data.revision)
     expect(recorded.ok, recorded.ok ? '' : recorded.error.message).toBe(true)
     if (!recorded.ok) return
@@ -57,7 +57,7 @@ test.each([
 
     const file = contentFile(channel, id)
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    raw.ship = { [outlet]: { url: 'https://example.com/edited-outside', stats: '' } }
+    raw.ship = { [outlet]: { url: 'https://example.com/edited-outside', stats: null } }
     writeFileSync(file, JSON.stringify(raw, null, 2))
     const externalShipOnly = getItem(channel, id)
     expect(externalShipOnly.ok).toBe(true)

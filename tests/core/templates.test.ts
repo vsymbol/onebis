@@ -1,52 +1,61 @@
-import { test, expect } from 'vitest';
-import { type StudioLine } from '../../src/core/ship.ts'
-import { loadTemplates, parseTemplates } from '../../src/core/templates.ts'
+import { test, expect } from 'vitest'
+import { LINE_OUTLETS, type StudioLine } from '../../src/core/ship.ts'
+import { PLATFORM_MATERIALS } from '../../src/core/platformMaterials/index.ts'
 
-const LINES = [
-  'wechat',
-  'xiaohongshu',
-  'wechat-pic',
-  'x',
-  'weibo',
-  'threads',
-  'bluesky',
-  'mastodon',
-  'zhihu',
-  'sspai',
-  'v2ex',
-  'juejin',
-  'appinn',
-  'jike',
-  'douyin',
-  'wechat-channels',
-] as StudioLine[]
+const LINES = Object.keys(LINE_OUTLETS) as StudioLine[]
 
-test('十六条产线都有模板，每个模板都给出结构步骤', () => {
-  // douyin / wechat-channels 的模板原来在运营设定目录，现在删了，返回空。
-  // 其他产线的模板.json 仍在各自的稿件根目录下。
+test('十六个平台各有一份内置稿件模板，每一套都有标准格式、结构、风格与来源', () => {
   for (const line of LINES) {
-    const templates = loadTemplates(line)
-    if (line === 'douyin' || line === 'wechat-channels') {
-      expect(templates.length, line).toBe(0)
-      continue
-    }
-    expect(templates.length >= 2, line).toBeTruthy()
+    const templates = PLATFORM_MATERIALS[line].templates
+    expect(templates.length, line).toBeGreaterThanOrEqual(2)
+    const ids = new Set<string>()
     for (const t of templates) {
-      expect(t.beats.length >= 2, `${line}/${t.id}`).toBeTruthy()
-      expect(t.avoid.length > 0, `${line}/${t.id}`).toBeTruthy()
-      expect(
-        t.cases.every((c) => /^https?:\/\//.test(c.source)),
-        `${line}/${t.id}`,
-      ).toBeTruthy()
+      expect(ids.has(t.id), `${line}/${t.id}`).toBe(false)
+      ids.add(t.id)
+      expect(t.name.trim().length, `${line}/${t.id}`).toBeGreaterThan(0)
+      expect(t.when.trim().length, `${line}/${t.id}`).toBeGreaterThan(0)
+      expect(t.format.trim().length, `${line}/${t.id}`).toBeGreaterThan(0)
+      expect(t.style.trim().length, `${line}/${t.id}`).toBeGreaterThan(0)
+      expect(t.beats.length, `${line}/${t.id}`).toBeGreaterThanOrEqual(2)
+      expect(t.avoid.length, `${line}/${t.id}`).toBeGreaterThan(0)
+      expect(t.sources.length, `${line}/${t.id}`).toBeGreaterThan(0)
+      for (const source of t.sources) {
+        expect(source.url, `${line}/${t.id}`).toMatch(/^https?:\/\//)
+        expect(source.name.trim().length, `${line}/${t.id}`).toBeGreaterThan(0)
+      }
     }
   }
 })
 
-test('模板缺字段或 id 重复时读不进来', () => {
-  const one = { id: 'a', name: 'A', when: 'w', beats: [{ label: 'l', text: 't' }], apply: 'p', avoid: ['x'], cases: [] }
-  expect(parseTemplates(JSON.stringify([one]), 't.json').length).toBe(1)
-  expect(() => parseTemplates(JSON.stringify([one, one]), 't.json')).toThrow(/重复/)
-  expect(
-    () => parseTemplates(JSON.stringify([{ ...one, cases: [{ name: 'n', what: 'w', why: 'y', source: '小红书' }] }]), 't.json')
-  ).toThrow(/链接/)
+test('平台资料里没有占位域名，定位和规则都带来源，抖音与视频号各自一套模板', () => {
+  expect(JSON.stringify(PLATFORM_MATERIALS)).not.toContain('example.com')
+  expect(PLATFORM_MATERIALS.douyin.templates).not.toEqual(PLATFORM_MATERIALS['wechat-channels'].templates)
+  for (const line of LINES) {
+    const material = PLATFORM_MATERIALS[line]
+    for (const heading of ['## 平台自述', '## 面向的读者', '## 来源']) {
+      expect(material.positioning, line).toContain(heading)
+    }
+    expect(material.positioning, line).not.toContain('账号面向的读者')
+    for (const heading of ['## 发布规格', '## 内容红线', '## 审核与分发要点', '## 来源']) {
+      expect(material.rules, line).toContain(heading)
+    }
+    for (const text of [material.positioning, material.rules]) {
+      expect(text, line).toMatch(/https?:\/\//)
+    }
+  }
+})
+
+test('定位与规则中的脚注定义和引用一一对应，不残留旧来源链接', () => {
+  const dead = ['agree.xiaohongshu.com/h5/terms/ZXXY20221213003', 'xiaohongshu.com/crown/community/convention']
+  for (const line of LINES) {
+    for (const text of [PLATFORM_MATERIALS[line].positioning, PLATFORM_MATERIALS[line].rules]) {
+      const [body = '', sources = ''] = text.split('\n## 来源\n')
+      const refs = new Set([...body.matchAll(/\[\^(\d+)\](?!:)/g)].map((m) => m[1]))
+      const defs = [...sources.matchAll(/^\[\^(\d+)\]: \[[^\]]+\]\(https?:\/\/[^)]+\)$/gm)]
+      expect(defs.length, line).toBe(refs.size)
+      expect(new Set(defs.map((m) => m[1])), line).toEqual(refs)
+      expect(sources.trim(), line).not.toBe('')
+      for (const url of dead) expect(text, line).not.toContain(url)
+    }
+  }
 })

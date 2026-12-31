@@ -8,9 +8,6 @@ export type KitCard =
   | { kind: ChannelKitModuleKind; status: 'error'; onRetry: () => void }
   | { kind: ChannelKitModuleKind; status: 'ready'; count: number | null; exhibit: KitExhibit }
 
-const WRITE: ChannelKitModuleKind[] = ['positioning', 'templates']
-const LOOK: ChannelKitModuleKind[] = ['standards']
-
 export function ChannelKitPanel({
   spec,
   label,
@@ -28,56 +25,49 @@ export function ChannelKitPanel({
 }) {
   const copy = useCopy()
 
-  function countLabel(card: KitCard): string | null {
-    if (card.status !== 'ready' || card.count == null || card.kind === 'positioning') return null
-    if (card.kind === 'templates') return copy.channelKit.countTemplates(card.count)
-    if (card.kind === 'standards') return copy.channelKit.countStandards(card.count)
-    return null
-  }
-
-  const groups = [
-    { id: 'write', title: copy.channelKit.write, kinds: WRITE },
-    { id: 'look', title: copy.channelKit.look, kinds: LOOK },
-  ]
-
   return (
     <div className="channel-kit-scroll scroll-fade-y" role="region" aria-label={copy.channelKit.panelLabel(label)}>
-      <button type="button" className="channel-kit-back" onClick={onBack}>
-        <DESK_MARK.chevronLeft className="size-3.5" aria-hidden />
-        {copy.channelKit.back}
-      </button>
-      <p className="channel-kit-title">{copy.channelKit.name}</p>
+      <header className="channel-kit-head">
+        <button type="button" className="channel-kit-back" onClick={onBack}>
+          <DESK_MARK.chevronLeft className="size-3.5" aria-hidden />
+          {copy.channelKit.back}
+        </button>
+        <p className="channel-kit-eyebrow">{label}</p>
+        <p className="channel-kit-title">{copy.channelKit.name}</p>
+      </header>
       <nav className="channel-kit-index" aria-label={copy.channelKit.index}>
-        {groups.map((group) => {
-          const rows = cards.filter((card) => group.kinds.includes(card.kind))
-          if (rows.length === 0) return null
-          return (
-            <section key={group.id}>
-              <h2 className="channel-kit-group">{group.title}</h2>
-              <ul className="channel-kit-items">
-                {rows.map((card) => {
-                  const meta = spec.modules.find((row) => row.kind === card.kind)
-                  if (!meta) return null
-                  const count = countLabel(card)
-                  const current = card.kind === activeKind
-                  return (
-                    <li key={card.kind}>
-                      <button
-                        type="button"
-                        className="channel-kit-item"
-                        aria-current={current ? 'page' : undefined}
-                        onClick={() => onSelect(card.kind)}
-                      >
-                        <span className="channel-kit-name">{meta.label}</span>
-                        {count ? <span className="channel-kit-count">{count}</span> : null}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          )
-        })}
+        <ul className="channel-kit-items">
+          {cards.map((card, index) => {
+            const meta = spec.modules.find((row) => row.kind === card.kind)
+            if (!meta) return null
+            const count =
+              card.status === 'ready' && card.kind === 'templates' && card.count != null
+                ? copy.channelKit.countTemplates(card.count)
+                : null
+            const current = card.kind === activeKind
+            return (
+              <li key={card.kind}>
+                <button
+                  type="button"
+                  className="channel-kit-item"
+                  aria-current={current ? 'page' : undefined}
+                  onClick={() => onSelect(card.kind)}
+                >
+                  <span className="kit-nav-step" aria-hidden>
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="kit-nav-copy">
+                    <span className="kit-nav-row">
+                      <span className="channel-kit-name">{meta.label}</span>
+                      {count ? <span className="channel-kit-count">{count}</span> : null}
+                    </span>
+                    {current ? <span className="kit-nav-desc">{meta.purpose}</span> : null}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       </nav>
     </div>
   )

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { DESK_SESSION_PATH } from '../../../src/http.ts'
 import { copyOf } from './copy/index.ts'
 import { useLocale } from './locale.tsx'
+import { Button } from '../ui/Button.tsx'
+import { Input } from '../ui/Input.tsx'
 
 async function exchange(token: string): Promise<boolean> {
   const response = await fetch(DESK_SESSION_PATH, {
@@ -81,7 +83,7 @@ export function DeskAuthGate({ children }: { children: ReactNode }) {
         <p className="m-0 text-sm leading-6 text-muted">{copy.body}</p>
         <form className="flex flex-col gap-3" onSubmit={submit}>
           <label className="text-sm font-medium text-ink" htmlFor="desk-access-token">{copy.tokenLabel}</label>
-          <input
+          <Input
             id="desk-access-token"
             type="password"
             autoComplete="current-password"
@@ -89,16 +91,16 @@ export function DeskAuthGate({ children }: { children: ReactNode }) {
             spellCheck={false}
             value={token}
             onChange={(event) => setToken(event.target.value)}
-            className="rounded-md border border-line bg-card px-3 py-2 text-sm text-ink"
           />
           {message ? <p className="m-0 text-sm text-danger" role="alert">{message}</p> : null}
-          <button
+          <Button
             type="submit"
+            variant="primary"
             disabled={!token.trim() || pending}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-40"
+            className="h-9 w-full px-4"
           >
             {copy.submit}
-          </button>
+          </Button>
         </form>
       </main>
     )

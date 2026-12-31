@@ -24,7 +24,7 @@ function Mark({ children, className, ...rest }: SVGProps<SVGSVGElement> & { chil
   )
 }
 
-/** 起草：稿纸折了一角，一条闭合轮廓占满一格，纸面不填色。 */
+/** 起草：纸页折了一角，一条闭合轮廓占满一格，轮廓内部不填色。 */
 export function DraftMark() {
   return (
     <Mark className="status-icon">

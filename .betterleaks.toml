@@ -1,2 +1,11 @@
 [extend]
 useDefault = true
+
+# 只扫描会被提交的内容：本机模型权重、运行态和旧安装包都在 .gitignore 里，不进仓库。
+# CI 的干净检出没有这些目录；本地排除后 `npm run verify` 与 CI 口径一致。
+[allowlist]
+paths = [
+  '''(^|/)release/''',
+  '''(^|/)local-llm/weights/''',
+  '''(^|/)local-llm/runtime/''',
+]

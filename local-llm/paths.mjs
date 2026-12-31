@@ -20,12 +20,12 @@ export const RUNTIME_FAKE_PID = join(RUNTIME_FAKE_DIR, 'server.pid')
 export const RUNTIME_FAKE_LOG = join(RUNTIME_FAKE_DIR, 'server.log')
 export const RUNTIME_FAKE_USAGE = join(RUNTIME_FAKE_DIR, 'usage.jsonl')
 
-/** 当前操作系统用户的 Onebis 配置目录；测试用 STUDIO_CONFIG_DIR 隔离。 */
+/** 当前操作系统用户的 onebis 配置目录；测试用 STUDIO_CONFIG_DIR 隔离。 */
 export function userConfigDir(env = process.env, home = os.homedir()) {
   const override = env.STUDIO_CONFIG_DIR?.trim()
   if (override) return resolve(override.replace(/^~(?=$|[/\\])/, home))
-  if (process.platform === 'darwin') return join(home, 'Library', 'Application Support', 'Onebis')
-  if (process.platform === 'win32') return join(env.APPDATA?.trim() || join(home, 'AppData', 'Roaming'), 'Onebis')
+  if (process.platform === 'darwin') return join(home, 'Library', 'Application Support', 'onebis')
+  if (process.platform === 'win32') return join(env.APPDATA?.trim() || join(home, 'AppData', 'Roaming'), 'onebis')
   return join(env.XDG_CONFIG_HOME?.trim() || join(home, '.config'), 'onebis')
 }
 

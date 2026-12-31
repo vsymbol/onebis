@@ -91,8 +91,6 @@ type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   onActivate?: () => void
   feedback?: PreviewFeedbackKind
   fillActive?: boolean
-  /** 激活后替换 children 的内容，例如把零互动文案换成计数。 */
-  activeChildren?: ReactNode
   kind?: PreviewActionKind
 }
 
@@ -107,7 +105,6 @@ export function PreviewActionButton({
   onActivate,
   feedback,
   fillActive = false,
-  activeChildren,
   kind,
   children,
   onClick,
@@ -146,7 +143,7 @@ export function PreviewActionButton({
       {...props}
     >
       {icon}
-      {selected && activeChildren !== undefined ? activeChildren : children}
+      {children}
       {showLabel ? <span className="preview-action-text">{label}</span> : null}
     </button>
   )

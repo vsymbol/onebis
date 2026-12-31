@@ -79,10 +79,10 @@ export function absoluteTime(iso: string, locale: StudioLocale): string {
   }).format(new Date(iso))
 }
 
-/** 预览只在平台确认的位置显示发布时间；长日历、短日历和完整时间按平台用于详情，相对时间用于信息流和视频号。 */
+/** 预览只在平台确认的位置显示发布时间；长日历、长日期和短日历按平台用于详情，完整时间用于时间戳，相对时间用于信息流。 */
 export function publishedTimeLabel(
   iso: string | null | undefined,
-  format: 'calendar' | 'longCalendar' | 'datetime' | 'relative',
+  format: 'calendar' | 'longCalendar' | 'longDate' | 'datetime' | 'relative',
   copy: StudioCopy,
   locale: StudioLocale,
 ): string | undefined {
@@ -91,6 +91,12 @@ export function publishedTimeLabel(
   if (format === 'longCalendar') {
     const [year, month, day] = calendarDay(iso).split('-').map(Number)
     return copy.platformPreview.longCalendarDate(year!, month!, day!)
+  }
+  if (format === 'longDate') {
+    const [year, month, day] = calendarDay(iso).split('-').map(Number)
+    return new Intl.DateTimeFormat(locale === 'en' ? 'en' : 'zh-CN', {
+      year: 'numeric', month: 'long', day: 'numeric',
+    }).format(new Date(year!, month! - 1, day!))
   }
   if (format === 'datetime') {
     return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-CN', {

@@ -47,12 +47,12 @@ export async function runDoctor(): Promise<{ ok: boolean; checks: DoctorCheck[] 
       detail: healthOk ? `${body.version} · 端口 ${port} 响应正常` : `HTTP ${response.status}`,
     })
   } catch (err) {
-    checks.push({ name: 'health', ok: false, detail: err instanceof Error ? err.message : '无法连接服务，请确认 Onebis Desk 已启动' })
+    checks.push({ name: 'health', ok: false, detail: err instanceof Error ? err.message : '无法连接服务，请确认 onebis Desk 已启动' })
   }
   checks.push(distCheck())
   if (!healthOk) {
-    checks.push({ name: 'http', ok: false, detail: '请先启动 Onebis Desk' })
-    checks.push({ name: 'bridge', ok: false, detail: '请先启动 Onebis Desk' })
+    checks.push({ name: 'http', ok: false, detail: '请先启动 onebis Desk' })
+    checks.push({ name: 'bridge', ok: false, detail: '请先启动 onebis Desk' })
     return { ok: false, checks }
   }
   try {
@@ -74,7 +74,7 @@ export async function runDoctor(): Promise<{ ok: boolean; checks: DoctorCheck[] 
       detail: same ? `${pair}的工具列表一致` : `新版返回 ${modern.length} 个工具，旧版返回 ${legacy.length} 个工具，两边列表不一致`,
     })
   } catch (err) {
-    checks.push({ name: 'http', ok: false, detail: err instanceof Error ? err.message : '协议握手失败，请重新启动 Onebis Desk 后再试' })
+    checks.push({ name: 'http', ok: false, detail: err instanceof Error ? err.message : '协议握手失败，请重新启动 onebis Desk 后再试' })
   }
   try {
     const names = await toolNames(async () => {
@@ -95,7 +95,7 @@ export async function runDoctor(): Promise<{ ok: boolean; checks: DoctorCheck[] 
       detail: 'onebis-mcp-stdio.mjs 连通正常',
     })
   } catch (err) {
-    checks.push({ name: 'bridge', ok: false, detail: err instanceof Error ? err.message : 'stdio 桥接失败，请确认 Onebis Desk 正在运行' })
+    checks.push({ name: 'bridge', ok: false, detail: err instanceof Error ? err.message : 'stdio 桥接失败，请确认 onebis Desk 正在运行' })
   }
   return { ok: checks.every((check) => check.ok), checks }
 }

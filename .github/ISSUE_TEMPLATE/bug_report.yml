@@ -1,5 +1,5 @@
 name: 问题反馈
-description: 报告 Onebis 工作台、导出、保存或 MCP 的可复现问题
+description: 报告 onebis 工作台、导出、保存或 MCP 的可复现问题
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -18,7 +18,7 @@ body:
     id: reproduce
     attributes:
       label: 复现步骤
-      description: 从打开 Onebis 开始，按顺序列出操作。
+      description: 从打开 onebis 开始，按顺序列出操作。
       placeholder: |
         1. 打开……
         2. 新建……
@@ -29,7 +29,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Onebis 版本或提交
+      label: onebis 版本或提交
       placeholder: 0.1.0 或 git commit
     validations:
       required: true

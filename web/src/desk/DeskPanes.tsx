@@ -15,24 +15,20 @@ function fieldControl(root: HTMLElement | null, anchor: string): HTMLTextAreaEle
 }
 
 /**
- * 中栏没有可打开的稿件时的外壳：顶部沿用稿纸页头的槽位、高度和底色。
+ * 中栏没有可打开的稿件时的外壳：顶部沿用正文栏页头的槽位、高度和底色。
  * 三栏时这条顶横跨中栏和右栏，所以选中与否右栏都从同一高度开始，不会整体上提。
  */
 export function DeskPaneShell({
-  label,
   actions,
   children,
 }: {
-  label: ReactNode
   actions?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="pane-doc pane-doc-ship">
       <div className="ship-head desk-pane-head">
-        <div className="ship-head-lead">
-          <p className="pane-label">{label}</p>
-        </div>
+        <div className="ship-head-lead" />
         {actions ? <div className="ship-head-actions">{actions}</div> : null}
       </div>
       <div className="pane-doc-body">{children}</div>
@@ -52,6 +48,7 @@ export function DeskPanes({
   previewOpen = false,
   onTogglePreview,
   stage = null,
+  pending = false,
   children,
 }: {
   list: ReactNode
@@ -61,6 +58,8 @@ export function DeskPanes({
   onTogglePreview?: () => void
   /** 平台资料打开时，中栏和右栏改成当前项的正文和预览。稿件编辑仍挂着，只是先不显示。 */
   stage?: { doc: ReactNode; preview: ReactNode } | null
+  /** 路由已切到新稿件但当前显示的仍是保活旧稿时置真，聚焦请求等新稿挂载后再消费。 */
+  pending?: boolean
   children: ReactNode
 }) {
   const copy = useCopy()
@@ -157,16 +156,18 @@ export function DeskPanes({
   }, [drawer, listOpen])
 
   useEffect(() => {
-    if (!focusField) return
+    if (!focusField || pending) return
     const field = fieldControl(rootRef.current, focusField === 'body' ? 'field.body' : HEAD_TITLE)
     const ready = field ?? rootRef.current?.querySelector('.pane-doc h2, .pane-doc .ship-title')
     if (!ready) return
+    const scroller = ready.closest('.ship-scroll')
+    if (scroller instanceof HTMLElement) scroller.scrollTop = 0
     if (field && !field.disabled) {
-      field.focus()
+      field.focus({ preventScroll: true })
       if (focusField === 'title') field.select()
     }
     navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null })
-  }, [focusField, children, location.pathname, location.search, location.hash, navigate])
+  }, [focusField, pending, children, location.pathname, location.search, location.hash, navigate])
 
   function onListClick(event: MouseEvent<HTMLDivElement>) {
     if (!drawer) return
@@ -200,7 +201,7 @@ export function DeskPanes({
           setListOpen(next)
         }}
       >
-        <DESK_MARK.panelLeft aria-hidden />
+        <DESK_MARK.panelList aria-hidden />
       </button>
       {listOpen ? (
         <button type="button" className="pane-list-scrim" aria-label={copy.preview.listCollapse} onClick={() => setListOpen(false)} />

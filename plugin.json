@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "onebis",
-  "version": "0.2.0",
-  "description": "Onebis 多平台稿件与内容营销工作台。写作技能由 MCP 列出并读取，内容服务负责新建、读取、检查、保存和导出稿件。",
+  "version": "0.3.0",
+  "description": "onebis 多平台稿件与内容营销工作台。写作技能由 MCP 列出并读取，内容服务负责新建、读取、检查、保存和导出稿件。",
   "homepage": "https://github.com/vsymbol/onebis",
   "repository": "https://github.com/vsymbol/onebis",
   "keywords": [
@@ -12,7 +12,8 @@
     "manuscript-management",
     "publishing-tool",
     "self-hosted",
-    "open-source",
+    "source-available",
+    "fair-source",
     "wechat",
     "xiaohongshu",
     "zhihu",
@@ -24,5 +25,5 @@
     "douyin",
     "writing-tool"
   ],
-  "license": "Apache-2.0"
+  "license": "FSL-1.1-ALv2"
 }

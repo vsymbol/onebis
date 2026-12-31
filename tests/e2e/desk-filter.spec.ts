@@ -32,7 +32,7 @@ function writeArticle(id: string, title: string, stage: 'draft' | 'review' | 'pu
         revision: 'abcdef0123456789',
         publishedRevision: stage === 'published' ? 'abcdef0123456789' : null,
         publishedAt: stage === 'published' ? '2026-11-01' : null,
-        ship: { wechat: { publishedAt: null, url: '', stats: '' } },
+        ship: { wechat: { publishedAt: null, url: '', stats: null } },
         updatedAt: new Date().toISOString(),
       },
       null,
@@ -59,7 +59,10 @@ test.describe('筛选切换后的中栏', () => {
     await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
 
     const empty = page.locator('.pane-doc')
-    await expect(empty.getByRole('button', { name: '新建稿件' })).toBeVisible()
+    // 没有稿件时中栏正文区留白：不挂栏目名、不写文案也不放按钮，新建入口只在左栏页头。
+    await expect(empty.locator('.pane-doc-body')).toHaveText('')
+    await expect(empty.getByRole('button', { name: '新建稿件' })).toHaveCount(0)
+    await expect(page.locator('.pane-list').getByRole('button', { name: '新建稿件' })).toBeVisible()
     await expect(empty).not.toContainText('这个阶段还没有稿件')
     // 三栏时中栏的顶横跨到右栏，空态和正常态从同一高度开始。
     await expect(empty.locator('.ship-head')).toBeVisible()
@@ -77,7 +80,8 @@ test.describe('筛选切换后的中栏', () => {
   test('空筛选切到「全部」也会收敛到最新一篇', async ({ page }) => {
     await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toBeVisible()
+    await expect(page.locator('.pane-doc .pane-doc-body')).toHaveText('')
+    await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toHaveCount(0)
     await expect(page.locator('.pane-doc')).not.toContainText('这个阶段还没有稿件')
 
     await page.locator('.pane-list .seg').getByRole('link', { name: '全部' }).click()
@@ -110,7 +114,12 @@ test.describe('筛选切换后的中栏', () => {
     for (const width of [1440, 1100, 900, 700]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
-      await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toBeVisible()
+      await expect(page.locator('.pane-doc .pane-doc-body')).toHaveText('')
+      await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toHaveCount(0)
+      await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
+      if (width === 1440) {
+        await expect(page.locator('.pane-list').getByRole('button', { name: '新建稿件' })).toBeVisible()
+      }
 
       await page.goto('/wechat/articles/902?stage=draft', { waitUntil: 'domcontentloaded' })
       await expect(page.locator('.pane-doc')).toContainText('台架起草二')
@@ -118,10 +127,12 @@ test.describe('筛选切换后的中栏', () => {
     }
   })
 
-  test('出箱列表空时中栏给出新建入口', async ({ page }) => {
+  test('出箱列表空时中栏留白，新建入口只在左栏页头', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/x?stage=review', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toBeVisible()
+    await expect(page.locator('.pane-doc .pane-doc-body')).toHaveText('')
+    await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toHaveCount(0)
+    await expect(page.locator('.pane-list').getByRole('button', { name: '新建稿件' })).toBeVisible()
     await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
   })
 
@@ -149,16 +160,16 @@ test.describe('筛选切换后的中栏', () => {
     }
   })
 
-  test('空态的新建入口能直接建出稿件并打开', async ({ page, request }) => {
+  test('左栏页头的新建入口能直接建出稿件并打开', async ({ page, request }) => {
     await page.setViewportSize(THREE_PANE_VIEWPORT)
     await page.goto('/wechat?stage=review', { waitUntil: 'domcontentloaded' })
-    await page.locator('.pane-doc').getByRole('button', { name: '新建稿件' }).click()
+    await page.locator('.pane-list').getByRole('button', { name: '新建稿件' }).click()
     await expect(page).toHaveURL(/\/wechat\/articles\/[^/?]+$/)
     expect(page.url()).not.toMatch(/\/90[123]$/)
     const createdId = decodeURIComponent(page.url().split('/').pop() ?? '')
     try {
       await expect(page.locator('.pane-doc [aria-busy="true"]')).toHaveCount(0)
-      await expect(page.locator('.pane-doc').getByRole('button', { name: '新建稿件' })).toHaveCount(0)
+      await expect(page.locator('.pane-doc .ship-scroll')).toBeVisible()
     } finally {
       await page.close()
       await request.delete(`/api/articles/${encodeURIComponent(createdId)}`, { headers: { origin: e2eOrigin() } }).catch(() => undefined)

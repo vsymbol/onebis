@@ -1,6 +1,6 @@
 # 第三方组件与图标声明
 
-Onebis 的分发包含第三方图标、浏览器端库和运行时依赖。本文件记录这些内容的来源和许可。Onebis 自身代码按仓库根目录的 [LICENSE](./LICENSE) 发布；本文件不改变各第三方项目对其材料持有的许可。
+onebis 的分发包含第三方图标、浏览器端库和运行时依赖。本文件记录这些内容的来源和许可。onebis 自身代码按仓库根目录的 [LICENSE](./LICENSE) 发布；本文件不改变各第三方项目对其材料持有的许可。
 
 本文件按当前依赖版本和网页构建实际引入的模块整理；升级依赖后需要重新核对。
 
@@ -8,7 +8,7 @@ Onebis 的分发包含第三方图标、浏览器端库和运行时依赖。本�
 
 ### 渠道图标
 
-`web/src/assets/channel/` 下的渠道图标和 `mono/` 中由它们生成的黑白图标，用于识别 Onebis 支持的平台。各平台名称与标识属于各自权利人；这些图标仅用于标识对应平台，不代表 Onebis 与平台之间存在隶属、合作或官方背书关系。
+`web/src/assets/channel/` 下的渠道图标和 `mono/` 中由它们生成的黑白图标，用于识别 onebis 支持的平台。各平台名称与标识属于各自权利人；这些图标仅用于标识对应平台，不代表 onebis 与平台之间存在隶属、合作或官方背书关系。
 
 | 图标 | 来源 | 许可与说明 |
 | --- | --- | --- |
@@ -22,13 +22,13 @@ Onebis 的分发包含第三方图标、浏览器端库和运行时依赖。本�
 
 ### 宿主工具图标
 
-`web/public/host-icons/` 下的图标用于标识可以连接 Onebis MCP 的外部工具。`claude-code.svg`、`codex.svg`、`gemini-cli.svg`、`codebuddy.svg`、`cursor.svg`、`mcp.svg`、`qoder.svg`、`trae.svg`、`windsurf.svg` 和 `workbuddy.svg` 与 LobeHub Icons 的静态 SVG 一致。`vscode.svg` 使用 Visual Studio Code 的官方产品标识。产品名称和图形属于各自权利人的商标；这些图标仅用于标识对应工具，不代表隶属、合作或官方背书。
+`web/public/host-icons/` 下的图标用于标识可以连接 onebis MCP 的外部工具。`claude-code.svg`、`codex.svg`、`gemini-cli.svg`、`codebuddy.svg`、`cursor.svg`、`mcp.svg`、`qoder.svg`、`trae.svg`、`windsurf.svg` 和 `workbuddy.svg` 与 LobeHub Icons 的静态 SVG 一致。`vscode.svg` 使用 Visual Studio Code 的官方产品标识。产品名称和图形属于各自权利人的商标；这些图标仅用于标识对应工具，不代表隶属、合作或官方背书。
 
 ### 其他第三方图形
 
 - Grok 入口的图形路径来自 [lobe-icons](https://github.com/lobehub/lobe-icons)，按 MIT 许可使用，版权归 LobeHub 所有。
 - 界面中的通用图标来自 [Lucide](https://lucide.dev/)。`lucide-react` 的 ISC 许可文本列在下面的浏览器端库许可中；其中包括源自 Feather 的图标许可说明。
-- Onebis 自身的名称、标志和应用图标不属于本文件列出的第三方素材。示例目录下的内容以 CC0 1.0 发布，见 [examples/LICENSE](./examples/LICENSE)。
+- onebis 自身的名称、标志和应用图标不属于本文件列出的第三方素材。示例目录下的内容以 CC0 1.0 发布，见 [examples/LICENSE](./examples/LICENSE)。
 
 ## 图标许可文本
 
@@ -665,6 +665,141 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
 OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+### @videojs/core 10.10.0
+
+Apache-2.0
+
+```text
+   Copyright 2025-present Video.js contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+------------------------------------------------------------------
+
+Trademark Notice:
+“Video.js” is a registered trademark of Brightcove Inc.
+The project is maintained independently by the open-source community,
+governed by the Video.js Technical Steering Committee.
+```
+
+### @videojs/media 10.10.0
+
+Apache-2.0
+
+```text
+   Copyright 2025-present Video.js contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+------------------------------------------------------------------
+
+Trademark Notice:
+“Video.js” is a registered trademark of Brightcove Inc.
+The project is maintained independently by the open-source community,
+governed by the Video.js Technical Steering Committee.
+```
+
+### @videojs/react 10.10.0
+
+Apache-2.0
+
+```text
+   Copyright 2025-present Video.js contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+------------------------------------------------------------------
+
+Trademark Notice:
+“Video.js” is a registered trademark of Brightcove Inc.
+The project is maintained independently by the open-source community,
+governed by the Video.js Technical Steering Committee.
+```
+
+### @videojs/store 10.10.0
+
+Apache-2.0
+
+```text
+   Copyright 2025-present Video.js contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+------------------------------------------------------------------
+
+Trademark Notice:
+“Video.js” is a registered trademark of Brightcove Inc.
+The project is maintained independently by the open-source community,
+governed by the Video.js Technical Steering Committee.
+```
+
+### @videojs/utils 10.10.0
+
+Apache-2.0
+
+```text
+   Copyright 2025-present Video.js contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+------------------------------------------------------------------
+
+Trademark Notice:
+“Video.js” is a registered trademark of Brightcove Inc.
+The project is maintained independently by the open-source community,
+governed by the Video.js Technical Steering Committee.
 ```
 
 ### bail 2.0.2
@@ -2569,6 +2704,34 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### react 19.3.0
+
+MIT
+
+```text
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### react-compiler-runtime 1.0.0
 
 MIT
 

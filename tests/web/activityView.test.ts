@@ -22,6 +22,9 @@ test('预览详情按平台显示对应日期格式', () => {
   const iso = '2026-11-20T09:30:00+08:00'
   expect(publishedTimeLabel(iso, 'calendar', copyZh, 'zh')).toBe('2026-11-20')
   expect(publishedTimeLabel(iso, 'longCalendar', copyZh, 'zh')).toBe('2026年11月20日')
+  expect(publishedTimeLabel(iso, 'longDate', copyZh, 'zh')).toBe('2026年11月20日')
+  expect(publishedTimeLabel('2025-06-09', 'longDate', copyZh, 'zh')).toBe('2025年6月9日')
+  expect(publishedTimeLabel('2025-06-09', 'longDate', copyEn, 'en')).toBe('June 9, 2025')
   expect(publishedTimeLabel(iso, 'datetime', copyZh, 'zh')).toMatch(/2026\/11\/20 09:30/)
   expect(publishedTimeLabel(null, 'datetime', copyZh, 'zh')).toBeUndefined()
 })
@@ -32,6 +35,8 @@ test('长日期把纯日期作为稿件日历日，完整时间仍按本地时�
   try {
     expect(publishedTimeLabel('2026-11-20', 'longCalendar', copyZh, 'zh')).toBe('2026年11月20日')
     expect(publishedTimeLabel('2026-11-20T09:30:00+08:00', 'longCalendar', copyZh, 'zh')).toBe('2026年11月19日')
+    expect(publishedTimeLabel('2026-11-20', 'longDate', copyZh, 'zh')).toBe('2026年11月20日')
+    expect(publishedTimeLabel('2026-11-20T09:30:00+08:00', 'longDate', copyZh, 'zh')).toBe('2026年11月19日')
   } finally {
     if (originalTZ === undefined) delete process.env.TZ
     else process.env.TZ = originalTZ

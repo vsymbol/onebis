@@ -65,7 +65,7 @@ test('目录里的中文错误句在英文请求下换成同一条英文', () =>
 const CANONICAL_CHINESE = new Map<string, string[]>([
   ['lib/copy/en.ts', ['中文', '口径.json', '标杆', '计划.md', '复盘.md']],
   ['lib/labels.ts', ['步骤', '推广/ops.json']],
-  ['pages/Standards.tsx', ['成稿标准.md']],
+  ['lib/channelsStats.ts', ['朋友关注', '点赞', '转发', '分享', '喜欢', '爱心', '评论', '赞', '万']],
   ['editor/WechatEditor.tsx', ['标题', '摘要']],
   ['editor/WritePopover.tsx', ['写清楚', '改长短', '改口气', '看位置']],
   ['pages/ArticleBodyFields.tsx', ['段落', '黄砖']],

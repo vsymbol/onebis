@@ -1,10 +1,16 @@
 <div align="center">
-  <img src="./web/public/app-icon.png" alt="Onebis" width="128">
-  <h1>Onebis</h1>
+  <img src="./web/public/app-icon.png" alt="" width="128">
+  <h1>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./docs/media/onebis-wordmark-dark.png">
+      <img src="./docs/media/onebis-wordmark.png" alt="onebis" width="220">
+    </picture>
+  </h1>
   <p><strong>多平台稿件管理与营销工作台</strong><br><sub>公众号 · 小红书 · 知乎 · X · 抖音等 16 个平台</sub></p>
   <p>
     <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 许可证"></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="FSL-1.1-ALv2 许可证"></a>
+    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome：欢迎大家合作，提交 Issue 或 PR"></a>
     <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
     <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a>
     <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
@@ -14,19 +20,27 @@
 </div>
 
 <p align="center">
-  <img src="./docs/今日.png" width="900" alt="Onebis 今日页，按起草、审校、发布三列排列稿件。">
+  <img src="./docs/media/今日.png" width="900" alt="onebis 今日页，上方四块关键指标依次为稿件总数、正在撰写、待发布与已发布，下方白色面板显示内容形态、更新、发布指标和平台列表。">
 </p>
 
-Onebis：多平台稿件管理与营销工作台，开源且支持自建部署。
+onebis：多平台稿件管理与营销工作台，源码可用并支持自建部署。
 
 它面向创作者、运营团队与营销人员：在同一套工作空间里管理多平台稿件，按目标平台的字段与预览检查内容，再把发布链接和一周数据记回同一份稿件档案。策划、稿件与发布记录不再散落在不同后台。
+
+<p align="center">
+  <a href="https://github.com/vsymbol/onebis/releases/latest/download/launch-film.mp4">
+    <img src="./docs/media/launch-film-cover.jpg" width="900" alt="onebis 宣传片封面，54.9 秒，点击打开 Release 附件">
+  </a>
+  <br>
+  <sub>onebis 宣传片（54.9 秒）· 点击封面打开 Release 附件 · 配乐：<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022">Inspired</a>，Kevin MacLeod，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></sub>
+</p>
 
 ## 核心能力
 
 1. **稿件统一管理**<br>集中存储多平台稿件，支持版本追踪与按平台差异化适配。
 2. **多平台适配**<br>覆盖公众号、小红书、知乎、X、抖音等 16 个平台，按各自字段与格式检查稿件。
 3. **发布流程管理**<br>按平台整理正文与素材，登记发布链接并回填一周数据；直接发布 / 排期与平台账号登录在路线图中。
-4. **开源自建部署**<br>Apache-2.0，完整代码可自行部署，稿件以普通文件保存，不依赖数据库。
+4. **源码可用的自建部署**<br>FSL-1.1-ALv2（Fair Source）：完整源码可自行部署与修改，禁止竞品化分发，每个版本发布满两年后转为 Apache-2.0；稿件以普通文件保存，不依赖数据库服务。
 5. **AI 内容协同**<br>通过 MCP 接入 Cursor、Claude Code、Codex 等，也可在应用内接 DeepSeek、智谱 GLM、OpenRouter 或本机模型。
 6. **营销工作流支撑**<br>策划、稿件、发布记录与回填数据放在同一目录，个人和团队沿用同一套流程。
 
@@ -35,7 +49,7 @@ Onebis：多平台稿件管理与营销工作台，开源且支持自建部署�
 - **独立内容创作者**：统一管理多平台稿件与版本。
 - **新媒体运营**：统筹多平台稿件与发布记录。
 - **营销与增长团队**：把策划、稿件与发布数据放在一处。
-- **开发者**：基于开源代码接入自有模型、内部系统或自动化流程。
+- **开发者**：基于源码接入自有模型、内部系统或自动化流程。
 
 > **首次公开版本状态：** 0.1.0 已发布到 npm 和 GitHub Releases，当前最新版本为 0.2.0：macOS 安装包已使用 Developer ID 签名并公证，Windows 和 Linux 安装包未签名。下方安装包链接与 `npx onebis` 命令可用；也可以继续按[源码运行](#从源码运行)启动。
 
@@ -66,7 +80,7 @@ npx onebis
 npx onebis --port 8800 --content-root "$HOME/Documents/onebis"
 ```
 
-Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径。显式指定的稿件目录必须已经存在；不传 `--content-root` 且没有已保存目录时，Onebis 会使用 `~/Onebis`：目录不存在就创建，目录为空才复制示例，随后保存这个稿件目录。
+Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径。显式指定的稿件目录必须已经存在；不传 `--content-root` 且没有已保存目录时，onebis 会使用 `~/onebis`：目录不存在就创建，目录为空才复制示例，随后保存这个稿件目录。
 
 启动成功后，终端会输出带 `#access_token=…` 的完整本机地址，并用默认浏览器直接打开已解锁的工作台。页面用这个字符串换取 HttpOnly、`SameSite=Strict` 的一年期 Cookie，随后清除地址栏中的片段。
 
@@ -98,16 +112,16 @@ npm run studio
 1. 在左侧选择平台，点击“新建稿件”，填写管理标题和正文。
 2. 停顿约一秒自动保存，也可以按 `Cmd+S`（Windows/Linux 为 `Ctrl+S`）立即保存。
 3. 将阶段从“起草”切到“审校”。草稿可以预览，审校或发布阶段才能正式复制和导出。
-4. 点击“复制正文”或对应平台的复制按钮，粘贴到平台后台，由你完成发布。
+4. 点击“复制全文”或对应平台的复制按钮，粘贴到平台后台，由你完成发布。
 5. 实际发布后，将阶段切到“发布”，在稿件末尾的“发布记录”中填写链接；满七天后可以补充一周数据。
 
 缺少标题、正文、封面、图片或视频时，字段旁会显示检查标记。[素材缺失处理](./docs/常见问题.md#提示图片封面或视频缺失)说明文件应放在哪里；版本恢复和完整界面见[稿件台](./docs/稿件台.md)。
 
-进入审校后，“复制正文”得到的只有正文，不会混入管理标题、阶段、修订号或发布记录。公众号会保留标题、封面和正文格式；知乎与 Markdown 平台分别生成对应结构；视频稿生成发布说明，而不是口播或分镜。
+进入审校后，“复制全文”只复制当前稿件的内容，不会混入管理标题、阶段、修订号或发布记录。公众号会保留标题、封面和正文格式；知乎与 Markdown 平台分别生成对应结构；视频稿生成发布说明，而不是口播或分镜。
 
 ## 支持的平台
 
-“支持”指平台稿纸、字段校验、预览和对应导出；平台发布接口在路线图中。
+“支持”指平台正文编辑、字段校验、预览和对应导出；平台发布接口在路线图中。
 
 | 平台 | 稿件 | 导出形式 |
 | --- | --- | --- |
@@ -122,14 +136,14 @@ npm run studio
 每个平台的必填字段、素材限制和导出格式以编辑器及 `get_pipeline` 返回的规范为准。完整的[平台能力与数据边界](./docs/平台能力.md)逐项列出了导出、发布记录和直接发布的区别。
 
 <p align="center">
-  <img src="./docs/稿件台.png" width="900" alt="公众号稿件台，中间编辑标题、摘要、封面和正文，右侧显示手机端预览。">
+  <img src="./docs/media/稿件台.png" width="900" alt="公众号稿件台，中间编辑标题、摘要、封面和正文，右侧显示手机端预览。">
 </p>
 
 ## 功能现状与路线图
 
 ### 当前可用
 
-- 16 个平台的稿纸、字段校验与预览
+- 16 个平台的正文编辑、字段校验与预览
 - 起草、审校、发布三阶段与版本历史
 - 发布记录登记与一周数据回填
 - MCP 接入与应用内模型
@@ -151,7 +165,7 @@ npm run studio
 
 ## 让自己的 AI 写稿
 
-保持 Onebis 运行，把 MCP 接入 Cursor、Claude Code、Codex、Trae、VS Code 或其他支持 Streamable HTTP 的客户端。开发模式的默认地址是：
+保持 onebis 运行，把 MCP 接入 Cursor、Claude Code、Codex、Trae、VS Code 或其他支持 Streamable HTTP 的客户端。开发模式的默认地址是：
 
 ```text
 http://127.0.0.1:8790/mcp
@@ -173,7 +187,7 @@ http://127.0.0.1:8790/mcp
 }
 ```
 
-Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`，再在 `~/.codex/config.toml` 的 Onebis 项中加入 `bearer_token_env_var = "ONEBIS_MCP_TOKEN"`，并让 Codex 进程持有同一个环境变量。
+Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`，再在 `~/.codex/config.toml` 的 onebis 项中加入 `bearer_token_env_var = "ONEBIS_MCP_TOKEN"`，并让 Codex 进程持有同一个环境变量。
 
 其他 HTTP 客户端可直接复制 MCP 页面生成的 `headers` 片段。
 
@@ -191,10 +205,10 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 └── platforms/<平台>/                 各平台账号资料
 ```
 
-- **存储位置由你决定。** 一个目录就是全部内容，不依赖数据库。复制目录即可备份，也可以交给 Git、网盘或 Syncthing 同步。
-- **没有遥测。** Onebis 不包含使用行为统计、崩溃上报或广告追踪。
+- **存储位置由你决定。** 一个目录就是全部内容，稿件以普通文件保存；搜索索引等缓存删除后会自动重建。复制目录即可备份，也可以交给 Git、网盘或 Syncthing 同步。
+- **没有遥测。** onebis 不包含使用行为统计、崩溃上报或广告追踪。
 - **云端模型单独看待。** 使用 DeepSeek、智谱 GLM、OpenRouter 等服务时，当前任务所需材料会发送给对应服务商；密钥保存在系统钥匙串中。
-- **外部 MCP 客户端单独授权。** 连接 Onebis 的 AI 能读取和修改哪些稿件，取决于你使用的工具、连接配置和授权。
+- **外部 MCP 客户端单独授权。** 连接 onebis 的 AI 能读取和修改哪些稿件，取决于你使用的工具、连接配置和授权。
 - **本机服务只监听回环地址。** 打开工作台的完整链接包含本地访问令牌，不要把它发给别人；网页写操作还会校验来源。不要把监听地址改成公网地址后直接暴露到互联网。
 
 ## 文档与开发
@@ -218,4 +232,4 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 ## 许可证
 
-代码以 [Apache-2.0](./LICENSE) 发布，示例以 [CC0](./examples/LICENSE) 发布。第三方组件与图标许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)，版权归属见 [NOTICE](./NOTICE)。平台标识归各自所有者。
+代码以 [FSL-1.1-ALv2](./LICENSE)（Fair Source，源码可用；每个版本发布满两年后转为 Apache-2.0）发布，示例以 [CC0](./examples/LICENSE) 发布。第三方组件与图标许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)，版权归属见 [NOTICE](./NOTICE)。平台标识归各自所有者。

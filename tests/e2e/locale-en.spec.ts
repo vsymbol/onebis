@@ -38,11 +38,11 @@ test('英文界面能走写稿、检查和复制，改成中文后刷新仍是�
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page).toHaveTitle('Onebis')
+  await expect(page).toHaveTitle('onebis')
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^system-ui\b/)
 
-  await page.getByRole('link', { name: /^WeChat \d/ }).click()
+  await page.locator('.home-platform-card[href="/wechat"]').click()
 
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect.poll(() =>
@@ -53,13 +53,13 @@ test('英文界面能走写稿、检查和复制，改成中文后刷新仍是�
   ).toMatch(/^mp-quote, system-ui/)
   await page.locator('.ship-title').hover()
   await expect(page.getByRole('button', { name: 'Write', exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Copy formatted article' }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Copy formatted article' }).first()).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Copy full text' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy full text' }).first()).toBeDisabled()
 
   await page.getByRole('combobox', { name: 'Language' }).click()
   await page.getByRole('option', { name: '中文' }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"Onebis CJK Punctuation"/)
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"onebis CJK Punctuation"/)
   await expect.poll(() =>
     page.evaluate(() => {
       const el = document.querySelector('.preview-article .phone-body')
@@ -81,9 +81,9 @@ test('英文界面能走写稿、检查和复制，改成中文后刷新仍是�
       }),
     )
     .toMatch(/^system-ui\b/)
-  await expect(page.getByRole('button', { name: '复制图文' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '复制全文' }).first()).toBeVisible()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-  await expect(page.getByRole('button', { name: '复制图文' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '复制全文' }).first()).toBeVisible()
   await expect(page.getByRole('combobox', { name: '语言' })).toContainText('中文')
 })

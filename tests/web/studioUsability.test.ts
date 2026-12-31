@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path'
 import { test, expect } from 'vitest';
 import { fileURLToPath } from 'node:url'
 import { copyZh } from '../../web/src/lib/copy/zh.ts'
+import { fieldCount } from '../../web/src/lib/fieldCount.ts'
+import { buttonClass } from '../../web/src/ui/Button.tsx'
 
 const root = dirname(fileURLToPath(import.meta.url))
 
@@ -66,7 +68,7 @@ test('StatusBadge 是无框状态签；选择器与筛选是控件', () => {
   expect(src).toMatch(/@base-ui\/react\/select/)
   expect(src).toMatch(/DESK_MARK\.chevronDown/)
   expect(src).toMatch(/function StatusIcon/)
-  expect(src).toMatch(/<span className=\{statusBadgeClass\(status\)\}>\{statusLabel\(status\)\}<\/span>/)
+  expect(src).toMatch(/<StatusIcon status=\{status\} \/>/)
   expect(src).toMatch(/status-picker-trigger[\s\S]{0,160}statusPickerClass\(value\)/)
   expect(src).toMatch(/className="status-picker-item menu-hit"/)
   expect(src.includes('status-picker-trigger ${statusBadgeClass')).toBe(false)
@@ -115,23 +117,21 @@ test('首页只列稿件队列，面板按组显示动作', () => {
   const home = readFileSync(join(root, '../../web/src/pages/Home.tsx'), 'utf8')
   const palette = readFileSync(join(root, '../../web/src/components/CommandPalette.tsx'), 'utf8')
   const app = readFileSync(join(root, '../../web/src/App.tsx'), 'utf8')
-  const standards = readFileSync(join(root, '../../web/src/pages/Standards.tsx'), 'utf8')
   const fields = readFileSync(join(root, '../../web/src/pages/ArticleBodyFields.tsx'), 'utf8')
   const card = readFileSync(join(root, '../../web/src/editor/FieldCard.tsx'), 'utf8')
   const llm = readFileSync(join(root, '../../web/src/components/LlmFieldWrite.tsx'), 'utf8')
   const ask = readFileSync(join(root, '../../web/src/editor/WritePopover.tsx'), 'utf8')
   expect(home.includes('todayPlan')).toBe(false)
   expect(home.includes('copy.home.description')).toBe(false)
-  expect(home).toMatch(/copy\.home\.review/)
+  expect(home).toMatch(/copy\.home\.awaiting/)
   expect(home.includes('copy.home.stats}')).toBe(false)
   expect('stats' in copyZh.home).toBe(false)
   expect(copyZh.home.review).toBe('审校')
   expect(palette).toMatch(/cmd-palette-group/)
   expect(palette).toMatch(/Autocomplete\.GroupLabel/)
-  expect(palette).toMatch(/copy\.wechat\.copyFull/)
-  expect(palette).toMatch(/copy\.outbox\.copyBody/)
-  expect(palette).toMatch(/copy\.douyin\.copyScript/)
-  expect(copyZh.wechat.copyFull).toBe('复制图文')
+  expect(palette).toMatch(/label: copy\.copyFull/)
+  expect(palette).not.toMatch(/copy\.(wechat\.copyFull|outbox\.copyBody|outbox\.copyRich|outbox\.copyMarkdown|douyin\.copyScript)/)
+  expect(copyZh.copyFull).toBe('复制全文')
   expect(palette).toMatch(/emitDeskCommand/)
   expect(app.includes('>观察<')).toBe(false)
   expect(app.includes('/wechat/watch')).toBe(false)
@@ -141,7 +141,6 @@ test('首页只列稿件队列，面板按组显示动作', () => {
   expect(copyZh.wechat.topics).toBe('选题')
   expect(app.includes('desk-more')).toBe(false)
   expect(app.includes('>资料<')).toBe(false)
-  expect(standards).toMatch(/MdRead/)
   expect(fields).toMatch(/body-module-menu/)
   expect(fields).not.toContain('lucide-react')
   expect(fields).toMatch(/DESK_MARK/)
@@ -170,7 +169,7 @@ test('首页只列稿件队列，面板按组显示动作', () => {
   expect(copyZh.write.ask).toBe('写作要求')
   expect(ask).toMatch(/WRITE_SCHEMES/)
   expect(ask).toMatch(/llm-ask-row/)
-  expect(ask).toMatch(/type="checkbox"/)
+  expect(ask).toMatch(/<Checkbox/)
   expect(ask).toMatch(/aria-describedby=/)
   expect(ask).toMatch(/copy\.write\.methodsMulti/)
   expect(ask).toMatch(/copy\.write\.methodsNow/)
@@ -181,11 +180,13 @@ test('首页只列稿件队列，面板按组显示动作', () => {
   expect(llm.includes('方案一')).toBe(false)
   expect(card).toMatch(/body-field/)
   expect(fields.includes('body-write')).toBe(false)
-  expect(home).toMatch(/todayGroups/)
+  expect(home).toMatch(/todaySummary/)
+  expect(home).toMatch(/home-platform-card/)
+  expect(home.includes('item.title')).toBe(false)
+  expect(home.includes('row.title')).toBe(false)
   expect(home.includes('to="/help"')).toBe(false)
   expect(home).toMatch(/ErrorState/)
   expect(home.includes('StatusBadge')).toBe(false)
-  expect(home).toMatch(/calendarDay/)
 })
 
 test('说明页已取消，侧栏不挂悬浮说明', () => {
@@ -310,12 +311,14 @@ test('模型、技能、MCP 直接列在侧栏 AI 能力分组里，也在命令
   expect(page.includes('ship-field-label')).toBe(false)
 })
 
-test('成稿标准使用当前工作口径', () => {
-  expect(copyZh.standards.draft).toBe('成稿标准')
-  expect(copyZh.standards.description).toBe('该平台的成稿标准文档')
+test('平台资料三项使用当前名称', () => {
+  expect(copyZh.channelKit.module.positioning).toBe('平台定位')
+  expect(copyZh.channelKit.module.templates).toBe('稿件模板')
+  expect(copyZh.channelKit.module.rules).toBe('平台规则')
+  expect('standards' in copyZh.channelKit.module).toBe(false)
 })
 
-test('公众号稿纸顶栏、四阶段、默认展开后预览', () => {
+test('公众号正文栏顶栏、四阶段、默认展开后预览', () => {
   const page = wechatEditorFiles()
   const header = readFileSync(join(root, '../../web/src/editor/EditorHeader.tsx'), 'utf8')
   const docHeader = readFileSync(join(root, '../../web/src/desk/DocHeader.tsx'), 'utf8')
@@ -340,8 +343,8 @@ test('公众号稿纸顶栏、四阶段、默认展开后预览', () => {
   expect(page.includes('parsePipelineStage')).toBe(false)
   expect(page.includes('NotesDocument')).toBe(false)
   expect(page.includes('pane-label">发出')).toBe(false)
-  expect(page).toMatch(/idle=\{copy\.wechat\.copyFull\}/)
-  expect(copyZh.wechat.copyFull).toBe('复制图文')
+  expect(page).toMatch(/idle=\{copy\.copyFull\}/)
+  expect(copyZh.copyFull).toBe('复制全文')
   expect(page.includes('idle="复制到公众号"')).toBe(false)
   expect(page).toMatch(/DeskList/)
   expect(page).toMatch(/parseListStage/)
@@ -386,7 +389,7 @@ test('公众号稿纸顶栏、四阶段、默认展开后预览', () => {
   expect(primary.length).toBe(1)
 })
 
-test('三栏预览收起时把宽度还给稿纸', () => {
+test('三栏预览收起时把宽度还给正文栏', () => {
   const toggle = readFileSync(join(root, '../../web/src/components/PreviewToggle.tsx'), 'utf8')
   const wechat = wechatEditorFiles()
   const outbox = readFileSync(join(root, '../../web/src/pages/OutboxDesk.tsx'), 'utf8')
@@ -433,7 +436,7 @@ test('三栏预览收起时把宽度还给稿纸', () => {
   expect(palette).toMatch(/goOrConfirm/)
 })
 
-test('封面与配图共用图片字段，替换、打开、复制图和删除都在图上工具条里', () => {
+test('封面与配图共用图片字段，替换、打开、复制图和删除都在字段右上角工具条里', () => {
   const page = wechatEditorFiles()
   const fields = readFileSync(join(root, '../../web/src/pages/ArticleBodyFields.tsx'), 'utf8')
   const imageField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
@@ -447,9 +450,168 @@ test('封面与配图共用图片字段，替换、打开、复制图和删除�
   expect(fields).not.toContain('body-more')
   expect(copyZh.imageEdit.copy).toBe('复制图')
   expect(imageField).toMatch(/aria-label=\{copy\.imageEdit\.copy\}/)
-  expect(imageField).toMatch(/aria-label=\{copy\.imageEdit\.replace\}/)
+  expect(imageField).toMatch(/aria-label=\{replaceText\}/)
+  expect(imageField).toMatch(/const replaceText = replaceLabel \?\? \(kind === 'video' \? copy\.douyin\.replaceVideo : copy\.imageEdit\.replace\)/)
   expect(imageField).toMatch(/aria-label=\{copy\.imageEdit\.open\}/)
+  expect(imageField).toMatch(/\{media\}\s*\{value \? \(\s*<ImageActions/)
+  const mediaBlock = imageField.slice(imageField.indexOf('const media = value ? ('), imageField.indexOf('\n  return (\n'))
+  expect(mediaBlock).not.toContain('<ImageActions')
   expect(fields.includes('body-figure-row')).toBe(false)
+})
+
+test('视频字段在居中舞台上用 Video.js 10 官方组件与自有皮肤播放，不提供画中画，播放键按画面明暗自适应，工具条停在卡片右上角，封面按发布信息两列排布并用时间滚动条与可滚动帧带选帧', () => {
+  const page = readFileSync(join(root, '../../web/src/pages/DouyinDesk.tsx'), 'utf8')
+  const videoField = readFileSync(join(root, '../../web/src/components/VideoField.tsx'), 'utf8')
+  const coverPanel = readFileSync(join(root, '../../web/src/components/VideoCoverPanel.tsx'), 'utf8')
+  const imageField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
+  const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
+  expect(page).toMatch(/<VideoField/)
+  expect(page).toMatch(/<VideoCoverPanel/)
+  expect(page).not.toContain('ImageField')
+  expect(page).not.toContain("<BodyCard name={copy.platformField.label.cover}")
+  expect(page).not.toContain('video-upload-field')
+  expect(page).not.toContain('video-file-')
+  expect(videoField).toMatch(/import \{ ImageActions, MediaPickBox \} from '\.\/ImageField\.tsx'/)
+  expect(videoField).toMatch(/import \{ Video, VideoPlayer \} from '@videojs\/react\/video'/)
+  expect(videoField).not.toContain('neutral-skin.css')
+  expect(videoField).not.toContain('NeutralVideoSkin')
+  expect(videoField).toMatch(/from '@videojs\/react'/)
+  expect(videoField).toMatch(/<VideoPlayer key=\{url\} poster=\{poster \|\| undefined\}>/)
+  expect(videoField).toMatch(/<Container className="video-skin-frame vf-skin" data-tone=\{tone\}>/)
+  expect(videoField).toMatch(/disablePictureInPicture/)
+  expect(videoField).not.toContain('PiPButton')
+  expect(videoField).not.toContain('togglePictureInPicture')
+  expect(videoField).toMatch(/<PlayButton className="vf-center-play">/)
+  expect(videoField).toMatch(/export function playControlTone\(/)
+  expect(videoField).toMatch(/<ImageActions[\s\S]*kind="video"[\s\S]*onPick=\{onChoose\}/)
+  expect(videoField).toMatch(/<ImageActions[\s\S]*className="video-actions"/)
+  expect(videoField).toMatch(/<MediaPickBox[\s\S]*kind="video"[\s\S]*onPick=\{onChoose\}/)
+  expect(videoField).toMatch(/aria-label=\{copy\.douyin\.video\}/)
+  expect(videoField).toMatch(/className="media-stage"/)
+  expect(videoField).toMatch(/data-edit=\{dataEdit\}/)
+  expect(videoField).not.toContain('video-stage')
+  expect(videoField).not.toContain('video-file-name')
+  expect(videoField).not.toContain('<p')
+  expect(page).not.toContain('<div className="media-stage">')
+  expect(page).not.toContain('image-stage')
+  expect(coverPanel).toMatch(/export function coverCrop/)
+  expect(coverPanel).toMatch(/import \{ COVER_ACCEPT, ImageActions, ImageNoteField \} from '\.\/ImageField\.tsx'/)
+  expect(coverPanel).toMatch(/<DialogRoot\s+open\s+onOpenChange=/)
+  expect(coverPanel).toMatch(/<DialogPopup\s+title=\{copy\.douyin\.coverFromFrame\}/)
+  expect(coverPanel).not.toMatch(/SegmentedControl|MediaPickBox/)
+  expect(coverPanel).not.toContain('coverSourceLabel')
+  expect(coverPanel).toMatch(/copy\.douyin\.pickFrame/)
+  expect(coverPanel).toMatch(/copy\.douyin\.coverUpload/)
+  expect(coverPanel).toMatch(/coverConfirm/)
+  expect(coverPanel).toMatch(/className="video-cover image-field"/)
+  expect(coverPanel).toMatch(/className="video-cover-label"/)
+  expect(coverPanel).toMatch(/className="video-cover-core"/)
+  expect(coverPanel).toMatch(/export function coverFrameTimes/)
+  expect(coverPanel).toMatch(/role="radiogroup"/)
+  expect(coverPanel).toMatch(/copy\.douyin\.coverFrameLabel/)
+  expect(coverPanel).not.toContain('prefix=')
+  expect(coverPanel).not.toMatch(/coverPrevFrame|coverNextFrame|requestVideoFrameCallback|stepFrame|FRAME_NUDGE|FRAME_SAMPLE_COUNT/)
+  expect(coverPanel).toMatch(/copy\.douyin\.coverTimelineLabel/)
+  expect(coverPanel).toMatch(/className="cover-frame-scrubber"/)
+  expect(coverPanel).toMatch(/type="range"/)
+  expect(coverPanel).toMatch(/onScroll=\{scheduleVisibleRange\}/)
+  expect(coverPanel).toMatch(/FRAME_MAX_COUNT/)
+  expect(coverPanel).toMatch(/<ImageActions[\s\S]*leading=\{[\s\S]*DESK_MARK\.frame/)
+  expect(coverPanel).toMatch(/<ImageActions[\s\S]*onPick=\{\(file\) => void uploadCover\(file\)\}/)
+  expect(coverPanel).toMatch(/replaceLabel=\{copy\.douyin\.coverUpload\}/)
+  expect(coverPanel.match(/uploadMedia\(/g)).toHaveLength(2)
+  expect(coverPanel).toMatch(/<ImageActions/)
+  expect(coverPanel).toMatch(/<ImageNoteField/)
+  expect(coverPanel).toMatch(/disablePictureInPicture/)
+  expect(coverPanel).toMatch(/data-edit=\{`\$\{FIELD_ANCHOR\.meta\}\.cover`\}/)
+  expect(coverPanel).not.toMatch(/<ImageField\b/)
+  expect(coverPanel).not.toContain('addEventListener')
+  expect(css).toMatch(/\.video-cover::before \{[\s\S]*left: var\(--field-row-pad-x\);[\s\S]*height: var\(--hairline\);/)
+  expect(css).not.toContain('.dock-actions.video-cover-actions')
+  expect(css).not.toContain('.cover-upload-panel')
+  expect(css).toMatch(/\.cover-dialog-panel \{[\s\S]*background: var\(--color-fill\);/)
+  expect(css).toMatch(/\.cover-frame-picker \{[\s\S]*display: grid;[\s\S]*grid-template-columns: minmax\(0, 3fr\) minmax\(0, 4fr\);/)
+  expect(css).toMatch(/\.cover-frame-video \{[\s\S]*aspect-ratio: 9 \/ 16;/)
+  expect(css).toMatch(/\.cover-frame-result \{[\s\S]*aspect-ratio: 3 \/ 4;/)
+  expect(css).toMatch(/\.video-cover \{[\s\S]*display: grid;[\s\S]*grid-template-columns: var\(--field-label-w\) minmax\(0, 1fr\);[\s\S]*column-gap: var\(--field-col-gap\);[\s\S]*padding: var\(--field-row-pad-y\) var\(--field-row-pad-x\) 0;/)
+  expect(css).toMatch(/\.video-cover-label \{[\s\S]*grid-column: 1;/)
+  expect(css).toMatch(/\.video-cover-core \{[\s\S]*grid-column: 2;[\s\S]*align-items: flex-start;/)
+  expect(css).toMatch(/\.video-cover \.video-cover-note \{[\s\S]*grid-column: 1 \/ -1;[\s\S]*border-top: var\(--hairline\) solid var\(--color-line\);/)
+  expect(css).toMatch(/\.video-cover \.video-cover-note \.field-row \{[\s\S]*width: calc\(100% \+ var\(--field-row-pad-x\) \* 2\);[\s\S]*margin-inline: calc\(var\(--field-row-pad-x\) \* -1\);/)
+  expect(css).toMatch(/\.cover-frame-strip \{[\s\S]*overflow-x: auto;/)
+  expect(css).toMatch(/\.cover-frame-scrubber \{[\s\S]*appearance: none;/)
+  expect(css).toMatch(/\.cover-frame-option input:checked \+ \.cover-frame-thumb \{[\s\S]*var\(--color-accent\)/)
+  expect(css).not.toContain('.media-stage .image-field')
+  expect(css).toMatch(/\.media-stage \{[\s\S]*justify-content: center/)
+  expect(css).toMatch(/\.media-stage \{[\s\S]*padding-block: --spacing\(2\);/)
+  expect(css).toMatch(/\.media-stage > \.video-frame,\s*\.media-stage > \.video-pick/)
+  expect(css.slice(css.indexOf('.media-stage {'), css.indexOf('.media-stage > .video-frame'))).not.toContain('background')
+  expect(css.slice(css.indexOf('.media-stage {'), css.indexOf('.media-stage > .video-frame'))).not.toContain('padding: --spacing(5) --spacing(4)')
+  expect(css).toMatch(/\.image-field \{\s*position: relative;\s*container: image-field \/ inline-size;/)
+  expect(css).toMatch(/@container image-field \(width < theme\(--container-media-field\)\) \{\s*\.image-field:has\(> \.image-actions\) > \.image-frame \{\s*margin-block-start: --spacing\(12\);\s*\}\s*\}/)
+  expect(css).toMatch(/\.video-field \{\s*container: video-field \/ inline-size;\s*--image-ratio: 9 \/ 16;/)
+  expect(css).toMatch(/\.video-field \.video-frame \{\s*aspect-ratio: var\(--image-ratio\);/)
+  expect(css).not.toContain('.image-field-narrow')
+  expect(css).toMatch(/@container video-field \(width < theme\(--container-media-field\)\) \{\s*\.video-field:has\(> \.video-actions\) > \.media-stage \{\s*padding-block-start: --spacing\(12\);\s*\}/)
+  expect(css).toMatch(/\.image-field:hover > \.image-actions \{/)
+  expect(css).toMatch(/\.image-field:focus-within > \.image-actions \{/)
+  expect(css).toMatch(/\.video-field \.video-frame video \{[\s\S]*width: 100%;[\s\S]*height: 100%;[\s\S]*object-fit: contain;/)
+  expect(css).toMatch(/\.vf-skin\[data-tone='dark'\] \.vf-center-play \{[\s\S]*background: var\(--color-white\)/)
+  expect(css).toMatch(/\.vf-skin\[data-tone='light'\] \.vf-center-play \{[\s\S]*background: color-mix\(in oklch, var\(--color-black\) 78%, transparent\)/)
+  expect(css).toMatch(/\.vf-controls:not\(\[data-visible\]\),\s*\.vf-controls:not\(\[data-started\]\) \{\s*visibility: hidden;\s*opacity: 0;\s*\}/)
+  expect(css).not.toContain('.video-controls-center-play')
+  expect(css).not.toContain('.media-pip-button')
+  expect(css).not.toContain('--media-accent-color')
+  expect(imageField).toMatch(/export function MediaPickBox/)
+  expect(imageField).toMatch(/kind === 'video' \? copy\.douyin\.cutHint : accept\.includes\('gif'\)/)
+})
+
+test('视频发布说明字数跟在左侧小节名下方，输入框独占槽位', () => {
+  const page = readFileSync(join(root, '../../web/src/pages/DouyinDesk.tsx'), 'utf8')
+  const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
+  const zh = readFileSync(join(root, '../../web/src/lib/copy/zh.ts'), 'utf8')
+  const en = readFileSync(join(root, '../../web/src/lib/copy/en.ts'), 'utf8')
+  expect(page).not.toContain('caption-foot')
+  expect(page).not.toContain('captionHint')
+  expect(page).toMatch(/<BodyCard[\s\S]*name=\{copy\.douyin\.caption\}[\s\S]*count=\{fieldCount\(captionLength, VIDEO_CAPTION_MAX\)\}[\s\S]*countOver=\{captionLength > VIDEO_CAPTION_MAX\}[\s\S]*>/)
+  expect(css).not.toContain('.body-field-slot > .body-stats')
+  expect(css).not.toContain('.caption-foot')
+  expect(zh).not.toContain('captionHint')
+  expect(en).not.toContain('captionHint')
+  // 字数沿用统一的「当前数量 / 上限」，不重复字段名、不加「字」后缀。
+  expect(zh).not.toContain('captionCount')
+  expect(en).not.toContain('captionCount')
+})
+
+test('公众号摘要字数跟在左侧小节名下方', () => {
+  const wechat = readFileSync(join(root, '../../web/src/editor/WechatEditor.tsx'), 'utf8')
+  expect(wechat).toMatch(/const digestCount = \[\.\.\.digest\]\.length/)
+  expect(wechat).toMatch(/<BodyCard[\s\S]*name=\{copy\.field\.digest\}[\s\S]*count=\{fieldCount\(digestCount, DIGEST_MAX\)\}[\s\S]*countOver=\{digestCount > DIGEST_MAX\}[\s\S]*>/)
+})
+
+test('有字数上限的编辑区统一通过 fieldCount 写成当前数量 / 上限', () => {
+  expect(fieldCount(36, 1000)).toBe('36 / 1000')
+  const outbox = readFileSync(join(root, '../../web/src/pages/OutboxDesk.tsx'), 'utf8')
+  const douyin = readFileSync(join(root, '../../web/src/pages/DouyinDesk.tsx'), 'utf8')
+  const wechat = readFileSync(join(root, '../../web/src/editor/WechatEditor.tsx'), 'utf8')
+  expect(outbox).toContain('fieldCount(titleCount, image.titleMax)')
+  expect(outbox).toContain('fieldCount(bodyCount, bodyMax)')
+  expect(outbox).toContain('fieldCount(images.length, image.imagesMax)')
+  expect(outbox).toContain('fieldCount(topics.length, image.topicsMax)')
+  expect(douyin).toContain('fieldCount(captionLength, VIDEO_CAPTION_MAX)')
+  expect(wechat).toContain('fieldCount(digestCount, DIGEST_MAX)')
+  for (const source of [outbox, douyin, wechat]) expect(source).not.toMatch(/`\$\{[^}]+\} \/ \$\{[^}]+\}`/)
+})
+
+test('编辑区不留运维腔提示和功能说明', () => {
+  const zh = readFileSync(join(root, '../../web/src/lib/copy/zh.ts'), 'utf8')
+  const en = readFileSync(join(root, '../../web/src/lib/copy/en.ts'), 'utf8')
+  expect(zh).not.toContain('选择本机视频并保存')
+  expect(zh).not.toContain('作为正文末尾')
+  expect(en).not.toContain('Choose a local video to save')
+  expect(en).not.toContain('shown as the Read original link')
+  expect(zh).toContain("cutHint: 'MP4、WebM 或 MOV，不超过 2 GiB'")
+  expect(zh).toContain("sourceUrl: 'https://example.com'")
 })
 
 test('摘要与正文共用随字长高，不能拖高', () => {
@@ -508,7 +670,7 @@ test('打开公众号稿时不光栅化配图，复制时才编码', () => {
   expect(imageCopy).toMatch(/copyImageUrl\(src: string, file: string\)/)
 })
 
-test('Onebis 封面直接加载落盘图，不在浏览器里裁切盖印或转码', () => {
+test('onebis 封面直接加载落盘图，不在浏览器里裁切盖印或转码', () => {
   const page = wechatEditorFiles()
   const ship = readFileSync(join(root, '../../web/src/lib/shipPng.ts'), 'utf8')
   const article = readFileSync(join(root, '../../src/core/article.ts'), 'utf8')
@@ -525,7 +687,7 @@ test('Onebis 封面直接加载落盘图，不在浏览器里裁切盖印或转�
   expect(article.includes('coverLabel')).toBe(false)
 })
 
-test('Onebis 页不把 Node 路径模块打进浏览器', () => {
+test('onebis 页不把 Node 路径模块打进浏览器', () => {
   const webRoot = join(root, '../../web/src')
   const files: string[] = []
   function walk(dir: string) {
@@ -580,13 +742,13 @@ test('出站产线对齐徽章和失败句', () => {
   expect(douyin.includes('<select')).toBe(false)
   expect(publishMeta.includes('<select')).toBe(false)
   expect(wechatEditor.includes('<select')).toBe(false)
-  expect(outbox).toMatch(/copy\.outbox\.copyBody/)
+  expect(outbox).toMatch(/idle=\{copy\.copyFull\}/)
   const imageField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
   expect(imageField).toMatch(/copy\.imageEdit\.open/)
   expect(imageField).toMatch(/revealMedia/)
   expect(outbox).not.toMatch(/revealMedia/)
   expect(outbox).toMatch(/copy\.outbox\.cover/)
-  expect(copyZh.outbox.copyBody).toBe('复制正文')
+  expect(copyZh.copyFull).toBe('复制全文')
   expect(copyZh.imageEdit.open).toBe('在文件管理器中显示')
   expect(copyZh.outbox.cover).toBe('封面')
   expect(outbox).toMatch(/copy\.outbox\.imageN\(i \+ 1\)/)
@@ -594,7 +756,8 @@ test('出站产线对齐徽章和失败句', () => {
   expect(outbox.includes('xhsHint')).toBe(false)
   expect(outbox).toMatch(/PreviewPane/)
   expect(outbox).toMatch(/previewOpen=\{preview\.open\}/)
-  expect(outbox).toMatch(/idle=\{copy\.outbox\.copyBody\}/)
+  expect(outbox).toMatch(/idle=\{copy\.copyFull\}/)
+  expect(outbox).not.toMatch(/copy\.outbox\.(copyBody|copyRich|copyMarkdown)\b/)
   expect(outbox).toMatch(/fieldCopy\(formatXhsTopics\(topics\), copy\.outbox\.copyTopics\)/)
   expect(outbox).toMatch(/fieldCopy\(title, copy\.outbox\.copyTitle\)/)
   expect(outbox).toMatch(/fieldCopy\(body, copy\.outbox\.copyBodyText\)/)
@@ -616,14 +779,10 @@ test('出站产线对齐徽章和失败句', () => {
 
 test('只读页有页头，失败句统一', () => {
   const position = readFileSync(join(root, '../../web/src/pages/Position.tsx'), 'utf8')
-  const standards = readFileSync(join(root, '../../web/src/pages/Standards.tsx'), 'utf8')
   expect(position).toMatch(/PageError/)
   expect(position.includes('>打不开<')).toBe(false)
   expect(position.includes('data.outlets')).toBe(false)
   expect(position).toMatch(/DocLayout/)
-  expect(standards).toMatch(/PageError/)
-  expect(standards).toMatch(/MdRead/)
-  expect(standards).toMatch(/DocLayout/)
 })
 
 test('编辑区悬浮工具条共用 dock-actions 底层，从右上锚点用 expressive 弹簧弹入', () => {
@@ -652,13 +811,13 @@ test('编辑区悬浮工具条共用 dock-actions 底层，从右上锚点用 ex
   const pop = 'animation: dock-pop var(--duration-exp-fast) var(--ease-exp-fast);'
   expect(css.split(pop)).toHaveLength(3)
   expect(css).toMatch(
-    /\.xhs-thumb:hover > \.image-actions,\s*\.segment-media:hover > \.image-actions,\s*\.image-frame:hover > \.image-actions \{\n\s*opacity: 1;\n\s*pointer-events: auto;\n\s*animation: dock-pop var\(--duration-exp-fast\) var\(--ease-exp-fast\);\n\s*\}/,
+    /\.xhs-thumb:hover > \.image-actions,\s*\.segment-media:hover > \.image-actions,\s*\.image-field:hover > \.image-actions \{\n\s*opacity: 1;\n\s*pointer-events: auto;\n\s*animation: dock-pop var\(--duration-exp-fast\) var\(--ease-exp-fast\);\n\s*\}/,
   )
   expect(css).toMatch(
-    /\.xhs-thumb:focus-within > \.image-actions,\s*\.segment-media:focus-within > \.image-actions,\s*\.image-frame:focus-within > \.image-actions \{\n\s*opacity: 1;\n\s*pointer-events: auto;\n\s*border-color:[^\n]+\n\s*animation: dock-pop var\(--duration-exp-fast\) var\(--ease-exp-fast\);\n\s*\}/,
+    /\.xhs-thumb:focus-within > \.image-actions,\s*\.segment-media:focus-within > \.image-actions,\s*\.image-field:focus-within > \.image-actions \{\n\s*opacity: 1;\n\s*pointer-events: auto;\n\s*border-color:[^\n]+\n\s*animation: dock-pop var\(--duration-exp-fast\) var\(--ease-exp-fast\);\n\s*\}/,
   )
   // 配图卡只在自己的图被指向时让位；:has() 不能嵌套，否则整条规则失效。
-  expect(css).toContain('.body-card:hover:not(:focus-within):not(:has(:is(.image-frame:hover, .xhs-thumb:hover, .segment-media:hover)))')
+  expect(css).toContain('.body-card:hover:not(:focus-within):not(:has(:is(.image-field:hover, .xhs-thumb:hover, .segment-media:hover)))')
   expect(css).not.toContain(':has(+ .body-block:not(:has(')
   // 图上工具条只覆盖图内定位与胶囊圆角，不复制材质和入场动画；缩略图在右上图内并收小按钮。
   const imageActions = css.match(/\n\.image-actions \{([^}]*)\}/)?.[1] ?? ''
@@ -689,7 +848,7 @@ test('编辑区悬浮工具条共用 dock-actions 底层，从右上锚点用 ex
   }
 })
 
-test('导航、列表行与工具按钮悬停外描 2 像素深色线框，平台渠道轨悬停用悬浮亮底，键盘焦点用 accent 内环', () => {
+test('导航、列表行与工具按钮悬停外描 2 像素深色线框，平台渠道轨保留亮底与上浮，键盘焦点用 accent 内环', () => {
   const css = readFileSync(join(root, '../../web/src/styles/components.css'), 'utf8')
   const theme = readFileSync(join(root, '../../web/src/styles/theme.css'), 'utf8')
   expect(theme).toContain('--ring-hover: 0 0 0 2px var(--color-ink-2);')
@@ -758,17 +917,9 @@ test('导航、列表行与工具按钮悬停外描 2 像素深色线框，平�
   expect(sidebar).toContain('desk-sidebar-link__go')
   expect(sidebar).toContain('desk-sidebar-link__tail')
   expect(sidebar).not.toContain('elementFromPoint')
-  // 分段控件共用外描线框：悬停不铺底色并抬高一层避免相邻选中底盖住线框；滚动轨道给外框留出裁剪余量。
-  const segHover = css.match(
-    /\.seg__item:not\(\[aria-current='page'\]\):not\(\[aria-selected='true'\]\):not\(\[aria-pressed='true'\]\):not\(:focus-visible\):hover \{\n\s*([^\n]+)\n\s*([^\n]+)\n\s*([^\n]+)\n\s*\}/,
-  )
-  expect(segHover?.[1]).toBe('z-index: 2;')
-  expect(segHover?.[2]).toBe('color: var(--color-ink);')
-  expect(segHover?.[3]).toBe('box-shadow: var(--ring-hover);')
-  expect(segHover?.[0]).not.toMatch(/background/)
   // 正文卡片与拖拽手柄同样用外描线框：卡片悬停不铺底色并抬高一层，拖拽中保留拖拽投影。
   const cardHover = css.match(
-    /\.body-card:hover:not\(:focus-within\):not\(\.is-dragging\) \{\n\s*([^\n]+)\n\s*([^\n]+)\n\s*\}/,
+    /\.body-card:hover:not\(:focus-within\):not\(\.is-dragging\),\n\s*\.publish-info-card:hover:not\(:focus-within\) \{\n\s*([^\n]+)\n\s*([^\n]+)\n\s*\}/,
   )
   expect(cardHover?.[1]).toBe('z-index: 1;')
   expect(cardHover?.[2]).toBe('box-shadow: var(--ring-hover);')
@@ -849,6 +1000,11 @@ test('导航、列表行与工具按钮悬停外描 2 像素深色线框，平�
   expect(bodyFields).toMatch(/variant="bareDanger"/)
   expect(bodyFields).toContain('className="body-remove"')
   expect(bodyFields).not.toContain('body-list-remove')
+  const deleteDialog = readFileSync(join(root, '../../web/src/desk/DeletePieceDialog.tsx'), 'utf8')
+  expect(deleteDialog).toMatch(/<Button variant="bare" size="sm" autoFocus/)
+  expect(deleteDialog).toMatch(/<Button variant="bareDanger" size="sm"/)
+  expect(deleteDialog).not.toContain('variant="danger"')
+  expect(deleteDialog).not.toContain('variant="ghost"')
   const llmWrite = readFileSync(join(root, '../../web/src/components/LlmFieldWrite.tsx'), 'utf8')
   expect(llmWrite).toContain('llm-write-trigger button-bare')
   expect(llmWrite).not.toContain('hover:bg-hover')
@@ -881,4 +1037,16 @@ test('复制提示在窗口底部居中，单行胶囊、长文案圆角卡片�
   expect(css).not.toContain('.ship-toast')
   expect(toast).toMatch(/toastManager\.add\(\{ id: active\.id/)
   expect(toast).not.toContain('mt-2 text-xs text-muted')
+})
+
+
+test('Button 的 sm 与 md 都收口到 8 像素圆角，调用方仍可覆盖', () => {
+  for (const size of ['sm', 'md'] as const) {
+    const className = buttonClass('secondary', size)
+    expect(className).toContain('rounded-track')
+    expect(className).not.toMatch(/rounded-(?:mark|sm)\b/)
+  }
+  const pill = buttonClass('primary', 'md', 'rounded-full')
+  expect(pill).toContain('rounded-full')
+  expect(pill).not.toContain('rounded-track')
 })

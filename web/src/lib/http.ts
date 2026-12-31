@@ -11,7 +11,7 @@ import type {
 } from '../../../src/llm/endpoint.ts'
 import type { LlmView } from '../../../src/llm/runtime.ts'
 import type { LlmUsageEvent } from '../../../src/llm/usage.ts'
-import type { Ship, ShipEntry, ShipOutlet, StudioLine } from '../../../src/core/ship.ts'
+import type { Ship, ShipEntry, ShipOutlet, ShipPatch, StudioLine } from '../../../src/core/ship.ts'
 import type {
   SkillAgentId,
   SkillsOverviewPayload,
@@ -73,6 +73,12 @@ export async function postJson<T>(url: string, body: unknown): Promise<T> {
   return r.json() as Promise<T>
 }
 
+export async function deleteJson<T>(url: string): Promise<T> {
+  const r = await studioFetch(url, { method: 'DELETE' })
+  if (!r.ok) throw await errorFrom(r, failText('deleteFailed'))
+  return r.json() as Promise<T>
+}
+
 export type UploadedMedia = { file: string; path: string; size: number }
 
 export async function uploadMedia(line: string, id: string, file: File, kind: 'video' | 'image'): Promise<UploadedMedia> {
@@ -110,7 +116,7 @@ export async function patchJson<T>(url: string, patch: unknown): Promise<T> {
   return r.json() as Promise<T>
 }
 
-export type {  ShipEntry, ShipOutlet, StudioLine }
+export type { StudioLine }
 
 /** 发布记录：各产线稿件共有。 */
 export type ShipMeta = {
@@ -119,7 +125,7 @@ export type ShipMeta = {
 }
 
 export type ShipMetaPatch = {
-  ship?: Partial<Record<ShipOutlet, Partial<ShipEntry> | null>>
+  ship?: ShipPatch
 }
 
 import type { Readiness } from '../../../src/core/exportGate.ts'
@@ -208,7 +214,7 @@ export type QueueItem = {
   nextAction: QueueNextAction
 }
 
-export type ShippedItem = QueueItem & {
+type ShippedItem = QueueItem & {
   outlets: (ShipEntry & { outlet: ShipOutlet })[]
   statsDue: ShipOutlet[]
 }
@@ -268,6 +274,9 @@ export type Account = {
   name: string
   avatarUrl: string
   promise: string
+  handle?: string
+  title?: string
+  location?: string
   pyramid: {
     idea: string
     aims: string[]

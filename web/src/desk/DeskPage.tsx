@@ -35,20 +35,18 @@ export function DeskPageFrame({
   )
 }
 
-/** 没有可打开的稿件时，中栏沿用稿纸页头的槽位和高度。 */
+/** 没有可打开的稿件时，中栏沿用正文栏页头的槽位和高度。 */
 export function DeskMiddlePane({
-  label,
   previewOpen,
   onTogglePreview,
   children,
 }: {
-  label: ReactNode
   previewOpen: boolean
   onTogglePreview: () => void
   children: ReactNode
 }) {
   return (
-    <DeskPaneShell label={label} actions={<PreviewToggle open={previewOpen} onToggle={onTogglePreview} />}>
+    <DeskPaneShell actions={<PreviewToggle open={previewOpen} onToggle={onTogglePreview} />}>
       {children}
     </DeskPaneShell>
   )

@@ -1,6 +1,6 @@
 {
   "name": "onebis",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "多平台稿件与发布记录的本机工作台，支持公众号、小红书、知乎、X 等 16 个平台；提供桌面安装包、npx 启动、MCP 和源码运行。Local-first workspace for manuscripts across 16 content platforms.",
   "keywords": [
     "content-management",
@@ -11,7 +11,8 @@
     "publishing-tool",
     "self-hosted",
     "local-first",
-    "open-source",
+    "source-available",
+    "fair-source",
     "social-media-management",
     "content-workflow",
     "writing-tool",
@@ -31,7 +32,7 @@
     "content-creation"
   ],
   "author": "赤峰松山区帷幄信息技术工作室",
-  "license": "Apache-2.0",
+  "license": "FSL-1.1-ALv2",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vsymbol/onebis.git"
@@ -83,6 +84,8 @@
     "clean": "node scripts/clean-dist.mjs",
     "icons:desktop": "node scripts/python.mjs scripts/generate_desktop_icons.py",
     "check:icons:desktop": "node scripts/python.mjs scripts/generate_desktop_icons.py --check",
+    "wordmark:readme": "node scripts/generate_readme_wordmark.mjs",
+    "check:wordmark:readme": "node scripts/generate_readme_wordmark.mjs --check",
     "web:build": "vite build --config web/vite.config.ts",
     "build": "npm run web:build && npm run mcp:build",
     "mcp:build": "node scripts/build.mjs",
@@ -116,6 +119,7 @@
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "@napi-rs/keyring": "^2.1.2",
+    "better-sqlite3": "^13.2.0",
     "github-slugger": "^2.0.0",
     "katex": "^0.19.1",
     "mdast-util-from-markdown": "^2.1.0",
@@ -137,11 +141,13 @@
     "@tanstack/react-virtual": "^3.14.24",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^22.13.14",
     "@types/proper-lockfile": "^4.1.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@videojs/react": "^10.10.0",
     "@vitejs/plugin-react": "^6.1.2",
     "@vitest/coverage-v8": "^4.1.12",
     "dependency-cruiser": "^18.9.1",

@@ -83,6 +83,8 @@ jobs:
           restore-keys: |
             playwright-${{ runner.os }}-${{ runner.arch }}-
       - run: npx playwright install chromium
+      - name: Check README wordmark assets
+        run: npm run check:wordmark:readme
       - name: Run browser e2e shard ${{ matrix.shard }}/3 except isolated typing performance
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/3 --grep-invert '3000 字长文连续输入达到 INP 良好标准|长文中段连续输入达到 INP 良好标准'
       - name: Upload Playwright test results

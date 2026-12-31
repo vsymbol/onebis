@@ -125,8 +125,8 @@ test('共享角色覆盖容器、身份、元信息、媒体与正文，每组 3
     "juejin: ['surface', 'cover', 'title', 'digest', 'author']",
     "appinn: ['surface', 'cover', 'title', 'digest', 'meta']",
     "v2ex: ['surface', 'title', 'avatar', 'author', 'meta']",
-    "douyin: ['surface', 'title', 'avatar', 'author', 'body']",
-    "'wechat-channels': ['surface', 'title', 'avatar', 'author', 'body']",
+    "douyin: ['surface', 'avatar', 'author', 'body']",
+    "'wechat-channels': ['surface', 'avatar', 'author', 'body']",
   ]) expect(preview).toContain(row)
 
   // 样式：容器层圆角过渡、分层 z-index、各角色同名单侧淡入淡出。
@@ -204,14 +204,16 @@ test('浏览器预览与手机预览共用滚动容器和元素级过渡作用�
 
   // 浏览器外框里 .device-screen 只负责裁切，滚动与 View Transition 作用域统一落到 .device-screen-content。
   expect(frame).toContain('<div className="device-screen" id="desk-preview-screen">')
-  expect(frame).toContain('<div className="device-screen-content">{screen}</div>')
+  // 手机和浏览器分支共用同一份屏幕内容与常驻聚焦层，不在两处重复拼装。
+  expect(frame).toMatch(/const screenContent = \(\s*<div className="device-screen-content">\s*\{screen\}\s*<div className="preview-focus-layer" aria-hidden \/>\s*<\/div>\s*\)/)
+  expect(frame.match(/\{screenContent\}/g)).toHaveLength(2)
   expect(css).toMatch(/\.device-browser \.device-screen\s*\{[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: hidden;/)
   expect(scenes).not.toContain(".device-screen-content, .device-screen")
   expect(sync).not.toContain("closest('.device-screen-content') ?? scene?.closest('.device-screen')")
   expect(sync).not.toContain("closest('.device-screen-content') ?? target.closest('.device-screen')")
   // 网页列表靠边框成立的卡片把边框交给预览容器快照，过渡中不再先隐藏再补线。
   expect(web).toMatch(/\.is-preview-morph \.outbox-block-preview\.platform-sspai\.is-feed > \.preview-surface-layer\s*\{\s*border: 1px solid #f0f0f3;/)
-  expect(web).toMatch(/\.is-preview-morph \.outbox-block-preview\.platform-appinn\.is-feed > \.preview-surface-layer\s*\{\s*border-bottom: 1px solid #e5e5e5;/)
+  expect(web).toMatch(/\.is-preview-morph \.outbox-block-preview\.platform-appinn\.is-feed > \.preview-surface-layer\s*\{\s*border-bottom: 1px solid var\(--preview-line\);/)
 })
 
 test('场景切换条与过渡清理保持可重复', () => {

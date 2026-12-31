@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** 专注模式是否开启。稿纸顶栏和命令面板读同一份状态。 */
+/** 专注模式是否开启。正文栏顶栏和命令面板读同一份状态。 */
 let active = false
 
 const listeners = new Set<() => void>()

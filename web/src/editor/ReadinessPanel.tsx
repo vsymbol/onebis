@@ -200,7 +200,7 @@ export function ReadinessPanel({
         <Popover.Portal>
           <Popover.Positioner sideOffset={8} align="end" className="overlay-positioner">
             <Popover.Popup
-              className="glass-panel pop-panel check-panel rounded-lg p-3 shadow-pop"
+              className="glass-panel pop-panel check-panel rounded-card p-3 shadow-pop"
               finalFocus={() => {
                 const anchor = jumpRef.current
                 jumpRef.current = ''

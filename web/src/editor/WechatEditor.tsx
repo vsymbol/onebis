@@ -1,5 +1,4 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
-import { Field } from '@base-ui/react/field'
 import type { Stage } from '../../../src/core/status.ts'
 import type { ArticleDetail, ArticleDoc, ArticlePatch } from '../lib/http.ts'
 import { useCopy } from '../lib/locale.tsx'
@@ -14,13 +13,17 @@ import { CopyButton } from '../components/CopyButton.tsx'
 import { isOverlayBlur } from '../components/LeaveDirty.tsx'
 import { ImageLightbox } from '../components/ImageLightbox.tsx'
 import { COVER_ACCEPT, ImageField } from '../components/ImageField.tsx'
+import { PublishInfoGroup, PublishInfoRow } from '../components/PublishInfo.tsx'
 import { ShipPanel } from '../components/ShipPanel.tsx'
+import { applyShipPatch } from '../../../src/core/ship.ts'
 import { copyImageUrl } from '../lib/imageCopy.ts'
 import { ReaderPreview } from './ReaderPreview.tsx'
 import { keepId } from './previewSync.ts'
 import type { PreviewBodyBlock } from './PreviewArticle.tsx'
 import { MarkedField } from './MarkedField.tsx'
 import { useArticleEditor } from './useArticleEditor.ts'
+import { useValuePulse } from './useDraftReveal.ts'
+import { useAiDraftSession } from '../lib/aiDraft.ts'
 import { DeskPanes } from '../desk/DeskPanes.tsx'
 import { deskPaneProps, type ChannelFrame } from '../desk/useChannelDesk.tsx'
 import { DocHeader } from '../desk/DocHeader.tsx'
@@ -29,6 +32,7 @@ import { blockOutline, FIELD_ANCHOR } from '../desk/outline.ts'
 import { useDeskCommands } from '../desk/useDeskCommands.ts'
 import { useDocOutlineSpy } from '../desk/useDocOutline.ts'
 import { statusLabel } from '../lib/labels.ts'
+import { fieldCount } from '../lib/fieldCount.ts'
 import { DocTrail } from './DocTrail.tsx'
 import { ManuscriptStatus, textStatus } from '../components/ManuscriptStatus.tsx'
 
@@ -81,6 +85,8 @@ export function WechatEditor({
     canRedo,
     coverArt,
     coverSrc,
+    coverWidth,
+    coverHeight,
     file,
     saving,
     savedAt,
@@ -97,13 +103,13 @@ export function WechatEditor({
     remote,
     acceptRemote,
     keepMine,
-    saveMeta,
     applyStage,
     saveNow,
     retry,
     generated,
     meta,
     applyMeta,
+    ship,
     noteGenerated,
     copyFullArticle,
     dirty,
@@ -112,6 +118,9 @@ export function WechatEditor({
     revisions,
   } = useArticleEditor({ article, busy, onPatch, onReload })
 
+  const aiRunning = useAiDraftSession('wechat', article.id)?.phase === 'running'
+  const titlePulse = useValuePulse(title, aiRunning)
+  const digestPulse = useValuePulse(digest, aiRunning)
   const write = useMemo(() => ({ stage: statusLabel(article.stage) }), [article.stage])
   const imageSizes = useMemo(() => {
     const sizes: Record<string, ImagePixelSize> = {}
@@ -124,6 +133,7 @@ export function WechatEditor({
     return sizes
   }, [article.cover, article.figures])
   const charCount = useMemo(() => articleTextLength(draft), [draft])
+  const digestCount = [...digest].length
   const commitBody = useCallback((anchor: string) => void saveBody(anchor), [saveBody])
   const changeStage = useCallback(
     (stage: Stage) => {
@@ -144,10 +154,22 @@ export function WechatEditor({
       variant="primary"
       size="md"
       disabled={!articleReady}
-      idle={copy.wechat.copyFull}
+      idle={copy.copyFull}
       tip={copyBlocked}
       onCopy={copyFullArticle}
     />
+  )
+  const deferredDraft = useDeferredValue(draft)
+  const outline = useMemo(
+    () => blockOutline(deferredDraft, copy, { digest: true, cover: true, ship: true }),
+    [deferredDraft, copy],
+  )
+  const [currentSection, setCurrentSection] = useState('')
+  useEffect(() => setCurrentSection(''), [article.id])
+  useDocOutlineSpy({ sections: outline, scrollRef: editScrollRef, focus, onChange: setCurrentSection })
+  const outlineAnchorTop = useCallback(
+    (anchor: string) => bodyApiRef.current?.anchorTop(anchor) ?? null,
+    [bodyApiRef],
   )
 
   return (
@@ -155,18 +177,11 @@ export function WechatEditor({
       <DeskPanes
         {...deskPaneProps(
           frame,
-          renderList(
-            <DocOutlinePane
-              articleId={article.id}
-              draft={draft}
-              scrollRef={editScrollRef}
-              focus={focus}
-              onPick={reveal}
-            />,
-          ),
+          renderList(<DocOutline label={copy.toc} sections={outline} current={currentSection} onPick={reveal} />),
         )}
         previewOpen={previewOpen}
         onTogglePreview={onTogglePreview}
+        pending={busy}
         preview={
           <WechatPreview
             draft={draft}
@@ -177,8 +192,8 @@ export function WechatEditor({
             digest={digest}
             sourceUrl={sourceUrl}
             coverUrl={coverSrc}
-            coverWidth={article.cover?.width}
-            coverHeight={article.cover?.height}
+            coverWidth={coverWidth}
+            coverHeight={coverHeight}
             publishedAt={article.publishedAt}
             paneRef={previewRef}
             focus={focus}
@@ -190,6 +205,7 @@ export function WechatEditor({
         <div className="pane-doc pane-doc-ship" ref={editRef}>
           <DocHeader
             extra={copyArticle}
+            outline={{ sections: outline, current: currentSection, onPick: reveal, anchorTop: outlineAnchorTop }}
             footer={<ManuscriptStatus segments={textStatus(copy, charCount)} />}
             file={file}
             saving={saving}
@@ -226,10 +242,10 @@ export function WechatEditor({
             previewOpen={previewOpen}
             onTogglePreview={onTogglePreview}
           >
-            <div className="ship-scroll" ref={editScrollRef}>
+            <div className="ship-scroll scroll-fade-y" ref={editScrollRef}>
             {article.watermark ? <p className="watermark">{copy.wechat.notReference}</p> : null}
             <div className="body-edit">
-              <BodyCard name={copy.field.title} tone="head" lockReason={copy.headLock.title}>
+              <BodyCard name={copy.field.title} tone="head" lockReason={copy.headLock.title} updated={titlePulse}>
                 <FieldCard
                   onIssueJump={() => reveal(HEAD_TITLE)}
                   tools={
@@ -299,7 +315,7 @@ export function WechatEditor({
                 bodyApiRef={bodyApiRef}
                 scrollSaveKey={scrollSaveKey}
               />
-              <BodyCard name={copy.field.digest} tone="head" lockReason={copy.headLock.digest}>
+              <BodyCard name={copy.field.digest} tone="head" lockReason={copy.headLock.digest} updated={digestPulse} count={fieldCount(digestCount, DIGEST_MAX)} countOver={digestCount > DIGEST_MAX}>
                 <FieldCard
                   onIssueJump={() => reveal(HEAD_DIGEST)}
                   tools={
@@ -349,47 +365,56 @@ export function WechatEditor({
                     accept={COVER_ACCEPT}
                     ratio="2.35 / 1"
                     fit="cover"
-                    width={article.cover?.width}
-                    height={article.cover?.height}
+                    width={coverWidth}
+                    height={coverHeight}
                     fetchPriority="high"
                     dataEdit={HEAD_COVER}
                     label={copy.platformField.label.cover}
                     pickLabel={copy.platformField.uploadCover}
                     note={meta.coverNote}
-                    notePrefix={`${copy.platformField.label.cover} · `}
                     busy={busy}
                     onZoom={setZoomSrc}
                     onImageSeek={() => seek(HEAD_COVER)}
                     onNoteChange={(text) => applyMeta((current) => ({ ...current, coverNote: text }))}
                     onNoteCommit={() => void saveNow()}
                     onCopy={() => copyImageUrl(coverSrc, coverArt)}
-                    onUploaded={(file) => saveMeta({ cover: { art: file } }, copy.platformField.label.cover)}
-                    onRemove={() => saveMeta({ cover: null }, copy.platformField.label.cover)}
+                    onUploaded={(file) => {
+                      applyDoc({ cover: { art: file }, focus: HEAD_COVER })
+                      void saveNow()
+                    }}
+                    onRemove={() => {
+                      applyDoc({ cover: null, focus: HEAD_COVER })
+                      void saveNow()
+                    }}
                   />
                 </FieldCard>
               </BodyCard>
-              <div className="publish-settings publish-settings-single">
-                <Field.Root className="publish-setting">
-                  <Field.Label className="publish-setting-label" htmlFor={`wechat-source-${article.id}`}>
-                    {copy.platformField.label.sourceUrl}
-                  </Field.Label>
-                  <div className="publish-setting-control">
-                    <input
-                      id={`wechat-source-${article.id}`}
-                      className="ship-input"
-                      aria-label={copy.platformField.label.sourceUrl}
-                      type="url"
-                      value={sourceUrl}
-                      placeholder={copy.platformField.placeholder.sourceUrl}
-                      data-edit="head.sourceUrl"
-                      onChange={(event) => applySourceUrl(event.target.value)}
-                      onBlur={() => void saveNow()}
-                    />
-                  </div>
-                </Field.Root>
-              </div>
+              <PublishInfoGroup id={`wechat-info-${article.id}`}>
+                <PublishInfoRow label={copy.platformField.label.sourceUrl} htmlFor={`wechat-source-${article.id}`}>
+                  <input
+                    id={`wechat-source-${article.id}`}
+                    className="ship-input"
+                    aria-label={copy.platformField.label.sourceUrl}
+                    type="url"
+                    value={sourceUrl}
+                    placeholder={copy.platformField.placeholder.sourceUrl}
+                    data-edit="head.sourceUrl"
+                    onChange={(event) => applySourceUrl(event.target.value)}
+                    onBlur={() => void saveNow()}
+                  />
+                </PublishInfoRow>
+              </PublishInfoGroup>
               <div data-edit={FIELD_ANCHOR.ship}>
-                <ShipPanel line="wechat" meta={article} saving={locked} onSave={(patch, field) => void saveMeta(patch, field)} />
+                <ShipPanel
+                  line="wechat"
+                  meta={{ ship, publishedAt: article.publishedAt }}
+                  saving={locked}
+                  onSave={(patch) => {
+                    if (!patch.ship) return
+                    applyDoc({ ship: applyShipPatch(ship, patch.ship), focus: FIELD_ANCHOR.ship })
+                    void saveNow()
+                  }}
+                />
               </div>
               <DocTrail api="/api/articles" id={article.id} channel="wechat" artifacts={article.artifacts} />
             </div>
@@ -400,32 +425,6 @@ export function WechatEditor({
       {zoomSrc ? <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc('')} /> : null}
     </>
   )
-}
-
-function DocOutlinePane({
-  articleId,
-  draft,
-  scrollRef,
-  focus,
-  onPick,
-}: {
-  articleId: string
-  draft: Block[]
-  scrollRef: React.RefObject<HTMLElement | null>
-  focus: string
-  onPick: (anchor: string) => void
-}) {
-  const copy = useCopy()
-  const deferredDraft = useDeferredValue(draft)
-  const sections = useMemo(
-    () => blockOutline(deferredDraft, copy, { digest: true, cover: true, ship: true }),
-    [deferredDraft, copy],
-  )
-  const [current, setCurrent] = useState('')
-  // 换稿不重建组件，目录高亮跟着稿件重置。
-  useEffect(() => setCurrent(''), [articleId])
-  useDocOutlineSpy({ sections, scrollRef, focus, onChange: setCurrent })
-  return <DocOutline label={copy.toc} sections={sections} current={current} onPick={onPick} />
 }
 
 const NO_BODY_BLOCKS: PreviewBodyBlock[] = []

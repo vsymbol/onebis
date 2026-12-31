@@ -43,6 +43,45 @@ async function uploadEvidence(page: Page, line: string, id: string, kind: 'image
   return (await response.json() as { file: string }).file
 }
 
+/** 发布信息标题写在编辑区左侧块名槽：挂在卡片外，与正文块名共用同一条右缘，右距 10 像素；标题与首行行标题同中线（卡片上内边距 6 + (行最小高 54 − 行高 16.2) ÷ 2 ≈ 25 像素），白卡 12 像素圆角、行 8 像素圆角。 */
+async function expectGutterInfoTitle(page: Page, name = '发布信息') {
+  const section = page.getByRole('region', { name, exact: true })
+  const title = section.locator('.publish-info-title')
+  await expect(title).toHaveText(name)
+  await expect(page.locator('.publish-info-card .publish-info-title')).toHaveCount(0)
+  await expect(title).toHaveCSS('font-size', '12px')
+  await expect(title).toHaveCSS('font-weight', '600')
+  await expect(section.locator('.publish-info-row-label').first()).toHaveCSS('font-size', '12px')
+  await expect(section.locator('.publish-info-row-label').first()).toHaveCSS('font-weight', '600')
+  const box = await section.evaluate((section) => {
+    const title = section.querySelector(':scope > .publish-info-title')!.getBoundingClientRect()
+    const cardEl = section.querySelector('.publish-info-card')!
+    const card = cardEl.getBoundingClientRect()
+    const rowEl = section.querySelector('.publish-info-row')!
+    const rowLabel = section.querySelector('.publish-info-row-label')!.getBoundingClientRect()
+    const name = document.querySelector('.ship-scroll .body-card-name')!.getBoundingClientRect()
+    const boxCard = document.querySelector('.ship-scroll .body-card')!
+    return {
+      titleRight: title.right,
+      titleTop: title.top,
+      rowLabelTop: rowLabel.top,
+      cardLeft: card.left,
+      cardTop: card.top,
+      nameRight: name.right,
+      cardRadius: parseFloat(getComputedStyle(cardEl).borderTopLeftRadius),
+      rowRadius: parseFloat(getComputedStyle(rowEl).borderTopLeftRadius),
+      bodyCardRadius: parseFloat(getComputedStyle(boxCard).borderTopLeftRadius),
+    }
+  })
+  expect(Math.round(box.titleRight)).toBe(Math.round(box.nameRight))
+  expect(Math.round(box.cardLeft - box.titleRight)).toBe(10)
+  expect(Math.abs(box.titleTop - box.rowLabelTop)).toBeLessThanOrEqual(1)
+  expect(Math.round(box.titleTop - box.cardTop)).toBe(25)
+  expect(box.cardRadius).toBe(12)
+  expect(box.rowRadius).toBe(8)
+  expect(box.cardRadius).toBe(box.bodyCardRadius)
+}
+
 async function seedVisualMedia(page: Page, line: string, id: string, revision: string, blocks?: unknown[]): Promise<string> {
   if (!captureVisualEvidence && line !== 'appinn') return revision
   const data: Record<string, unknown> = {}
@@ -158,11 +197,12 @@ for (const line of ['x', 'weibo', 'threads', 'bluesky', 'mastodon', 'jike']) {
     await expect(preview).toContainText('可以直接发布的正文。')
     await expect(preview).not.toContainText('只给编辑看的管理标题')
     await expect(preview).toHaveClass(/is-timeline/)
-    await expect(preview.locator('.preview-avatar')).toBeVisible()
+    const mainAvatar = preview.locator('.preview-avatar[data-preview-role="avatar"]')
+    await expect(mainAvatar).toBeVisible()
     await expect(preview.locator('.preview-post-content')).toBeVisible()
-    const avatarBox = await preview.locator('.preview-avatar').boundingBox()
+    const avatarBox = await mainAvatar.boundingBox()
     const bodyBox = await preview.locator('.preview-post-content').boundingBox()
-    const authorAboveBody = line === 'x' || line === 'weibo' || line === 'bluesky' || line === 'mastodon'
+    const authorAboveBody = line === 'x' || line === 'weibo' || line === 'bluesky' || line === 'mastodon' || line === 'jike'
     expect(avatarBox && bodyBox && (authorAboveBody ? avatarBox.y < bodyBox.y : avatarBox.x < bodyBox.x)).toBe(true)
     const actionCount = await preview.locator('.social-actions .social-action').count()
     const expectedActions = { x: 6, weibo: 3, threads: 4, bluesky: 6, mastodon: 6, jike: 4 }[line]
@@ -264,7 +304,19 @@ for (const line of ['xiaohongshu', 'wechat-pic']) {
     const preview = page.locator(`[data-platform="${line}"][data-preview-scene="detail"]`)
     await expect(preview).toContainText('公开笔记标题')
     await expect(preview).toContainText('笔记正文。')
-    if (line === 'xiaohongshu') await expect(preview).toContainText('#沟通')
+    if (line === 'xiaohongshu') {
+      await expect(preview).toContainText('#沟通')
+      // 只有一项发布信息也收进同一张白卡，不再用淡填充单行；签面仍只显示词条，不带 #。
+      await expectGutterInfoTitle(page)
+      const info = page.getByRole('region', { name: '发布信息', exact: true })
+      const single = info.locator('.publish-info-row-topics')
+      await expect(single).toHaveCount(1)
+      expect(await single.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+      const chip = info.locator('.topic-chip').first()
+      await expect(chip).toHaveText('沟通')
+      await expect(chip).toHaveCSS('height', '28px')
+      await expect(info.locator('.topic-chip-input')).toHaveAttribute('placeholder', '添加话题')
+    }
     expect(saved.images).toEqual([])
     await inspectWidths(page, line)
     await page.getByRole('button', { name: '信息流', exact: true }).click()
@@ -305,6 +357,55 @@ for (const testCase of articleCases) {
       })
     }
     await openDraft(page, testCase.line, draft.id)
+    if (testCase.line === 'zhihu') {
+      await expect(page.getByRole('region', { name: '发布信息', exact: true })).toHaveCount(0)
+      await expectGutterInfoTitle(page, '发布记录')
+    } else {
+      await expectGutterInfoTitle(page)
+    }
+    if (testCase.line === 'v2ex') {
+      const info = page.getByRole('region', { name: '发布信息', exact: true })
+      await expect(info.locator('.publish-info-row')).toHaveCount(1)
+      await expect(info.locator('.publish-info-row-label')).toHaveText('节点')
+    }
+    if (testCase.line === 'appinn') {
+      // 发布信息分组卡：标题写在左侧块名槽不占卡片，只保留行间分隔线；整卡悬浮描外框、字段行不重复描边，聚焦只在行底画 2 像素强调色指示线。
+      const info = page.getByRole('region', { name: '发布信息', exact: true })
+      const controlLefts = await info.locator('.publish-info-row').evaluateAll((rows) => rows.map((row) => Math.round(row.querySelector('.publish-info-row-control')!.getBoundingClientRect().left)))
+      expect(controlLefts.length).toBeGreaterThan(1)
+      expect(new Set(controlLefts).size).toBe(1)
+      const firstSetting = info.locator('.publish-info-row').first()
+      const labelOffset = await firstSetting.evaluate((row) => {
+        const label = row.querySelector('.publish-info-row-label')!.getBoundingClientRect()
+        const control = row.querySelector('.publish-info-row-control')!.getBoundingClientRect()
+        return Math.round(control.left - label.left)
+      })
+      expect(labelOffset).toBeGreaterThanOrEqual(73)
+      const tagChip = info.locator('.topic-chip').first()
+      await expect(tagChip).toContainText('工具')
+      await expect(tagChip).not.toContainText('#')
+      await expect(tagChip).toHaveCSS('height', '28px')
+      expect(await tagChip.evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThan(100)
+      await expect(info.locator('.topic-chip-input')).toHaveAttribute('placeholder', '添加标签')
+      const firstInput = firstSetting.locator('.ship-input').first()
+      await expect(firstInput).toHaveCSS('border-bottom-width', '0px')
+      await firstSetting.hover()
+      await expect(firstSetting).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(firstSetting).toHaveCSS('box-shadow', 'none')
+      await expect.poll(() => info.locator('.publish-info-card').evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/0px 0px 0px 2px/)
+      await firstInput.focus()
+      await expect.poll(() => firstSetting.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
+      await expect.poll(() => firstSetting.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('-2px')
+      await expect.poll(() => firstSetting.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('rgb(53, 88, 200)')
+      await firstInput.blur()
+    }
+    if (testCase.line === 'sspai') {
+      // 发布信息里的利益声明下拉是行内无边框变体，不能落回字段下拉的填充胶囊外观。
+      const declaration = page.getByRole('region', { name: '发布信息', exact: true }).locator('.publish-info-row-select')
+      await expect(declaration).toHaveCSS('height', '36px')
+      await expect(declaration).toHaveCSS('border-top-width', '0px')
+      await expect(declaration).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    }
     const preview = page.locator(`[data-platform="${testCase.line}"][data-preview-scene="detail"]`)
     for (const text of testCase.text) await expect(preview).toContainText(text)
     if (testCase.line === 'zhihu') {
@@ -373,6 +474,9 @@ test('wechat 长文保留块编辑，原文链接可保存并进入详情和分�
     await page.goto(`/wechat/articles/${fixture.id}`)
     const input = page.getByLabel('原文链接', { exact: true })
     await expect(input).toBeVisible()
+    const info = page.getByRole('region', { name: '发布信息', exact: true })
+    await expect(info.locator('.publish-info-title')).toHaveText('发布信息')
+    await expect(info.locator('.publish-info-row-label')).toHaveText('原文链接')
     await input.fill('https://example.com/original')
     await input.blur()
     await expect.poll(async () => {
@@ -422,9 +526,26 @@ for (const line of ['douyin', 'wechat-channels']) {
     if (!captureVisualEvidence) expect(saved.video).toBe('')
     await openDraft(page, line, draft.id)
     const preview = page.locator(`[data-platform="${line}"]`)
-    await expect(preview).toContainText('视频公开标题')
+    // 抖音与视频号的视频下方都只显示发布说明，短标题不混进描述。
+    await expect(preview).not.toContainText('视频公开标题')
     await expect(preview).toContainText('视频发布说明')
-    await expect(preview.locator('.film-phone-title')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    if (line === 'wechat-channels') {
+      // 视频号发布说明按实机统一为 80% 白（#CCC），在纯黑底上合成 204。
+      const captionRgb = await preview.locator('.film-phone-meta').evaluate((element) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 1
+        canvas.height = 1
+        const context = canvas.getContext('2d')!
+        context.fillStyle = '#000'
+        context.fillRect(0, 0, 1, 1)
+        context.fillStyle = getComputedStyle(element).color
+        context.fillRect(0, 0, 1, 1)
+        return [...context.getImageData(0, 0, 1, 1).data]
+      })
+      expect(captionRgb).toEqual([204, 204, 204, 255])
+    } else {
+      await expect(preview.locator('.film-phone-meta')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    }
     if (line === 'wechat-channels') {
       // 视频号把作者放在底部栏左侧，互动按钮在右侧。
       await expect(preview.locator('.film-phone-bar')).toHaveCSS('color', 'rgb(255, 255, 255)')
@@ -436,13 +557,37 @@ for (const line of ['douyin', 'wechat-channels']) {
     }
     await expect(preview).toContainText('#效率')
     await expect(preview).toContainText('杭州')
-    await expect(page.locator('.publish-settings-card .publish-setting-label')).toHaveText(['话题', '位置'])
+    // 暗色预览底板上的未选中场景悬停：白色字与白色外描，不能沿用浅色画布的墨色。
+    const sceneBar = page.locator(`.device-channel-${line} .device-switch`)
+    const unselectedScene = sceneBar.locator('.seg__item', { hasText: '信息流' })
+    await expect(sceneBar.locator('.seg__item[aria-current="page"]')).toHaveText('详情')
+    await unselectedScene.hover()
+    await expect(unselectedScene).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect.poll(() => unselectedScene.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('0.64')
+    await expect.poll(() => unselectedScene.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none')
+    await expectGutterInfoTitle(page)
+    const info = page.getByRole('region', { name: '发布信息', exact: true })
+    await expect(info.locator('.publish-info-row-label')).toHaveText(['话题', '位置'])
+    await expect(info.locator('.publish-info-row .ship-input')).toHaveCSS('border-bottom-width', '0px')
+    // 分组卡的标签槽至少保留 62 像素，话题签是 28 像素胶囊且签面不带 #。
+    const labelOffset = await info.locator('.publish-info-row').first().evaluate((row) => {
+      const label = row.querySelector('.publish-info-row-label')!.getBoundingClientRect()
+      const control = row.querySelector('.publish-info-row-control')!.getBoundingClientRect()
+      return Math.round(control.left - label.left)
+    })
+    expect(labelOffset).toBeGreaterThanOrEqual(73)
+    const topicChip = info.locator('.topic-chip').first()
+    await expect(topicChip).toContainText('效率')
+    await expect(topicChip).not.toContainText('#')
+    await expect(topicChip).toHaveCSS('height', '28px')
+    await expect(info.locator('.topic-chip-input')).toHaveAttribute('placeholder', '添加话题')
     await expect(page.locator('.ship-statusbar')).toHaveCount(0)
     await expect(page.locator('.ship-head [data-body-stats]')).toHaveCount(0)
     await inspectWidths(page, line)
     await page.getByRole('button', { name: '信息流', exact: true }).click()
     const feed = page.locator(`[data-platform="${line}"][data-preview-scene="feed"]`)
-    await expect(feed).toContainText('视频公开标题')
+    await expect(feed).not.toContainText('视频公开标题')
+    await expect(feed).toContainText('视频发布说明')
     await expect(feed.locator('video, .film-phone-empty')).toHaveCount(1)
     await expect(page.getByRole('button', { name: '分享卡片', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '转发卡片', exact: true })).toHaveCount(0)

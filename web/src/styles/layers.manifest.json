@@ -16,11 +16,15 @@
       "--color-card",
       "--color-card-focus",
       "--color-pop",
-      "--color-paper-card",
       "--color-xhs-paper",
       "--color-quote-tint",
       "--color-surface-inverse",
-      "--color-surface-tint"
+      "--color-surface-tint",
+      "--color-control-field",
+      "--color-control-track",
+      "--color-switch-off",
+      "--color-switch-thumb",
+      "--color-switch-thumb-on"
     ],
     "overlay": [
       "--color-scrim"
@@ -34,8 +38,6 @@
       "--color-line",
       "--color-line-strong",
       "--color-quote-line",
-      "--color-paper-line",
-      "--color-paper-line-strong",
       "--color-scrollbar",
       "--color-ring",
       "--color-ring-soft",
@@ -65,7 +67,9 @@
       "--color-thumb",
       "--color-hover-surface",
       "--color-overlay-ink",
-      "--color-overlay-ink-soft"
+      "--color-overlay-ink-soft",
+      "--color-control-field-hover",
+      "--color-switch-off-hover"
     ],
     "texture": [
       "--canvas-wash*",
@@ -76,6 +80,14 @@
       "--color-accent",
       "--color-accent-ink",
       "--color-on-accent",
+      "--color-accent-hover",
+      "--color-accent-press",
+      "--color-accent-soft",
+      "--color-accent-soft-hover",
+      "--color-control-selected",
+      "--color-control-selected-fg",
+      "--color-ink-inverse",
+      "--color-channels-follow",
       "--color-ai",
       "--color-ai-soft",
       "--color-danger",
@@ -106,7 +118,11 @@
       "--color-black",
       "--color-disabled",
       "--color-disabled-container",
-      "--color-bezel"
+      "--color-bezel",
+      "--color-home-deep",
+      "--color-home-tint",
+      "--color-home-tint-2",
+      "--color-home-empty"
     ]
   },
   "recipes": [],
@@ -115,6 +131,18 @@
       "file": "components.css",
       "selector": ".device-phone",
       "reason": "设备图样：手机外壳渐变、侧键、高光与按 cqw 缩放的投影"
+    },
+    {
+      "file": "components.css",
+      "selector": ".cover-frame-scrubber::-webkit-slider-runnable-track",
+      "rule": "texture",
+      "reason": "封面选帧进度轨：按封面进度在语义色与分隔线色之间分段填充"
+    },
+    {
+      "file": "components.css",
+      "selector": ".seg__item:not([aria-current='page'])",
+      "rule": "shadow",
+      "reason": "分段悬停外描：应用内分段用浅蓝填充，预览场景条由 .device-switch 恢复 --ring-hover，暗色渠道用局部 --seg-hover-ring 覆盖"
     }
   ],
   "baseline": {},

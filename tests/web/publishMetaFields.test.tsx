@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { useState } from 'react'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -30,41 +27,51 @@ function currentMeta(): PublishMetaShot {
   return JSON.parse(screen.getByTestId('meta').textContent ?? '{}') as PublishMetaShot
 }
 
-test('摘要和封面按固定顺序排在发布设置前，设置组用一张分组卡', () => {
+test('摘要和封面按固定顺序排在发布信息前，设置组用一张白卡', () => {
   const { container } = renderWithProviders(<Harness line="sspai" initial={{ declaration: 'direct-interest' }} />)
   expect(container.querySelector('select')).toBeNull()
 
   const summary = screen.getByLabelText('摘要')
   const cover = container.querySelector('[data-edit="head.cover"]')!
-  const heading = screen.getByRole('heading', { name: '发布设置' })
+  const coverNote = cover.closest('.image-field')?.querySelector('.image-field-note button.field-row')
+  expect(coverNote?.textContent).toContain('生图说明')
+  expect(coverNote?.textContent).not.toContain('封面 · ')
+  const heading = screen.getByRole('heading', { name: '发布信息' })
   expect(summary.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(cover.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   const section = heading.closest('section')!
-  const rows = [...section.querySelectorAll('.publish-setting')]
-  expect(rows.map((row) => row.querySelector('.publish-setting-label')?.textContent)).toEqual(['标签', '利益声明'])
+  const card = section.querySelector('.publish-info-card')!
+  expect(heading.parentElement).toBe(section)
+  expect(heading.nextElementSibling).toBe(card)
+  expect(card.contains(heading)).toBe(false)
+  const rows = [...section.querySelectorAll('.publish-info-row')]
+  expect(rows.map((row) => row.querySelector('.publish-info-row-label')?.textContent)).toEqual(['标签', '利益声明'])
   expect(screen.getByRole('combobox', { name: '利益声明' }).getAttribute('data-edit')).toBe('field.meta.declaration')
 })
 
 test('应用汇设置组按分类、标签、链接、价格排，不渲染原生下拉', () => {
   renderWithProviders(<Harness line="appinn" />)
-  const section = screen.getByRole('heading', { name: '发布设置' }).closest('section')!
-  const rows = [...section.querySelectorAll('.publish-setting-label')].map((label) => label.textContent)
+  const section = screen.getByRole('heading', { name: '发布信息' }).closest('section')!
+  const rows = [...section.querySelectorAll('.publish-info-row-label')].map((label) => label.textContent)
   expect(rows).toEqual(['分类', '标签', '官网或商店链接', '价格说明'])
   expect(within(section).queryByRole('combobox')).toBeNull()
 })
 
-test('只有一个设置项时只显示单行属性，不出现分组标题和卡片', () => {
+test('只有一个设置项时也共用同一张白卡，左侧块名槽写发布信息', () => {
   const { container } = renderWithProviders(<Harness line="v2ex" initial={{ node: '分享创造' }} />)
-  expect(screen.queryByRole('heading', { name: '发布设置' })).toBeNull()
-  expect(container.querySelector('.publish-settings-card')).toBeNull()
+  const heading = screen.getByRole('heading', { name: '发布信息' })
+  const section = heading.closest('section')!
+  const card = section.querySelector('.publish-info-card')!
+  expect(card.contains(heading)).toBe(false)
+  expect([...card.querySelectorAll('.publish-info-row-label')].map((label) => label.textContent)).toEqual(['节点'])
+  expect(container.querySelector('.publish-info-single')).toBeNull()
   expect(screen.getByLabelText('节点').getAttribute('data-edit')).toBe('field.meta.node')
-  expect(screen.getByText('节点')).toBeTruthy()
 })
 
-test('没有发布字段的平台不渲染发布设置', () => {
+test('没有发布字段的平台不渲染发布信息', () => {
   const { container } = renderWithProviders(<Harness line="zhihu" />)
-  expect(container.querySelector('.publish-settings')).toBeNull()
+  expect(container.querySelector('.publish-info')).toBeNull()
   expect(container.querySelector('.body-card')).toBeNull()
 })
 
@@ -106,16 +113,6 @@ test('标签支持回车、逗号、失焦拆分，去重并阻止空签，退�
 
   await user.click(screen.getByRole('button', { name: '删除标签 Vue' }))
   expect(currentMeta().tags).toEqual(['旧标签', 'React'])
-})
-
-test('设置行聚焦只描当前行外框，不铺整卡底色，顶栏实时状态已移除', () => {
-  const root = join(dirname(fileURLToPath(import.meta.url)), '../../web/src')
-  const css = readFileSync(join(root, 'styles/components.css'), 'utf8')
-  const focusRule = css.match(/\.publish-setting:focus-within,[\s\S]*?\{([^}]*)\}/)?.[1] ?? ''
-  expect(focusRule).toContain('box-shadow: 0 0 0 --spacing(0.5) var(--color-accent)')
-  expect(focusRule).not.toContain('background')
-  expect(css).not.toContain('.ship-head-actions .manuscript-status')
-  expect(css).toContain('.ship-statusbar .manuscript-status')
 })
 
 test('标签粘贴含空白和逗号的文本时一次拆成多个签', async () => {

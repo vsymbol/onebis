@@ -14,6 +14,7 @@ import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { readWriteSchemeIds, rememberWriteSchemeIds } from '../lib/llmWritePreferences.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox.tsx'
 import { TOOL_MARK } from './toolMarks.tsx'
 import { notify } from '../ui/Toast'
 
@@ -649,12 +650,12 @@ export function LlmFieldWrite({
                                   <article className={on ? 'llm-hunk llm-hunk-on' : 'llm-hunk'}>
                                     <div className="llm-hunk-head">
                                       <label className="llm-hunk-pick">
-                                        <input
-                                          type="checkbox"
+                                        <Checkbox
                                           checked={on}
-                                          onChange={() =>
-                                            setHunkPicks(picksAligned.map((picked, at) => (at === index ? !picked : picked)))
+                                          onCheckedChange={(next) =>
+                                            setHunkPicks(picksAligned.map((picked, at) => (at === index ? next : picked)))
                                           }
+                                          aria-label={copy.write.changeN(index + 1)}
                                         />
                                         <span>{copy.write.changeN(index + 1)}</span>
                                       </label>

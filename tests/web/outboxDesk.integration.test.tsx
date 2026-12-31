@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { resetRevisionStoreForTests } from '../../web/src/lib/revisionStore.ts'
 import { OutboxDesk } from '../../web/src/pages/OutboxDesk.tsx'
+import { LINE_OUTLETS, mergeShip, type Ship } from '../../src/core/ship.ts'
 import { renderWithProviders } from './helpers/render.tsx'
 import { server } from './helpers/server.ts'
 
@@ -18,6 +19,7 @@ type Doc = Record<string, unknown> & {
   imageNotes?: string[]
   coverNote?: string
   segments: Array<{ type: string; text?: string; topic?: string; file?: string; note?: string }>
+  ship: Ship
   blocks?: Array<Record<string, unknown>>
   revision: string
   updatedAt: string
@@ -31,7 +33,7 @@ function detailFixture(overrides: Partial<Doc> = {}): Doc {
     revision: 'rev-1',
     publishedBehind: false,
     publishedAt: null,
-    ship: { xiaohongshu: { publishedAt: null, url: '', stats: '' } },
+    ship: { xiaohongshu: { url: '', stats: null } },
     generated: [],
     updatedAt: '2026-12-23T00:00:00.000Z',
     body: '旧正文。',
@@ -71,10 +73,9 @@ function serveOutbox(line: 'xiaohongshu' | 'jike' | 'sspai', initial: Doc) {
   server.use(
     http.get(`/api/platform-kit/${line}`, () =>
       HttpResponse.json({
-        positioning: { base: null, aims: [], layers: [], text: '' },
+        positioning: { text: '' },
         templates: [],
-        standards: [],
-        standardSkills: [],
+        rules: { text: '' },
       }),
     ),
     http.get(`/api/${line}`, () =>
@@ -106,6 +107,7 @@ function serveOutbox(line: 'xiaohongshu' | 'jike' | 'sspai', initial: Doc) {
       current = {
         ...current,
         ...patch,
+        ship: patch.ship ? mergeShip(current.ship, patch.ship, LINE_OUTLETS[line], 'test.json') : current.ship,
         revision: `rev-${seq}`,
         updatedAt: new Date(Date.parse(current.updatedAt) + 1000).toISOString(),
       }
@@ -133,7 +135,58 @@ afterEach(() => {
   resetRevisionStoreForTests()
 })
 
-test('文章稿按标题、正文、摘要、封面、发布设置、发布排，统计在底部状态栏', async () => {
+test('筛选后没有稿件时中栏正文区整块留白，新建入口只在左栏页头', async () => {
+  server.use(
+    http.get('/api/platform-kit/xiaohongshu', () =>
+      HttpResponse.json({ positioning: { text: '' }, templates: [], rules: { text: '' } }),
+    ),
+    http.get('/api/xiaohongshu', () => HttpResponse.json({ items: [], readErrors: [] })),
+  )
+  renderWithProviders(
+    <Routes>
+      <Route path="/xiaohongshu/*" element={<OutboxDesk line="xiaohongshu" />} />
+    </Routes>,
+    { route: '/xiaohongshu/notes' },
+  )
+
+  await screen.findByText('还没有稿件')
+  const pane = document.querySelector<HTMLElement>('.pane-doc')!
+  expect(pane.querySelector('.ship-head')).toBeTruthy()
+  expect(pane.querySelector('.pane-doc-body')?.textContent).toBe('')
+  expect(within(pane).queryByRole('button', { name: '新建稿件' })).toBeNull()
+  expect(within(pane).getByRole('button', { name: '预览' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '新建稿件' })).toBeTruthy()
+})
+
+test('平台资料面板没打开时不取资料接口，打开后才请求', async () => {
+  let kitCalls = 0
+  server.use(
+    http.get('/api/xiaohongshu', () => HttpResponse.json({ items: [], readErrors: [] })),
+    http.get('/api/platform-kit/xiaohongshu', () => {
+      kitCalls += 1
+      return HttpResponse.json({ positioning: { text: '' }, templates: [], rules: { text: '' } })
+    }),
+  )
+  const first = renderWithProviders(
+    <Routes>
+      <Route path="/xiaohongshu/*" element={<OutboxDesk line="xiaohongshu" />} />
+    </Routes>,
+    { route: '/xiaohongshu/notes' },
+  )
+  await screen.findByText('还没有稿件')
+  expect(kitCalls).toBe(0)
+  first.unmount()
+
+  renderWithProviders(
+    <Routes>
+      <Route path="/xiaohongshu/*" element={<OutboxDesk line="xiaohongshu" />} />
+    </Routes>,
+    { route: '/xiaohongshu/notes?kit=positioning' },
+  )
+  await waitFor(() => expect(kitCalls).toBe(1))
+})
+
+test('文章稿按标题、正文、摘要、封面、发布信息、发布排，统计在底部状态栏', async () => {
   const user = userEvent.setup()
   const api = serveOutbox(
     'sspai',
@@ -156,13 +209,13 @@ test('文章稿按标题、正文、摘要、封面、发布设置、发布排�
   const body = screen.getByLabelText('段落')
   const summary = screen.getByLabelText('摘要')
   const cover = document.querySelector('[data-edit="head.cover"]')!
-  const heading = screen.getByRole('heading', { name: '发布设置' })
+  const heading = screen.getByRole('heading', { name: '发布信息' })
   const section = heading.closest('section')!
   const ship = document.querySelector('[data-edit="field.ship"]')!
   for (const [before, after] of [[title, body], [body, summary], [summary, cover], [cover, section], [section, ship]] as const) {
     expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
-  expect([...section.querySelectorAll('.publish-setting-label')].map((label) => label.textContent)).toEqual(['标签', '利益声明'])
+  expect([...section.querySelectorAll('.publish-info-row-label')].map((label) => label.textContent)).toEqual(['标签', '利益声明'])
   expect(document.querySelector('select')).toBeNull()
   expect(document.querySelector('.ship-head [data-body-stats]')).toBeNull()
   expect(document.querySelector('.ship-statusbar [data-body-stats]')?.textContent).toContain('5 字')
@@ -204,7 +257,7 @@ test('出箱稿件台加载稿件，编辑标题正文与话题后保存并同�
     expect(api.patches[i]?.expectedRevision).toBe(`rev-${i + 1}`)
   }
   await waitFor(() => expect(api.checks.at(-1)).toBe(api.current().revision))
-  expect(screen.getByText('#新话题')).toBeTruthy()
+  await waitFor(() => expect(document.querySelector('.preview-topics')?.textContent).toBe('#旧话题 #新话题'))
   expect(within(screen.getByRole('list', { name: '笔记' })).getByText('新标题')).toBeTruthy()
 
   const beforeRemove = api.patches.length
@@ -224,13 +277,57 @@ test('出箱稿件台加载稿件，编辑标题正文与话题后保存并同�
     expect(nodes[i]!.compareDocumentPosition(nodes[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
   expect(document.querySelectorAll('.body-card')).toHaveLength(3)
-  const topicsRow = document.querySelector('.publish-setting-topics')!
-  expect(topicsRow.querySelector('.publish-setting-count')?.textContent).toBe('1 / 5')
+  const topicsRow = document.querySelector('.publish-info-row-topics')!
+  expect(document.querySelector('.publish-info-card .publish-info-row-topics')).toBe(topicsRow)
+  expect(screen.getByRole('heading', { name: '发布信息' })).toBeTruthy()
+  expect(document.querySelector('.publish-info-single')).toBeNull()
+  expect(topicsRow.querySelector('.publish-info-row-count')?.textContent).toBe('1 / 5')
   expect(screen.getByRole('button', { name: '复制话题' })).toBeTruthy()
   expect(document.querySelector('.ship-head [data-body-stats]')).toBeNull()
   const statusbar = document.querySelector('.ship-statusbar [data-body-stats]')
   expect(statusbar?.textContent).toContain('4 字')
   expect(statusbar?.textContent).toContain('图片 1')
+})
+
+test('发布记录修改进入撤销重做并只提交差异字段', async () => {
+  const user = userEvent.setup()
+  const api = serveOutbox('xiaohongshu', detailFixture())
+  renderLine('xiaohongshu', 'n1')
+
+  const saved = () => waitFor(() => expect(screen.getByRole('button', { name: '已保存' })).toBeTruthy())
+  const url = (await screen.findByLabelText('发布链接')) as HTMLInputElement
+  await user.type(url, 'https://www.xiaohongshu.com/explore/1')
+  await user.tab()
+  await waitFor(() => expect(api.current().ship.xiaohongshu?.url).toBe('https://www.xiaohongshu.com/explore/1'))
+  expect(api.patches.at(-1)?.ship).toEqual({ xiaohongshu: { url: 'https://www.xiaohongshu.com/explore/1' } })
+  await saved()
+
+  const view = screen.getByLabelText('浏览') as HTMLInputElement
+  await user.type(view, '120')
+  await user.tab()
+  await waitFor(() => expect(api.current().ship.xiaohongshu?.stats?.metrics).toEqual({ view: 120 }))
+  expect(api.patches.at(-1)?.ship).toMatchObject({
+    xiaohongshu: { stats: { metrics: { view: 120 } } },
+  })
+  await saved()
+
+  const undo = screen.getByRole('button', { name: '撤销', exact: true }) as HTMLButtonElement
+  await waitFor(() => expect(undo.disabled).toBe(false))
+  await user.click(undo)
+  await waitFor(() => expect(api.current().ship.xiaohongshu?.stats).toBeNull(), { timeout: 2500 })
+  expect((screen.getByLabelText('浏览') as HTMLInputElement).value).toBe('')
+  expect(api.patches.at(-1)?.ship).toEqual({ xiaohongshu: { stats: null } })
+  await saved()
+  await user.click(undo)
+  await waitFor(() => expect(api.current().ship.xiaohongshu?.url).toBe(''), { timeout: 2500 })
+  expect(url.value).toBe('')
+  await saved()
+
+  const redo = screen.getByRole('button', { name: '重做', exact: true }) as HTMLButtonElement
+  await waitFor(() => expect(redo.disabled).toBe(false))
+  await user.click(redo)
+  await waitFor(() => expect(api.current().ship.xiaohongshu?.url).toBe('https://www.xiaohongshu.com/explore/1'), { timeout: 2500 })
+  await saved()
 })
 
 test('图片稿编辑生图说明并删除配图，只提交对应字段并同步说明', async () => {

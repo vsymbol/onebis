@@ -6,6 +6,7 @@ import { splitChipTokens } from '../lib/publishMeta.ts'
 /**
  * 标签/话题共用的签状输入：回车或逗号成签、失焦提交、退格删签、粘贴拆签。
  * 文章标签按空白与逗号拆，话题只按逗号拆；数量上限、单条超长和去重只在这里判断一次。
+ * 签面只显示词条本身，话题的 # 只在预览、复制和导出时格式化。
  */
 export function ChipInput({
   id,
@@ -14,7 +15,6 @@ export function ChipInput({
   onBlur,
   ariaLabel,
   placeholder,
-  prefix = '',
   max,
   fullLabel,
   itemMax,
@@ -29,7 +29,6 @@ export function ChipInput({
   onBlur?: () => void
   ariaLabel: string
   placeholder: string
-  prefix?: '#' | ''
   max?: number
   fullLabel?: string
   itemMax?: number
@@ -83,7 +82,7 @@ export function ChipInput({
             className={`topic-chip${over ? ' is-over' : ''}`}
             title={over && itemMax != null ? itemTooLong?.(itemMax) : undefined}
           >
-            {prefix}{item}
+            {item}
             <button
               type="button"
               className="topic-chip-x"

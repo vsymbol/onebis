@@ -60,7 +60,7 @@ function fill(root: string) {
     const file = path.join(dir, 'profile.json')
     if (existsSync(file)) continue
     mkdirSync(dir, { recursive: true })
-    writeFileSync(file, `${JSON.stringify({ name: '预览测试账号', promise: '预览测试账号', avatarFile: '', pyramid: { idea: '', aims: [], layers: [] } }, null, 2)}\n`)
+    writeFileSync(file, `${JSON.stringify({ name: '预览测试账号', handle: 'onebis', title: '软件工程师', location: '上海', promise: '专注产品与工程实践的作者', avatarFile: '', pyramid: { idea: '', aims: [], layers: [] } }, null, 2)}\n`)
   }
   const articles = path.join(root, 'wechat/items')
   for (const name of readdirSync(articles)) {
@@ -113,7 +113,6 @@ let cached: string | undefined
 // platforms/ 不随示例发布，程序首次读取时自建（见 examples/README.md），所以有就复制、不列为必需。
 const REQUIRED_COPY = [
   'skills/wechat-article-demo/SKILL.md',
-  'wechat/成稿标准.md',
   'wechat/items',
 ]
 

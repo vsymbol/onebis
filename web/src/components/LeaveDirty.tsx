@@ -11,7 +11,8 @@ import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useCopy } from '../lib/locale.tsx'
 import { isStudioModalOpen } from '../lib/modalOpen.ts'
-import { resolveDeskTarget } from '../lib/deskRouteTarget.ts'
+import { prefersReducedMotion } from '../lib/motion.ts'
+import { pathOnly, resolveDeskTarget, setPendingDeskNav } from '../lib/deskRouteTarget.ts'
 import { beginShiftHold, releaseShiftHold } from '../lib/settleShift.ts'
 import { Button } from '../ui/Button'
 import { DialogPopup, DialogRoot } from '../ui/Dialog'
@@ -23,15 +24,11 @@ const MANUSCRIPT = [
 
 export type DeskNav = 'article' | 'section'
 
-function pathOnly(href: string): string {
-  return href.split(/[?#]/)[0] ?? ''
-}
-
 function channelOf(path: string): string {
   return path.split('/').filter(Boolean)[0] ?? ''
 }
 
-/** 同一栏目里换一篇稿走纸面轻移，跨栏目和今日页走侧栏当前项移动。 */
+/** 同一栏目里换一篇稿走正文栏轻移；跨栏目让目录、正文、预览三栏一起过渡。 */
 export function deskNavKind(from: string, to: string): DeskNav {
   const left = pathOnly(from)
   const right = pathOnly(to)
@@ -76,21 +73,20 @@ function currentHref(): string {
   return window.location.pathname + window.location.search + window.location.hash
 }
 
+let navTransitionSeq = 0
+
 export function withDocumentTransition(update: () => void | Promise<void>, nav?: DeskNav) {
-  if (
-    typeof document === 'undefined' ||
-    typeof document.startViewTransition !== 'function' ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  ) {
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function' || prefersReducedMotion()) {
     update()
     return
   }
   const root = document.documentElement
-  if (nav) root.dataset.nav = nav
+  const seq = ++navTransitionSeq
+  if (root && nav) root.dataset.nav = nav
   const clear = () => {
-    delete root.dataset.nav
+    if (root && seq === navTransitionSeq) delete root.dataset.nav
   }
-  const hold = beginShiftHold()
+  beginShiftHold()
   let ran = false
   let transition: ViewTransition
   try {
@@ -104,13 +100,13 @@ export function withDocumentTransition(update: () => void | Promise<void>, nav?:
       return pending
     })
   } catch {
-    if (hold) releaseShiftHold()
+    releaseShiftHold()
     clear()
     if (!ran) update()
     return
   }
   const finish = () => {
-    if (hold) releaseShiftHold()
+    releaseShiftHold()
     clear()
   }
   transition.finished.then(finish, finish)
@@ -122,7 +118,7 @@ let navPrepare: NavPrepare | null = null
 
 /**
  * 稿件页登记换稿前的取数。取到正文再让视图过渡拍新快照，新快照直接是编辑态，
- * 避免过渡开始后加载骨架被正文替换、具名稿纸节点消失导致整次过渡被跳过。
+ * 避免过渡开始后加载骨架被正文替换、具名正文栏节点消失导致整次过渡被跳过。
  */
 export function setNavPrepare(prepare: NavPrepare | null): void {
   navPrepare = prepare
@@ -152,15 +148,19 @@ function withTargetTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null
 
 function navigateAnimated(href: string, run: (target?: string) => void): void {
   const nav = deskNavKind(currentHref(), href)
+  setPendingDeskNav(href)
   if (nav === 'section') {
     const ticket = ++navTicket
     void (async () => {
       // 先把目标页的列表和第一篇取好，过渡拍到的新快照已经是编辑态。
       const target = (await withTargetTimeout(resolveDeskTarget(href), TARGET_WAIT_MS)) ?? href
       if (ticket !== navTicket) return
-      withDocumentTransition(() => {
-        flushSync(() => run(target))
-      }, deskNavKind(currentHref(), target))
+      // 已经站在这篇稿上时，点回当前平台不再重拍一次同样的快照。
+      if (pathOnly(target) === pathOnly(currentHref())) {
+        setPendingDeskNav(null)
+        return
+      }
+      withDocumentTransition(() => run(target), deskNavKind(currentHref(), target))
     })()
     return
   }

@@ -1,6 +1,6 @@
-# 参与 Onebis 开发
+# 参与 onebis 开发
 
-Onebis 的 npm 包名为 `onebis`。开发者可以在本目录安装依赖、运行单元测试并打开本地预览。源码开发时，未配置 `STUDIO_CONTENT_ROOT` 且没有已保存目录，页面会读取包内 `examples/` 示例目录。生产启动器和桌面应用在没有已保存目录时使用 `~/Onebis`，只在该目录为空时复制示例，再把它保存为当前稿件目录。自动化测试会把示例复制到临时目录，并始终通过 `STUDIO_CONTENT_ROOT` 读取。
+onebis 的 npm 包名为 `onebis`。开发者可以在本目录安装依赖、运行单元测试并打开本地预览。源码开发时，未配置 `STUDIO_CONTENT_ROOT` 且没有已保存目录，页面会读取包内 `examples/` 示例目录。生产启动器和桌面应用在没有已保存目录时使用 `~/onebis`，只在该目录为空时复制示例，再把它保存为当前稿件目录。自动化测试会把示例复制到临时目录，并始终通过 `STUDIO_CONTENT_ROOT` 读取。
 
 ```bash
 npm ci
@@ -59,11 +59,11 @@ npm run studio
 
 ## 行为准则与贡献许可
 
-参与 Issues、Pull Request 和其他协作前，请阅读并遵守[行为准则](CODE_OF_CONDUCT.md)。项目代码按 [Apache-2.0](LICENSE) 发布；除非提交时明确说明另有许可，你提交到本仓库的内容按 Apache-2.0 授权。请只提交你有权贡献的内容；如果提交包含第三方素材，请写明来源和许可，并按 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 的现有做法补充署名。
+参与 Issues、Pull Request 和其他协作前，请阅读并遵守[行为准则](CODE_OF_CONDUCT.md)。项目代码按 [FSL-1.1-ALv2](LICENSE) 发布；除非提交时明确说明另有许可，你提交到本仓库的内容按 FSL-1.1-ALv2 授权。请只提交你有权贡献的内容；如果提交包含第三方素材，请写明来源和许可，并按 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 的现有做法补充署名。
 
 ## 生产启动与桌面安装包
 
-`npm run build` 先把网页构建到 `dist/web`，再编译 MCP 与本地 API。`npm start` 运行生产模式，默认使用随机可用端口并关闭自动打开浏览器；`node bin/onebis-studio.mjs --port 8800` 可以指定页面端口。`npx onebis` 使用同一个启动器；未指定稿件目录且没有已保存设置时，按前述规则初始化 `~/Onebis`。
+`npm run build` 先把网页构建到 `dist/web`，再编译 MCP 与本地 API。`npm start` 运行生产模式，默认使用随机可用端口并关闭自动打开浏览器；`node bin/onebis-studio.mjs --port 8800` 可以指定页面端口。`npx onebis` 使用同一个启动器；未指定稿件目录且没有已保存设置时，按前述规则初始化 `~/onebis`。
 
 桌面应用使用 Electron，主进程在 `electron/main.mjs`，通过 `ELECTRON_RUN_AS_NODE` 启动同一个本地服务。打包命令：
 
@@ -73,20 +73,33 @@ npm run dist:win
 npm run dist:linux
 ```
 
-产物写入 `release/`。electron-builder 要求固定 Electron 版本；升级时同步修改 `package.json` 与 `electron-builder.yml`。桌面产物的真实写入验收使用 `npm run smoke:desktop -- <可执行文件路径>`；该命令会从隔离临时目录启动应用，检查本地访问认证、稿件保存、修订号冲突和正常退出。macOS 发布包需要 Developer ID Application 签名与 Apple 公证，Windows 和 Linux 安装包保持未签名；具体验证范围以对应版本的发布说明为准。
+产物写入 `release/`。electron-builder 要求固定 Electron 版本；升级时同步修改 `package.json` 与 `electron-builder.yml`。桌面产物的真实写入验收使用 `npm run smoke:desktop -- <可执行文件路径>`；该命令会从隔离临时目录启动应用，检查本地访问认证、无边框窗口的标题带与拖动区、稿件保存、修订号冲突和正常退出。macOS 发布包需要 Developer ID Application 签名与 Apple 公证，Windows 和 Linux 安装包保持未签名；具体验证范围以对应版本的发布说明为准。
+
+自动化测试、截图或后台验收启动桌面应用时加 `--background`（或设置 `ONEBIS_DESKTOP_BACKGROUND=1`）：窗口保持隐藏，应用不进入前台、不抢焦点，本地服务与调试端口照常可用；带 `--remote-debugging-port` 或独立 `--user-data-dir` 的测试启动会自动进入这一模式。`npm run smoke:desktop` 已默认使用后台模式，直接双击或 `electron .` 正常启动仍会显示窗口。
 
 ### 桌面图标
 
-`web/public/app-icon.png` 是网页图标和所有桌面图标的唯一原图。网页继续使用透明背景；桌面生成脚本为三端分别合成白色圆角底板，不修改这张原图。替换原图后运行：
+`assets/icons/app-icon-1536.png` 是唯一图标母版：1536×1536 的 AI 原始高清图。生成脚本从母版居中裁到 1216×1216 再缩成 1024×1024，按书封蓝与纸白底的色度差去掉底色，得到只保留书封蓝 `ob`、背景透明的 `web/public/app-icon.png`（主体约占画面宽 77%、高 59%），供网页 favicon、平台栏收起态、设置页、预览空态与 README 使用；同一张保留纸白底的 1024 图再按三端各自的圆角规格生成桌面图标。不要手工修改派生图；替换母版后运行：
 
 ```bash
 npm run icons:desktop
 npm run check:icons:desktop
 ```
 
-生成结果包括 Windows 的多尺寸 `electron/app-icon.ico`、Linux 的 512 像素 `electron/app-icon-linux.png`、传统 macOS 的 `electron/app-icon.icns`，以及 Icon Composer 的前景图 `build/icons/macos/Icon.icon/Assets/book.png`。`icon.json` 是 macOS 材质和外观配置的源文件，不通过脚本重写。不要把同一张图再复制成 `electron/app-icon.png` 或第二套平台资源。
+生成结果包括透明底网页图标 `web/public/app-icon.png`、Windows 多尺寸 `electron/app-icon.ico`、Linux 的 512 像素 `electron/app-icon-linux.png`、传统 macOS 的 `electron/app-icon.icns`，以及 Icon Composer 的满幅图层 `assets/icons/Icon.icon/Assets/mark.png`。`icon.json` 是 macOS 材质和外观配置的源文件，不通过脚本重写。不要把同一张图再复制成 `electron/app-icon.png` 或第二套平台资源；页面里的缩略图、设置页、预览空态与 README 都不要改用带纸白底的桌面图标，桌面图标也不要换成透明底。
 
-生成脚本使用 Python 3 和 Pillow，版本要求与图像接缝检查相同。ICNS 只在 macOS 上通过 `iconutil` 更新；在其他系统运行生成命令会保留已有 ICNS。编译 `Icon.icon` 需要 Xcode 26 及以上，因此 macOS 发布作业使用 `macos-26-intel` 和 Apple Silicon 的 `macos-26` 运行器。`tests/server/pluginLayout.test.ts` 会执行一致性检查，并核对 ICO 尺寸、ICNS 类型、Linux PNG 尺寸和打包引用；只替换某一份生成图而没有更新源图或其他平台产物时，测试会失败。
+图标母版与 macOS Icon Composer 源包都放在 `assets/icons/`，不属于构建产物，也不随应用打包；electron-builder 的 `mac.icon` 直接引用该目录。仓库根目录的 `build/` 只作为被忽略的构建输出路径，不再存放任何图标资源。
+
+平台栏展开时品牌行居中放文字标，不放应用图标；收起成窄轨后换回居中的 24 像素 `app-icon.png` 图标，仍可点击回今日。小写 `onebis` 六字母标由 `one` 正文色和 `bis` 书封蓝组成，字重 700、字距 -0.055em，字号令牌在 `theme.css`（启动幕 72 像素、平台栏 16 像素）。平台栏和启动幕共用 `web/src/components/Wordmark.tsx`；README 顶部用同一套字重、字距渲染的透明 PNG `docs/media/onebis-wordmark.png`，深色模式换 `docs/media/onebis-wordmark-dark.png`。这两张图只给 README 用，不进 `web/public/`，也不进入网页构建。更新文字标或相关令牌后运行标准生成与校验命令：
+
+```bash
+npm run wordmark:readme
+npm run check:wordmark:readme
+```
+
+生成脚本通过 Playwright Chromium 打开 `web/wordmark.html`，直接渲染真实 `Wordmark` 组件与 `theme.css` 令牌并输出浅色、深色两张 PNG，不再手工重拍；校验命令会在临时目录重新渲染并逐像素比对。该流程与浏览器用例共用 Chromium，首次运行前需执行 `npx playwright install chromium`，CI 的浏览器任务也会运行校验。不要另画矢量轮廓或改用另一套字体。
+
+生成脚本使用 Python 3 和 Pillow，版本要求与图像接缝检查相同。ICNS 只在 macOS 上通过 `iconutil` 更新；在其他系统运行生成命令会保留已有 ICNS。编译 `Icon.icon` 需要 Xcode 26 及以上，因此 macOS 发布作业使用 `macos-26-intel` 和 Apple Silicon 的 `macos-26` 运行器。`tests/server/pluginLayout.test.ts` 会执行一致性检查，并核对 ICO 尺寸、ICNS 类型、Linux PNG 尺寸和打包引用；只替换某一份生成图而没有更新母版或其他平台产物时，测试会失败。
 
 ## 产品边界与进度
 
@@ -101,6 +114,10 @@ README 的平台表和“首次公开版本状态”说明当前能力与发布�
 不要把内部定位、渠道规范、宣传策略、设计提案、文案取舍、动效审视、决策过程、未公开规划、发布密钥或内部维护流程写进公开文档和源码注释。需要保留这类推演时，放到内部文档，不要放进本仓库。更新前端依赖后，请核对 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 中浏览器端库的许可清单，确保版本与许可文本仍然对应。
 
 ## 贡献约束
+
+### 网页依赖预构建
+
+`web/vite.config.ts` 的 `optimizeDeps` 关闭了依赖自动发现（`noDiscovery: true`）。网页源码直接 import 的第三方 JS 依赖必须同步列进 `optimizeDeps.include`（CSS 不用列）：漏列时开发模式会直接加载依赖源码，依赖 CJS 子包的库会因缺少命名导出导致页面白屏。`tests/web/viteOptimizeDeps.test.ts` 会核对源码 import 与这份名单一致。
 
 ### 保存与冲突
 

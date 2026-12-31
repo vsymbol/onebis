@@ -56,6 +56,6 @@ test('MCP 控制台采用 B′ 能力拓扑并覆盖双语文案、图标与设�
   expect(Object.keys(copyEn.mcp.hosts)).toEqual(Object.keys(copyZh.mcp.hosts))
   expect(Object.keys(copyZh.mcp.checkLabels)).toEqual(['health', 'dist', 'http', 'bridge'])
   expect(Object.keys(copyEn.mcp.checkLabels)).toEqual(Object.keys(copyZh.mcp.checkLabels))
-  expect(Object.keys(copyZh.mcp.tools)).toHaveLength(15)
+  expect(Object.keys(copyZh.mcp.tools)).toHaveLength(17)
   expect(Object.keys(copyEn.mcp.tools).sort()).toEqual(Object.keys(copyZh.mcp.tools).sort())
 })

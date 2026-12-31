@@ -57,7 +57,7 @@ test('各渠道稿单的最近修改时间来自内容文件', () => {
   expect(checked).toBeGreaterThan(0)
 })
 
-test('公众号稿件列表按 Onebis 统一顺序', () => {
+test('公众号稿件列表按 onebis 统一顺序', () => {
   const list = articleRows<{ id: string; stage: string }>()
   assertStudioListOrder(list)
   const draft = list.find((row) => row.stage === 'draft')
@@ -148,9 +148,15 @@ test('检查与标准', () => {
       expect(typeof item.done).toBe('boolean')
     }
   }
-  const kit = JSON.parse(api('/api/platform-kit/wechat')?.body ?? '{}') as { standards: { name: string; text: string }[] }
-  expect(kit.standards.map((file) => file.name)).toEqual(['成稿标准.md'])
-  expect(kit.standards.every((file) => file.text.trim().length > 0)).toBeTruthy()
+  const kit = JSON.parse(api('/api/platform-kit/wechat')?.body ?? '{}') as {
+    positioning: { text: string }
+    templates: unknown[]
+    rules: { text: string }
+  }
+  expect(Object.keys(kit).sort()).toEqual(['positioning', 'rules', 'templates'])
+  expect(kit.positioning.text).toContain('## 平台自述')
+  expect(kit.templates.length).toBeGreaterThanOrEqual(2)
+  expect(kit.rules.text).toContain('## 发布规格')
 })
 
 test('队列按起草、审校、发布分列', () => {
@@ -167,11 +173,11 @@ test('队列按起草、审校、发布分列', () => {
   expect(days).toEqual([...days].sort().reverse())
 })
 
-test('Onebis 不再提供字封面接口', () => {
+test('onebis 不再提供字封面接口', () => {
   expect(api('/api/cover?title=测试标题')?.status).toBe(404)
 })
 
-test('Onebis 不再提供观察接口', () => {
+test('onebis 不再提供观察接口', () => {
   expect(api('/api/watch')?.status).toBe(404)
   expect(api('/api/watch/week.md')?.status).toBe(404)
 })

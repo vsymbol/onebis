@@ -11,6 +11,7 @@ import type { StudioCopy } from '../lib/copy/index.ts'
 import { resetWriteSchemeIds } from '../lib/llmWritePreferences.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox.tsx'
 
 const SCHEME_GROUP_KEY: Record<string, keyof StudioCopy['scheme']['groups']> = {
   写清楚: 'clear',
@@ -182,17 +183,16 @@ export function WritePopover({
                         onPointerEnter={() => onHint(row.id)}
                         onPointerLeave={() => onHint(null)}
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={checked}
                           aria-label={label}
                           aria-describedby={hintId}
                           disabled={disabled || blocked}
-                          onChange={() =>
+                          onCheckedChange={(next) =>
                             onSchemeIds(
-                              schemeIds.includes(row.id)
-                                ? schemeIds.filter((item) => item !== row.id)
-                                : [...schemeIds, row.id],
+                              next
+                                ? [...schemeIds, row.id]
+                                : schemeIds.filter((item) => item !== row.id),
                             )
                           }
                           onFocus={() => onHint(row.id)}

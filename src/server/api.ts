@@ -6,7 +6,6 @@ import { getAdapter } from '../channels/registry.ts'
 import { updatedAtOf } from '../channels/view.ts'
 import { untitledDocumentTitle } from '../core/documentTitle.ts'
 import { readArticles, type Article } from '../core/article.ts'
-import { blocksText } from '../core/blocks.ts'
 import { isArtifactKind, listArtifacts, readArtifact, writeArtifact } from '../core/artifacts.ts'
 import { clearActivity, readActivityPage } from '../core/activity.ts'
 import { emitItemWrite, emitStageChange, emitStudioEvent, markRevisionEmitted } from '../core/events.ts'
@@ -58,9 +57,11 @@ import {
   readOutbox,
   OUTBOX_LINES,
   outboxDirectory,
+  outboxRoute,
   type OutboxItem,
   type OutboxLine,
 } from '../core/outbox.ts'
+import { searchAll } from './search.ts'
 import { resolveExistingMediaAsset } from '../core/mediaAssets.ts'
 import { revealFile } from '../core/revealFile.ts'
 import { json, requestPath, type ApiRequest, type ApiResult } from '../http.ts'
@@ -129,37 +130,13 @@ function queueItem(a: Article) {
 }
 
 
-const OUTBOX_PLACE: Record<OutboxLine, { collection: string; dir: 'notes' | 'posts' | 'articles' }> = {
-  xiaohongshu: { collection: 'xiaohongshu.notes', dir: 'notes' },
-  'wechat-pic': { collection: 'wechat-pic.notes', dir: 'notes' },
-  x: { collection: 'x.posts', dir: 'posts' },
-  weibo: { collection: 'weibo.posts', dir: 'posts' },
-  threads: { collection: 'threads.posts', dir: 'posts' },
-  bluesky: { collection: 'bluesky.posts', dir: 'posts' },
-  mastodon: { collection: 'mastodon.posts', dir: 'posts' },
-  zhihu: { collection: 'zhihu.articles', dir: 'articles' },
-  sspai: { collection: 'sspai.articles', dir: 'articles' },
-  v2ex: { collection: 'v2ex.articles', dir: 'articles' },
-  juejin: { collection: 'juejin.articles', dir: 'articles' },
-  appinn: { collection: 'appinn.articles', dir: 'articles' },
-  jike: { collection: 'jike.posts', dir: 'posts' },
-}
-
-function outboxHref(item: OutboxItem): string {
-  const place = OUTBOX_PLACE[item.line]
-  return `/${item.line}/${place.dir}/${item.id}`
-}
-
-function outboxCollection(item: OutboxItem): string {
-  return OUTBOX_PLACE[item.line].collection
-}
-
 function outboxQueueItem(item: OutboxItem) {
+  const route = outboxRoute(item.line)
   return {
-    collection: outboxCollection(item),
+    collection: `${item.line}.${route}`,
     id: item.id,
     title: item.title,
-    href: outboxHref(item),
+    href: `/${item.line}/${route}/${item.id}`,
     publishedAt: item.publishedAt,
     ...queueIdentity(item),
     ...queueMeta(item.sourcePath, item.stage),
@@ -176,90 +153,6 @@ function filmQueueItem(film: Film) {
     ...queueIdentity(film),
     ...queueMeta(film.sourcePath, film.stage),
   }
-}
-
-type SearchField = 'title' | 'digest' | 'body'
-type SearchHit = { field: SearchField; snippet: string }
-
-function searchSnippet(text: string, needle: string): string | null {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  const at = flat.toLowerCase().indexOf(needle.toLowerCase())
-  if (at < 0) return null
-  const start = Math.max(0, at - 42)
-  const end = Math.min(flat.length, at + needle.length + 64)
-  return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`
-}
-
-function searchFields(fields: [SearchField, string][], needle: string): SearchHit[] {
-  const hits: SearchHit[] = []
-  for (const [field, text] of fields) {
-    if (!text) continue
-    let rest = text
-    for (let count = 0; count < 3; count += 1) {
-      const snippet = searchSnippet(rest, needle)
-      if (!snippet) break
-      hits.push({ field, snippet })
-      const at = rest.replace(/\s+/g, ' ').toLowerCase().indexOf(needle.toLowerCase())
-      if (at < 0) break
-      rest = rest.replace(/\s+/g, ' ').slice(at + needle.length)
-    }
-  }
-  return hits.slice(0, 6)
-}
-
-function searchAll(query: string) {
-  const needle = query.trim()
-  const items: { collection: string; id: string; title: string; href: string; hits: SearchHit[] }[] = []
-  if (!needle) return { query: '', total: 0, items }
-  for (const article of readArticles(ARTICLES_DIR).items) {
-    const hits = searchFields(
-      [
-        ['title', article.title],
-        ['digest', article.digest ?? ''],
-        ['body', blocksText(article.blocks)],
-      ],
-      needle,
-    )
-    if (hits.length) {
-      const row = queueItem(article)
-      items.push({ collection: row.collection, id: row.id, title: row.title, href: row.href, hits })
-    }
-  }
-  for (const line of OUTBOX_LINES) {
-    for (const item of readOutbox(outboxDirectory(line), line).items) {
-      const body = isBlockItem(item) ? blocksText(item.blocks) : [item.body, ...item.topics].filter(Boolean).join('\n')
-      const hits = searchFields(
-        [
-          ['title', item.title],
-          ['body', body],
-        ],
-        needle,
-      )
-      if (hits.length) {
-        const row = outboxQueueItem(item)
-        items.push({ collection: row.collection, id: row.id, title: row.title, href: row.href, hits })
-      }
-    }
-  }
-  for (const line of VIDEO_LINES) {
-    for (const film of readFilms(line).items) {
-      const body = [film.script, film.caption, ...film.shots.map((shot) => `${shot.action}\n${shot.voiceover}`)]
-        .filter(Boolean)
-        .join('\n')
-      const hits = searchFields(
-        [
-          ['title', film.title],
-          ['body', body],
-        ],
-        needle,
-      )
-      if (hits.length) {
-        const row = filmQueueItem(film)
-        items.push({ collection: row.collection, id: row.id, title: row.title, href: row.href, hits })
-      }
-    }
-  }
-  return { query: needle, total: items.reduce((sum, item) => sum + item.hits.length, 0), items }
 }
 
 function outboxListItem(item: OutboxItem) {
@@ -379,9 +272,6 @@ function handleOutboxApi(p: string, method: string, req: ApiRequest): ApiResult 
       const { items, readErrors } = readOutbox(outboxDirectory(spec.line), spec.line)
       return json(200, { items: items.map(outboxListItem), readErrors })
     }
-    if (p === `${spec.prefix}/standards` && method === 'GET') {
-      return json(200, { files: loadPlatformKit(spec.line).standards })
-    }
     const readiness = p.match(new RegExp(`^${spec.prefix}/([^/]+)/readiness$`))
     if (readiness && method === 'GET') {
       const id = decodeURIComponent(readiness[1] ?? '')
@@ -396,7 +286,6 @@ function handleOutboxApi(p: string, method: string, req: ApiRequest): ApiResult 
     const one = p.match(new RegExp(`^${spec.prefix}/([^/]+)$`))
     if (one) {
       const id = decodeURIComponent(one[1] ?? '')
-      if (id === 'standards') continue
       if (method === 'DELETE') return removePiece(spec.line, id, req.locale ?? 'zh')
       if (method === 'PATCH') return patchOutbox(spec.line, id, req.body ?? '', req.locale ?? 'zh')
       if (method !== 'GET') return json(405, { error: 'Method Not Allowed' })
@@ -455,10 +344,6 @@ function handleVideoApi(p: string, method: string, req: ApiRequest): ApiResult |
   const line = VIDEO_LINES.find((item) => p === `/api/${item}` || p.startsWith(`/api/${item}/`))
   if (!line) return null
   const prefix = `/api/${line}`
-  if (p === `${prefix}/account` && method === 'GET') return accountPayload(line)
-  if (p === `${prefix}/standards` && method === 'GET') {
-    return json(200, { files: loadPlatformKit(line).standards })
-  }
   if (p === prefix && method === 'GET') {
     const { items, readErrors } = readFilms(line)
     return json(200, { items: items.map(filmListItem), readErrors })
@@ -477,7 +362,6 @@ function handleVideoApi(p: string, method: string, req: ApiRequest): ApiResult |
   const one = p.match(new RegExp(`^${prefix}/([^/]+)$`))
   if (one) {
     const id = decodeURIComponent(one[1] ?? '')
-    if (id === 'account' || id === 'standards') return json(404, { error: 'Not Found' })
     if (method === 'DELETE') return removePiece(line, id, req.locale ?? 'zh')
     const film = readFilm(line, id)
     if (!film) return json(404, { error: 'Not Found' })
@@ -623,7 +507,7 @@ export function handleDeskCreate(u: URL, req: ApiRequest = {}): Promise<ApiResul
 function accountPayload(line: StudioLine): ApiResult {
   const file = platformProfileFile(line)
   const defaultPyramid = { idea: '', aims: [] as string[], layers: [] as unknown[] }
-  let raw: { avatarFile?: string; name?: string; promise?: string; pyramid?: typeof defaultPyramid }
+  let raw: { avatarFile?: string; name?: string; promise?: string; handle?: string; title?: string; location?: string; pyramid?: typeof defaultPyramid }
   if (!existsSync(file)) {
     raw = { name: '', promise: '', avatarFile: '', pyramid: defaultPyramid }
   } else {
@@ -696,7 +580,7 @@ function manuscriptLockKey(p: string, method: string): string | null {
   const channel = parts[1] === 'articles' ? 'wechat' : parts[1]
   if (!channel || !(channel in LINE_OUTLETS)) return null
   const id = parts[2]
-  if (!id || ['readiness', 'standards', 'account'].includes(id)) return null
+  if (!id || ['readiness', 'account'].includes(id)) return null
   let decoded = id
   try { decoded = decodeURIComponent(id) } catch { return null }
   return `${channel}/${decoded}`

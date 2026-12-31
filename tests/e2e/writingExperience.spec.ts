@@ -109,7 +109,7 @@ test('保存状态写在页头，展开能看到上次保存时间与文件位�
   await expect(status).toContainText('已保存')
   await page.keyboard.press('Escape')
   const stage = page.getByRole('combobox', { name: /^阶段 / })
-  const copyBtn = page.locator('.ship-head-lead').getByRole('button', { name: '复制图文' })
+  const copyBtn = page.locator('.ship-head-lead').getByRole('button', { name: '复制全文' })
   const stats = page.locator('.ship-statusbar [data-body-stats]')
   const preview = page.locator('.ship-head-actions').getByRole('button', { name: '预览' })
   await expect(copyBtn).toBeVisible()
@@ -139,15 +139,15 @@ test('保存状态写在页头，展开能看到上次保存时间与文件位�
   expect(Math.abs(after!.y - before!.y)).toBeLessThan(1)
 })
 
-test('图片稿的计数沉到底部状态栏，视频稿的发布说明计数只留在文案卡', async ({ page }) => {
+test('图片稿和视频稿的计数都跟在左侧小节名下方，不在顶栏或状态栏重复', async ({ page }) => {
   await page.goto('/xiaohongshu/notes/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.ship-head-actions [data-body-stats]')).toHaveCount(0)
   const imageCounts = page.locator('.ship-scroll .body-card-name .body-stats')
   await expect(imageCounts).toHaveCount(3)
   await expect(imageCounts.first()).toHaveText(/\/ 9$/)
   await expect(page.locator('.ship-scroll .body-card-actions .body-stats')).toHaveCount(0)
-  await expect(page.locator('.publish-setting-count')).toHaveText(/\d+ \/ 5$/)
-  await expect(page.locator('.ship-head-lead').getByRole('button', { name: '复制正文' })).toBeVisible()
+  await expect(page.locator('.publish-info-row-count')).toHaveText(/\d+ \/ 5$/)
+  await expect(page.locator('.ship-head-lead').getByRole('button', { name: '复制全文' })).toBeVisible()
   await expect(page.locator('.ship-statusbar [data-body-stats]')).toContainText('字')
   await expect(page.locator('.ship-scroll [data-body-stats]')).toHaveCount(0)
   await page.evaluate(() => {
@@ -181,20 +181,24 @@ test('图片稿的计数沉到底部状态栏，视频稿的发布说明计数�
   await page.waitForResponse((res) => res.request().method() === 'PATCH' && res.ok())
 
   await page.goto('/douyin/films/01', { waitUntil: 'domcontentloaded' })
-  const video = page.locator('.ship-scroll .body-stats')
-  await expect(video).toHaveCount(1)
-  await expect(video).toContainText('发布说明')
-  await expect(video).not.toContainText('口播')
-  await expect(video).not.toContainText('分镜')
-  await expect(video).not.toContainText('今日')
+  const captionCard = page.locator('.ship-scroll .body-card').filter({ has: page.getByRole('textbox', { name: '发布说明', exact: true }) })
+  const captionCount = captionCard.locator('.body-card-name .body-stats')
+  await expect(page.locator('.ship-scroll .body-stats')).toHaveCount(1)
+  await expect(captionCount).toHaveText(/^\d+ \/ 1000$/)
+  await expect(captionCard).not.toContainText('这是发布后显示的说明')
+  await expect(page.locator('.caption-foot')).toHaveCount(0)
+  // 输入框独占槽位，字数不再作为槽位里的第二个 flex 子元素挤窄正文。
+  await expect(captionCard.locator('.body-field-slot .body-stats')).toHaveCount(0)
+  const slotBox = await captionCard.locator('.body-field-slot').boundingBox()
+  const inputBox = await captionCard.locator('.body-field-slot textarea').boundingBox()
+  expect(slotBox && inputBox && Math.abs(slotBox.width - inputBox.width)).toBeLessThan(1)
   await expect(page.locator('[data-body-stats]')).toHaveCount(0)
   await expect(page.locator('.ship-statusbar')).toHaveCount(0)
-  await expect(page.getByText(/发布说明\s+\d[\d,]*\s*\/\s*1000 字/)).toHaveCount(1)
-  await expect(page.locator('.ship-head-lead').getByRole('button', { name: '复制发布内容' })).toBeVisible()
+  await expect(page.locator('.ship-head-lead').getByRole('button', { name: '复制全文' })).toBeVisible()
   await expect(page.locator('.ship-scroll [data-body-stats]')).toHaveCount(0)
 })
 
-test('图片稿没有配图、视频稿没有成片时，中栏和右栏都给可操作的入口', async ({ page }) => {
+test('图片稿没有配图、视频稿没有视频时，中栏和右栏都给可操作的入口', async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/xiaohongshu/notes/01', { waitUntil: 'domcontentloaded' })
   const imageEmpty = page.locator('.body-edit .body-empty')
@@ -205,7 +209,7 @@ test('图片稿没有配图、视频稿没有成片时，中栏和右栏都给�
   await page.goto('/douyin/films/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-doc').getByRole('button', { name: '选择视频' })).toBeVisible()
   await expect(page.locator('.pane-preview').getByRole('button', { name: '选择视频' })).toBeVisible()
-  await expect(page.locator('.film-phone-empty')).toContainText('还没有成片')
+  await expect(page.locator('.film-phone-empty')).toContainText('还没有视频')
 })
 
 test('当前稿查找条能定位并替换正文', { tag: '@smoke' }, async ({ page }) => {
@@ -335,7 +339,7 @@ test('⌘K Z 进入专注：只静态虚化左右两侧，中栏不重绘，按�
   expect(await page.locator('.pane-preview').evaluate((el) => getComputedStyle(el).maskImage)).toBe('none')
 })
 
-test('稿纸顶栏的专注按钮进入专注，再点一次退出', async ({ page }) => {
+test('正文栏顶栏的专注按钮进入专注，再点一次退出', async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.ship-title')).toBeVisible()
   const focusButton = page.locator('.ship-head-actions').getByRole('button', { name: '进入专注模式' })
@@ -520,7 +524,7 @@ for (const scenario of [
     await expect(dialog).toHaveCount(0)
     await expect(title).toHaveValue('远端标题')
     if (scenario.name === '抖音') {
-      await expect(page.locator('.video-file-name')).toHaveText('remote.mp4')
+      await expect(page.locator('.video-frame video')).toHaveAttribute('src', /remote\.mp4$/)
       await expect(page.getByRole('textbox', { name: '发布说明' })).toHaveValue('远端说明')
     } else if (scenario.name === '即刻') {
       await expect(page.getByRole('textbox', { name: '文字 1', exact: true })).toHaveValue('远端正文')
@@ -528,7 +532,7 @@ for (const scenario of [
       await expect(page.locator('[data-platform="jike"][data-preview-scene="detail"]')).toContainText('#远端话题')
     } else {
       await expect(page.getByRole('textbox', { name: '正文' })).toHaveValue('远端正文')
-      await expect(page.locator('.topic-chip')).toContainText('#远端话题')
+      await expect(page.locator('.topic-chip')).toContainText('远端话题')
     }
     await expect(status.locator('.ship-save-chip')).toHaveText('已保存')
 

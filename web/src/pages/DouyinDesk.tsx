@@ -1,18 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Field } from '@base-ui/react/field'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
-import { ChevronLeft, Forward, Heart, Maximize2, Menu, MessageCircleMore, MessageSquare, PictureInPicture2, Plus, Search, Share2, SquarePlus, Star, ThumbsUp, UserRound } from 'lucide-react'
+import { ChevronLeft, Heart, Maximize2, Menu, PictureInPicture2, Plus, Search, SquarePlus, UserRound } from 'lucide-react'
+import { ChannelsCommentIcon, ChannelsHeartIcon, ChannelsShareIcon, ChannelsThumbIcon, DouyinCommentIcon, DouyinHeartIcon, DouyinShareIcon, DouyinStarIcon } from '../editor/previewPlatformIcons.tsx'
+import { channelsStatsOf, formatChannelsCount, type ChannelsStats } from '../lib/channelsStats.ts'
 import { editGroup } from '../../../src/core/editHistory.ts'
+import { applyShipPatch, changedShip, sameShip } from '../../../src/core/ship.ts'
 import { CopyButton } from '../components/CopyButton.tsx'
-import { Markdown } from '../components/MdRead.tsx'
-import { ShipPanel } from '../components/ShipPanel.tsx'
+import { ShipPanel, shipRevisionRows } from '../components/ShipPanel.tsx'
 import { DocTrail } from '../editor/DocTrail.tsx'
 import { MarkedField } from '../editor/MarkedField.tsx'
 import { BodyCard } from './ArticleBodyFields'
 import { FieldCard } from '../editor/FieldCard.tsx'
-import { focusEdit } from '../editor/previewSync.ts'
-import { LocationLine, PreviewTopics } from '../editor/PostPreview.tsx'
+import { focusEdit, paintPreviewSelection } from '../editor/previewSync.ts'
+import { LocationLine } from '../editor/PostPreview.tsx'
 import { PreviewSceneContent, previewOpenClick, usePreviewScene } from '../editor/PreviewScenes.tsx'
 import { usePreviewIdentity } from '../editor/usePreviewIdentity.ts'
 import type { PreviewScene } from '../../../src/core/platformContent.ts'
@@ -21,21 +22,23 @@ import { usePreviewFollow } from '../editor/usePreviewFollow.ts'
 import { useEditStack } from '../editor/useEditStack.ts'
 import { useRevisionBook } from '../editor/useRevisionBook.ts'
 import { filmFile } from '../lib/labels.ts'
+import { fieldCount } from '../lib/fieldCount.ts'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
+import { useAiDraftSession } from '../lib/aiDraft.ts'
 import { isOverlayBlur, useDeskDirty } from '../components/LeaveDirty.tsx'
 import { PageError, PageLoading } from '../components/PageState.tsx'
 import { noteCopied } from '../lib/events.tsx'
 import { copyText } from '../lib/shipPng.ts'
 import { notify } from '../ui/Toast'
 import { Button } from '../ui/Button'
-import { filmCheckQuery, filmDocQuery, filmListQuery, lineStandardsQuery, productAccountQuery, queryClient } from '../lib/query.ts'
+import { filmCheckQuery, filmDocQuery, filmListQuery, queryClient } from '../lib/query.ts'
 import { publishedTimeLabel } from '../lib/activityView.ts'
 import { registerDeskRoute } from '../lib/deskRouteTarget.ts'
-import { Standards } from './Standards'
 import { listStageHref, matchesListStage, parseListStage, firstWorkRow } from '../lib/queueAttention.ts'
 import { usePatchWithCheckMutation } from '../lib/mutations.ts'
 import { useManuscriptSave, type SaveRequest } from '../editor/useManuscriptSave.ts'
+import { useDraftTailFollow, useValuePulse } from '../editor/useDraftReveal.ts'
 import { advanceFieldBaseline, mergeFields } from '../editor/manuscriptMerge.ts'
 import { type Stage } from '../../../src/core/status.ts'
 import { labeledText } from '../../../src/core/revisions.ts'
@@ -43,7 +46,6 @@ import { VIDEO_CAPTION_MAX, type VideoLine } from '../../../src/core/kindBase.ts
 import { deskClientId, getJson, mediaAssetUrl, postJson, uploadMedia, type ArtifactInfo, type Readiness, type ShipMeta as ShipFields, type ShipMetaPatch } from '../lib/http.ts'
 import { PreviewPane } from '../components/PreviewToggle.tsx'
 import { DeskList } from '../desk/DeskList.tsx'
-import { DeskEmptyCreate } from '../desk/DeskEmptyCreate.tsx'
 import { DeskMiddlePane, DeskPageFrame } from '../desk/DeskPage.tsx'
 import { DeskPanes } from '../desk/DeskPanes.tsx'
 import { deskPaneProps, useChannelDesk, type ChannelFrame } from '../desk/useChannelDesk.tsx'
@@ -55,11 +57,12 @@ import { useDeskCommands } from '../desk/useDeskCommands.ts'
 import { useDeskPreview } from '../desk/useDeskPreview.ts'
 import { useDeskListNav, useOpenFirstRow } from '../desk/useDeskListNav.ts'
 import { useCreateManuscript } from '../desk/useCreateManuscript.ts'
-import { scrollToAnchor, useDocOutlineSpy } from '../desk/useDocOutline.ts'
+import { useDocOutlineSpy } from '../desk/useDocOutline.ts'
 import { ChipInput } from '../components/ChipInput.tsx'
 import { composePublishText, formatTopicList } from '../../../src/core/platformContent.ts'
-import { COVER_ACCEPT, ImageField } from '../components/ImageField.tsx'
-import { copyMediaImage } from '../lib/imageCopy.ts'
+import { PublishInfoGroup, PublishInfoRow } from '../components/PublishInfo.tsx'
+import { VideoField } from '../components/VideoField.tsx'
+import { VideoCoverPanel } from '../components/VideoCoverPanel.tsx'
 import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton, usePreviewInteraction } from '../editor/PreviewControls.tsx'
 
 type FilmRow = {
@@ -134,7 +137,6 @@ function FilmPreview({
   const src = detail.video ? mediaAssetUrl(line, id, detail.video) : ''
   const poster = detail.cover ? mediaAssetUrl(line, id, detail.cover) : ''
   const captionText = caption.trim()
-  const showCaption = captionText.length > 0 && captionText !== title.trim()
   const videoRef = useRef<HTMLVideoElement>(null)
 
   function togglePlay() {
@@ -150,8 +152,28 @@ function FilmPreview({
       const anchor = hit?.dataset.preview
       if (anchor) onFocusField(anchor)
     }}>
-      <FilmScene line={line} detail={detail} title={title} caption={caption} topics={topics} location={location} onFocusCut={onFocusField} accountName={accountName} identity={identity} src={src} poster={poster} captionText={captionText} showCaption={showCaption} videoRef={videoRef} togglePlay={togglePlay} />
+      <FilmScene line={line} detail={detail} title={title} topics={topics} location={location} onFocusCut={onFocusField} accountName={accountName} identity={identity} src={src} poster={poster} captionText={captionText} videoRef={videoRef} togglePlay={togglePlay} stats={line === 'wechat-channels' ? channelsStatsOf(detail.ship?.[line]?.stats) : undefined} />
     </PreviewPane>
+  )
+}
+
+/** 视频号底栏互动数量：只有作者回填了真实数据才在图标下方显示，与真机同一行位置。 */
+function channelsCount(count: number | undefined) {
+  return count === undefined ? null : <span className="film-action-count">{formatChannelsCount(count)}</span>
+}
+
+/** 抖音与视频号信息流/详情的视频下方只显示发布说明与话题，话题写作 #A#B，不留空格；短标题不当作视频下方描述重复展示。 */
+export function VideoDescription({ captionText, topics }: {
+  captionText: string
+  topics: readonly string[]
+}) {
+  const topicsText = topics.map((topic) => `#${topic}`).join('')
+  if (!captionText && !topicsText) return null
+  return (
+    <p className="film-phone-desc">
+      {captionText ? <span className="film-phone-meta" data-preview={FIELD_ANCHOR.caption} data-preview-role={PREVIEW_ROLE.body}>{captionText}</span> : null}
+      {topicsText ? <span className="preview-topics" data-preview={FIELD_ANCHOR.topics}>{topicsText}</span> : null}
+    </p>
   )
 }
 
@@ -159,7 +181,6 @@ function FilmScene(props: {
   line: VideoLine
   detail: FilmDetail
   title: string
-  caption: string
   topics: string[]
   location: string
   onFocusCut: (anchor: string) => void
@@ -168,16 +189,16 @@ function FilmScene(props: {
   src: string
   poster: string
   captionText: string
-  showCaption: boolean
   videoRef: React.RefObject<HTMLVideoElement | null>
   togglePlay: () => void
+  stats?: ChannelsStats
 }) {
   const { line, detail } = props
   const copy = useCopy()
   const { scene: currentScene, setScene } = usePreviewScene()
   const publishedAt = publishedTimeLabel(
     detail.publishedAt,
-    line === 'wechat-channels' || currentScene === 'feed' ? 'relative' : 'calendar',
+    line === 'wechat-channels' ? 'longDate' : currentScene === 'feed' ? 'relative' : 'calendar',
     copy,
     getLocale(),
   )
@@ -188,7 +209,6 @@ function FilmPreviewBody(props: {
   line: VideoLine
   detail: FilmDetail
   title: string
-  caption: string
   topics: string[]
   location: string
   onFocusCut: (anchor: string) => void
@@ -200,11 +220,11 @@ function FilmPreviewBody(props: {
   src: string
   poster: string
   captionText: string
-  showCaption: boolean
   videoRef: React.RefObject<HTMLVideoElement | null>
   togglePlay: () => void
+  stats?: ChannelsStats
 }) {
-  const { line, detail, title, topics, location, onFocusCut, currentScene, setScene, publishedAt, accountName, identity, src, poster, captionText, showCaption, videoRef, togglePlay } = props
+  const { line, detail, title, topics, location, onFocusCut, currentScene, setScene, publishedAt, accountName, identity, src, poster, captionText, videoRef, togglePlay, stats } = props
   const [fullscreenTop, setFullscreenTop] = useState<number>()
   useLayoutEffect(() => {
     const video = videoRef.current
@@ -259,7 +279,10 @@ function FilmPreviewBody(props: {
               {line === 'wechat-channels' ? <PreviewActionButton className="channels-pip" label={copy.platformPreview.channelsPip} icon={<PictureInPicture2 size={21} aria-hidden />} action="channels-pip" feedback="preview" /> : null}
               {line === 'wechat-channels' && currentScene === 'feed' ? <>
                 <nav className="film-channel-tabs">
-                  {channelTabs.map((label) => <PreviewActionButton key={label} label={label} action={`channels-channel-${label}`} active={label === copy.platformPreview.channelRecommend} feedback="preview">{label === copy.platformPreview.channelFriends ? <Heart size={15} aria-hidden /> : null}</PreviewActionButton>)}
+                  {channelTabs.map((label) => {
+                    const friends = label === copy.platformPreview.channelFriends
+                    return <PreviewActionButton key={label} label={label} action={`channels-channel-${label}`} active={label === copy.platformPreview.channelRecommend} feedback="preview" showLabel={!friends}>{friends ? <><span className="preview-action-text">{label}</span><Heart size={15} aria-hidden /></> : null}</PreviewActionButton>
+                  })}
                 </nav>
                 <span className="channels-feed-actions">
                   <PreviewActionButton label={copy.platformPreview.search} icon={<Search size={20} aria-hidden />} action="channels-feed-search" feedback="preview" />
@@ -277,6 +300,7 @@ function FilmPreviewBody(props: {
               poster={poster || undefined}
               playsInline
               preload="metadata"
+              disablePictureInPicture
               tabIndex={0}
               aria-label={title || copy.douyin.cutUrl}
               onClick={togglePlay}
@@ -295,12 +319,15 @@ function FilmPreviewBody(props: {
           ) : null}
           {line === 'douyin' && currentScene === 'feed' && fullscreenTop !== undefined ? <PreviewActionButton className="film-fullscreen-entry" style={{ top: fullscreenTop }} label={copy.platformPreview.douyinFullscreen} icon={<Maximize2 size={17} aria-hidden />} action="douyin-fullscreen" feedback="preview" showLabel /> : null}
           <div className="film-phone-copy">
-            {line === 'douyin' && accountName ? <p className="film-phone-account" data-preview-role={PREVIEW_ROLE.author}>@{accountName}</p> : null}
-            <p className="film-phone-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title.trim() || copy.noTitle}</p>
-            {showCaption ? <p className="film-phone-meta" data-preview={FIELD_ANCHOR.caption} data-preview-role={PREVIEW_ROLE.body}>{captionText}</p> : null}
-            <PreviewTopics topics={topics} />
+            {line === 'douyin' && accountName ? (
+              <p className="film-phone-account" data-preview-role={PREVIEW_ROLE.author}>
+                <span>@{accountName}</span>
+                {publishedAt ? <time className="film-phone-time" dateTime={detail.publishedAt ?? undefined} data-preview-role={PREVIEW_ROLE.meta}>· {publishedAt}</time> : null}
+              </p>
+            ) : null}
+            <VideoDescription captionText={captionText} topics={topics} />
             <LocationLine location={location} />
-            {publishedAt ? <time className="film-phone-time" dateTime={detail.publishedAt ?? undefined} data-preview-role={PREVIEW_ROLE.meta}>{publishedAt}</time> : null}
+            {line === 'wechat-channels' && publishedAt ? <time className="film-phone-time" dateTime={detail.publishedAt ?? undefined} data-preview-role={PREVIEW_ROLE.meta}>{publishedAt}</time> : null}
           </div>
           {line === 'wechat-channels' ? (
             <div className="film-phone-bar">
@@ -309,15 +336,16 @@ function FilmPreviewBody(props: {
                   <FilmAvatar name={accountName} url={identity?.avatarUrl} className="film-phone-author-avatar" previewRole />
                   <span className="film-phone-author-copy">
                     <span className="film-phone-author-name" data-preview-role={PREVIEW_ROLE.author}>{accountName}</span>
+                    {stats?.friends ? <span className="film-phone-author-sub">{copy.platformPreview.channelsFriendFollows(stats.friends)}</span> : null}
                   </span>
-                  {currentScene === 'feed' ? <PreviewFollowButton className="film-phone-follow" /> : null}
+                  {currentScene === 'feed' ? <PreviewFollowButton className="film-phone-follow" labels={{ follow: `+${copy.platformPreview.follow}`, following: copy.platformPreview.followedLabel }} /> : null}
                 </div>
               ) : null}
               <div className="film-phone-actions">
-                <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<ThumbsUp />} action="channels-thumb" kind="like" fillActive />
-                <PreviewActionButton className="film-action" label={copy.platformPreview.shareAction} icon={<Forward />} action="channels-share" feedback="share" />
-                <PreviewActionButton className="film-action" label={copy.platformPreview.love} icon={<Heart />} action="channels-heart" kind="love" fillActive />
-                <PreviewActionButton className="film-action" label={copy.platformPreview.comments} icon={<MessageSquare />} action="channels-comments" feedback="comment" />
+                <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<ChannelsThumbIcon />} action="channels-thumb" kind="like" fillActive>{channelsCount(stats?.like)}</PreviewActionButton>
+                <PreviewActionButton className="film-action" label={copy.platformPreview.shareAction} icon={<ChannelsShareIcon />} action="channels-share" feedback="share">{channelsCount(stats?.share)}</PreviewActionButton>
+                <PreviewActionButton className="film-action" label={copy.platformPreview.love} icon={<ChannelsHeartIcon />} action="channels-heart" kind="love" fillActive>{channelsCount(stats?.love)}</PreviewActionButton>
+                <PreviewActionButton className="film-action" label={copy.platformPreview.comments} icon={<ChannelsCommentIcon />} action="channels-comments" feedback="comment">{channelsCount(stats?.comment)}</PreviewActionButton>
               </div>
             </div>
           ) : (
@@ -328,10 +356,10 @@ function FilmPreviewBody(props: {
                   {!following ? <span className="film-rail-plus"><Plus size={12} /></span> : null}
                 </button>
               ) : null}
-              <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<Heart />} action="douyin-like" kind="like" fillActive />
-              <PreviewActionButton className="film-action" label={copy.platformPreview.comments} icon={<MessageCircleMore />} action="douyin-comments" feedback="comment" />
-              <PreviewActionButton className="film-action" label={copy.platformPreview.save} icon={<Star />} action="douyin-save" kind="save" fillActive />
-              <PreviewActionButton className="film-action" label={copy.platformPreview.shareAction} icon={<Share2 />} action="douyin-share" feedback="share" />
+              <PreviewActionButton className="film-action" label={copy.platformPreview.like} icon={<DouyinHeartIcon />} action="douyin-like" kind="like" fillActive />
+              <PreviewActionButton className="film-action" label={copy.platformPreview.comments} icon={<DouyinCommentIcon />} action="douyin-comments" feedback="comment" />
+              <PreviewActionButton className="film-action" label={copy.platformPreview.save} icon={<DouyinStarIcon />} action="douyin-save" kind="save" fillActive />
+              <PreviewActionButton className="film-action" label={copy.platformPreview.shareAction} icon={<DouyinShareIcon />} action="douyin-share" feedback="share" />
               <span className="film-music-disc" aria-hidden />
             </div>
           )}
@@ -353,7 +381,7 @@ function FilmPreviewBody(props: {
   )
 }
 
-type FilmShot = { title: string; caption: string; video: string; cover: string; coverNote: string; topics: string[]; location: string }
+type FilmShot = { title: string; caption: string; video: string; cover: string; coverNote: string; topics: string[]; location: string; ship: ShipFields['ship'] }
 type FilmPatch = ShipMetaPatch & {
   title?: string
   caption?: string
@@ -366,7 +394,7 @@ type FilmPatch = ShipMetaPatch & {
 
 function sameFilm(a: FilmShot, b: FilmShot) {
   return a.title === b.title && a.caption === b.caption && a.video === b.video && a.cover === b.cover && a.coverNote === b.coverNote &&
-    a.location === b.location && a.topics.length === b.topics.length && a.topics.every((topic, index) => topic === b.topics[index])
+    a.location === b.location && a.topics.length === b.topics.length && a.topics.every((topic, index) => topic === b.topics[index]) && sameShip(a.ship, b.ship)
 }
 
 function FilmDoc({
@@ -417,6 +445,7 @@ function FilmDoc({
   const [uploading, setUploading] = useState(false)
   const [caption, setCaption] = useState(detail.caption ?? '')
   const [title, setTitle] = useState(detail.title)
+  const [ship, setShip] = useState<ShipFields['ship']>(detail.ship)
   const titleRef = useRef(title)
   titleRef.current = title
   const captionRef = useRef(caption)
@@ -431,10 +460,12 @@ function FilmDoc({
   topicsRef.current = topics
   const locationRef = useRef(location)
   locationRef.current = location
+  const shipRef = useRef(ship)
+  shipRef.current = ship
   const [filmRemote, setFilmRemote] = useState<FilmShot & { revision: string } | null>(null)
-  const initialFilm = (): FilmShot => ({ title: detail.title, caption: detail.caption ?? '', video: detail.video ?? '', cover: detail.cover ?? '', coverNote: detail.coverNote ?? '', topics: detail.topics ?? [], location: detail.location ?? '' })
+  const initialFilm = (): FilmShot => ({ title: detail.title, caption: detail.caption ?? '', video: detail.video ?? '', cover: detail.cover ?? '', coverNote: detail.coverNote ?? '', topics: detail.topics ?? [], location: detail.location ?? '', ship: detail.ship })
   const shotRef = useRef<FilmShot>(initialFilm())
-  shotRef.current = { title, caption, video, cover, coverNote, topics, location }
+  shotRef.current = { title, caption, video, cover, coverNote, topics, location, ship }
   const restoreFilmRef = useRef<(value: FilmShot) => void>(() => {})
   const history = useEditStack<FilmShot>({
     current: () => shotRef.current,
@@ -444,10 +475,15 @@ function FilmDoc({
   })
   const [currentSection, setCurrentSection] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
+  const aiRunning = useAiDraftSession(line, id)?.phase === 'running'
+  const titlePulse = useValuePulse(title, aiRunning)
+  const captionPulse = useValuePulse(caption, aiRunning)
+  const captionLength = [...caption].length
+  useDraftTailFollow(scrollRef, `${line}:${id}`, captionPulse)
   const editRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
-  const videoInputRef = useRef<HTMLInputElement>(null)
-  const followPreviewNow = usePreviewFollow(editRef, previewRef)
+  const focusAnchorRef = useRef('')
+  const followPreviewNow = usePreviewFollow(editRef, previewRef, focusAnchorRef)
   const file = filmFile(line, id)
   const [savedShot, setSavedShot] = useState<FilmShot>(initialFilm())
   const savedShotRef = useRef(savedShot)
@@ -479,11 +515,12 @@ function FilmDoc({
       { label: copy.blockUi.figureScript, text: value.coverNote },
       { label: copy.platformField.label.location, text: value.location },
       { label: copy.douyin.cutUrl, text: value.video },
+      ...shipRevisionRows(value.ship, copy),
     ]),
     onRestore: restoreFilm,
   })
   const outline = useMemo(() => filmOutline(copy), [copy])
-  const unsaved = !sameFilm({ title: title.trim(), caption, video, cover, coverNote, topics, location }, savedShot)
+  const unsaved = !sameFilm({ title: title.trim(), caption, video, cover, coverNote, topics, location, ship }, savedShot)
   const exportReady = !saving && !unsaved && Boolean(check?.exportReady)
   useDeskDirty(unsaved)
 
@@ -496,9 +533,10 @@ function FilmDoc({
       coverNote: next.coverNote ?? '',
       topics: next.topics ?? [],
       location: next.location ?? '',
+      ship: next.ship,
     }
     const local = shotRef.current
-    const fields = ['title', 'caption', 'video', 'cover', 'coverNote', 'topics', 'location'] as const
+    const fields = ['title', 'caption', 'video', 'cover', 'coverNote', 'topics', 'location', 'ship'] as const
     const merged = mergeFields(serverBase.current, local, remote, [...fields])
     if (merged.conflicts.length > 0 || !allowAutoMerge) {
       setFilmRemote({ ...remote, revision: next.revision })
@@ -518,6 +556,7 @@ function FilmDoc({
     coverNoteRef.current = merged.value.coverNote
     topicsRef.current = merged.value.topics
     locationRef.current = merged.value.location
+    shipRef.current = merged.value.ship
     history.record(local, merged.value, 'external-merge')
     if (merged.value.title !== local.title) setTitle(merged.value.title)
     if (merged.value.caption !== local.caption) setCaption(merged.value.caption)
@@ -526,6 +565,7 @@ function FilmDoc({
     if (merged.value.coverNote !== local.coverNote) setCoverNote(merged.value.coverNote)
     if (merged.value.topics !== local.topics) setTopics(merged.value.topics)
     if (merged.value.location !== local.location) setLocation(merged.value.location)
+    if (merged.value.ship !== local.ship) setShip(merged.value.ship)
     return 'merged' as const
   }
 
@@ -535,11 +575,17 @@ function FilmDoc({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.revision])
 
-  useDocOutlineSpy({ sections: outline, scrollRef, onChange: setCurrentSection })
+  const jumpToSection = useDocOutlineSpy({ sections: outline, scrollRef, onChange: setCurrentSection })
 
   useEffect(() => {
     followPreviewNow()
   }, [video, followPreviewNow])
+
+  // 预览文字随输入重排或两段文字合并、分开时，按当前字段重画外框，焦点环不会停在旧节点上。
+  useLayoutEffect(() => {
+    const preview = previewRef.current
+    if (preview && editRef.current) paintPreviewSelection(preview, editRef.current, focusAnchorRef.current)
+  }, [title, caption, topics, location])
 
   function markFilmSaved(next: FilmDetail, patch: FilmPatch, sent: Partial<FilmShot>) {
     serverBase.current = {
@@ -550,6 +596,7 @@ function FilmDoc({
       coverNote: next.coverNote ?? '',
       topics: next.topics ?? [],
       location: next.location ?? '',
+      ship: next.ship,
     }
     const saved = { ...savedShotRef.current }
     if (patch.title != null && titleRef.current.trim() === sent.title) saved.title = next.title
@@ -559,6 +606,7 @@ function FilmDoc({
     if (patch.coverNote != null && coverNoteRef.current === sent.coverNote) saved.coverNote = next.coverNote ?? ''
     if (patch.topics != null && sent.topics && topicsRef.current.join('\n') === sent.topics.join('\n')) saved.topics = next.topics ?? []
     if (patch.location != null && locationRef.current === sent.location) saved.location = next.location ?? ''
+    if (patch.ship != null) saved.ship = next.ship
     adoptSavedShot(saved)
     setFilmRemote(null)
     revisionsBook.markSaved(savedShotRef.current)
@@ -574,6 +622,7 @@ function FilmDoc({
     const nextCoverNote = coverNoteRef.current
     const nextTopics = topicsRef.current
     const nextLocation = locationRef.current
+    const nextShip = shipRef.current
     const fullWrite = saveQueue.fullWriteAfterConflictRef.current
     if (nextTitle && (fullWrite || nextTitle !== savedTitle)) patch.title = nextTitle
     if (fullWrite || nextCaption !== savedCaption) patch.caption = nextCaption
@@ -582,22 +631,24 @@ function FilmDoc({
     if (fullWrite || nextCoverNote !== savedShot.coverNote) patch.coverNote = nextCoverNote
     if (fullWrite || nextLocation !== savedShot.location) patch.location = nextLocation
     if (fullWrite || nextTopics.join('\n') !== savedShot.topics.join('\n')) patch.topics = nextTopics
-    if (patch.title == null && patch.caption == null && patch.video == null && patch.cover == null && patch.coverNote == null && patch.topics == null && patch.location == null) return null
-    const field = patch.title != null ? copy.field.title : patch.caption != null ? copy.douyin.caption : copy.douyin.cutUrl
-    const sent = { title: nextTitle, caption: nextCaption, video: nextVideo, cover: nextCover, coverNote: nextCoverNote, topics: [...nextTopics], location: nextLocation }
+    const shipPatch = changedShip(savedShot.ship, nextShip)
+    const shipChanged = shipPatch != null
+    if (shipChanged) patch.ship = shipPatch
+    if (patch.title == null && patch.caption == null && patch.video == null && patch.cover == null && patch.coverNote == null && patch.topics == null && patch.location == null && !shipChanged) return null
+    const field = patch.title != null
+      ? copy.field.title
+      : patch.caption != null
+        ? copy.douyin.caption
+        : patch.video != null || patch.cover != null || patch.coverNote != null || patch.topics != null || patch.location != null
+          ? copy.douyin.cutUrl
+          : copy.ship.record
+    const sent = { title: nextTitle, caption: nextCaption, video: nextVideo, cover: nextCover, coverNote: nextCoverNote, topics: [...nextTopics], location: nextLocation, ship: nextShip }
     return { patch, label: field, onSaved: (next) => markFilmSaved(next, patch, sent) }
   }
 
   function save() {
     if (isOverlayBlur()) return
     void saveQueue.saveNow()
-  }
-
-  function saveMeta(patch: ShipMetaPatch, field: string) {
-    void saveQueue.saveAfterDraft({
-      patch,
-      label: field,
-    })
   }
 
   function editFilm(patch: Partial<FilmShot>, group: string) {
@@ -612,6 +663,7 @@ function FilmDoc({
     if (patch.coverNote != null) { coverNoteRef.current = patch.coverNote; setCoverNote(patch.coverNote) }
     if (patch.topics != null) { topicsRef.current = patch.topics; setTopics(patch.topics) }
     if (patch.location != null) { locationRef.current = patch.location; setLocation(patch.location) }
+    if (patch.ship) { shipRef.current = patch.ship; setShip(patch.ship) }
     saveQueue.scheduleAutosave()
   }
 
@@ -624,6 +676,7 @@ function FilmDoc({
     coverNoteRef.current = value.coverNote
     topicsRef.current = value.topics
     locationRef.current = value.location
+    shipRef.current = value.ship
     setTitle(value.title)
     setCaption(value.caption)
     setVideo(value.video)
@@ -631,6 +684,7 @@ function FilmDoc({
     setCoverNote(value.coverNote)
     setTopics(value.topics)
     setLocation(value.location)
+    setShip(value.ship)
     saveQueue.scheduleAutosave()
   }
 
@@ -645,7 +699,7 @@ function FilmDoc({
       const sent = { ...shotRef.current, video: uploaded.file, topics: [...shotRef.current.topics] }
       const saved = await saveQueue.enqueue({
         patch: { video: uploaded.file },
-        label: copy.douyin.videoFile,
+        label: copy.douyin.video,
         onSaved: (next) => markFilmSaved(next, { video: uploaded.file }, sent),
       })
       if (saved && buildFilmRequest()) saveQueue.scheduleAutosave()
@@ -699,18 +753,13 @@ function FilmDoc({
     versions: revisionsBook.ui.toggle,
   })
 
-  function pickSection(anchor: string) {
-    setCurrentSection(anchor)
-    scrollToAnchor(scrollRef.current, anchor)
-  }
-
   function jump(anchor: string) {
     if (editRef.current) focusEdit(editRef.current, anchor)
   }
 
   return (
     <DeskPanes
-      {...deskPaneProps(frame, renderList(<DocOutline label={copy.toc} sections={outline} current={currentSection} onPick={pickSection} />))}
+      {...deskPaneProps(frame, renderList(<DocOutline label={copy.toc} sections={outline} current={currentSection} onPick={jumpToSection} />))}
       previewOpen={previewOpen}
       onTogglePreview={onTogglePreview}
       preview={<FilmPreview line={line} id={id} detail={detail} title={title} caption={caption} topics={topics} location={location} onFocusField={jump} paneRef={previewRef} />}
@@ -718,6 +767,7 @@ function FilmDoc({
       <div className="pane-doc pane-doc-ship" ref={editRef}>
         <DocHeader
           file={file}
+          outline={{ sections: outline, current: currentSection, onPick: jumpToSection }}
           saving={saving}
           savedAt={savedAt}
           conflict={Boolean(filmRemote)}
@@ -737,6 +787,8 @@ function FilmDoc({
             serverBase.current = remote
             adoptSavedShot(remote)
             shotRef.current = remote
+            shipRef.current = remote.ship
+            setShip(remote.ship)
             setTitle(remote.title)
             setVideo(remote.video)
             setCover(remote.cover)
@@ -783,7 +835,7 @@ function FilmDoc({
               variant="primary"
               size="md"
               disabled={!exportReady}
-              idle={copy.douyin.copyScript}
+              idle={copy.copyFull}
               onCopy={copyFilm}
             />
           }
@@ -791,34 +843,38 @@ function FilmDoc({
           previewOpen={previewOpen}
           onTogglePreview={onTogglePreview}
         >
-          <div className="ship-scroll" ref={scrollRef}>
+          <div className="ship-scroll scroll-fade-y" ref={scrollRef}>
           <div className="body-edit">
-            <BodyCard name={copy.douyin.videoFile} tone="gray">
+            <BodyCard name={copy.douyin.video} tone="gray">
               <FieldCard>
-                <div className="video-upload-field" data-edit={FIELD_ANCHOR.cut}>
-                  <input
-                    id={`video-file-${line}-${id}`}
-                    ref={videoInputRef}
-                    type="file"
-                    accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-                    disabled={uploading || saving}
-                    hidden
-                    onChange={(event) => {
-                      void chooseVideo(event.target.files?.[0])
-                      event.target.value = ''
-                    }}
+                <div className="video-field-stack">
+                  <VideoField
+                    line={line}
+                    id={id}
+                    value={video}
+                    poster={cover ? mediaAssetUrl(line, id, cover) : undefined}
+                    onChoose={(file) => void chooseVideo(file)}
+                    onRemove={() => editFilm({ video: '' }, editGroup(FIELD_ANCHOR.cut))}
+                    uploading={uploading}
+                    busy={saving}
+                    dataEdit={FIELD_ANCHOR.cut}
                   />
-                  <button type="button" className="secondary-btn video-upload-button" disabled={uploading || saving} onClick={() => videoInputRef.current?.click()}>
-                    {uploading ? copy.douyin.uploading : video ? copy.douyin.replaceVideo : copy.douyin.uploadVideo}
-                  </button>
-                  {video ? <span className="video-file-name">{video}</span> : <span className="muted">{copy.douyin.cutHint}</span>}
+                  <VideoCoverPanel
+                    line={line}
+                    id={id}
+                    video={video}
+                    cover={cover}
+                    note={coverNote}
+                    busy={saving}
+                    onCoverChange={(file) => editFilm({ cover: file }, editGroup(`${FIELD_ANCHOR.meta}.cover`))}
+                    onRemove={() => { editFilm({ cover: '' }, editGroup(`${FIELD_ANCHOR.meta}.cover`)); save() }}
+                    onNoteChange={(text) => editFilm({ coverNote: text }, editGroup(`${FIELD_ANCHOR.meta}.coverNote`))}
+                    onNoteCommit={save}
+                  />
                 </div>
               </FieldCard>
-              {video ? <div className="body-card-foot">
-                <Button size="sm" variant="ghost" disabled={uploading || saving} onClick={() => editFilm({ video: '' }, editGroup(FIELD_ANCHOR.cut))}>{copy.douyin.removeVideo}</Button>
-              </div> : null}
             </BodyCard>
-            <BodyCard name={copy.field.title} tone="head">
+            <BodyCard name={copy.field.title} tone="head" updated={titlePulse}>
               <FieldCard>
                 <MarkedField
                   generated={detail.generated}
@@ -839,7 +895,13 @@ function FilmDoc({
                 />
               </FieldCard>
             </BodyCard>
-            <BodyCard name={copy.douyin.caption} tone="paragraph">
+            <BodyCard
+              name={copy.douyin.caption}
+              tone="paragraph"
+              updated={captionPulse}
+              count={fieldCount(captionLength, VIDEO_CAPTION_MAX)}
+              countOver={captionLength > VIDEO_CAPTION_MAX}
+            >
               <FieldCard>
                 <MarkedField
                   generated={detail.generated}
@@ -855,75 +917,46 @@ function FilmDoc({
                     saveCaption()
                   }}
                 />
-                <span className="body-stats muted">{copy.douyin.captionCount([...caption].length, VIDEO_CAPTION_MAX)}</span>
               </FieldCard>
-              <p className="muted">{copy.douyin.captionHint}</p>
             </BodyCard>
-            <BodyCard name={copy.platformField.label.cover} tone="figure">
-              <FieldCard>
-                <ImageField
-                  line={line}
-                  id={id}
-                  value={cover}
-                  accept={COVER_ACCEPT}
-                  ratio="3 / 4"
-                  fit="cover"
-                  className="image-field-narrow"
-                  label={copy.platformField.label.cover}
-                  pickLabel={copy.platformField.uploadCover}
-                  note={coverNote}
-                  notePrefix={`${copy.platformField.label.cover} · `}
-                  onNoteChange={(text) => editFilm({ coverNote: text }, editGroup(`${FIELD_ANCHOR.meta}.coverNote`))}
-                  onNoteCommit={save}
-                  onCopy={() => copyMediaImage(line, id, cover)}
-                  onUploaded={(file) => { editFilm({ cover: file }, editGroup(`${FIELD_ANCHOR.meta}.cover`)); save() }}
-                  onRemove={() => { editFilm({ cover: '' }, editGroup(`${FIELD_ANCHOR.meta}.cover`)); save() }}
+            <PublishInfoGroup id={`film-info-${line}-${id}`}>
+              <PublishInfoRow label={copy.field.topics} htmlFor={`film-topics-${line}-${id}`}>
+                <ChipInput
+                  id={`film-topics-${line}-${id}`}
+                  value={topics}
+                  ariaLabel={copy.outbox.topics}
+                  placeholder={copy.outbox.topicPlaceholder}
+                  removeLabel={copy.outbox.removeTopic}
+                  dataEdit={FIELD_ANCHOR.topics}
+                  onChange={(next) => editFilm({ topics: next }, editGroup(FIELD_ANCHOR.topics))}
+                  onBlur={save}
                 />
-              </FieldCard>
-            </BodyCard>
-            <section className="publish-settings" aria-labelledby={`film-settings-${line}-${id}`}>
-              <h2 className="publish-settings-title" id={`film-settings-${line}-${id}`}>{copy.platformField.settingsGroup}</h2>
-              <div className="publish-settings-card">
-                <Field.Root className="publish-setting">
-                  <Field.Label className="publish-setting-label" htmlFor={`film-topics-${line}-${id}`}>
-                    {copy.field.topics}
-                  </Field.Label>
-                  <div className="publish-setting-control">
-                    <ChipInput
-                      id={`film-topics-${line}-${id}`}
-                      value={topics}
-                      ariaLabel={copy.outbox.topics}
-                      placeholder={copy.outbox.topicPlaceholder}
-                      prefix="#"
-                      removeLabel={copy.outbox.removeTopic}
-                      dataEdit={FIELD_ANCHOR.topics}
-                      onChange={(next) => editFilm({ topics: next }, editGroup(FIELD_ANCHOR.topics))}
-                      onBlur={save}
-                    />
-                  </div>
-                </Field.Root>
-                <Field.Root className="publish-setting">
-                  <Field.Label className="publish-setting-label" htmlFor={`film-location-${line}-${id}`}>
-                    {copy.platformField.label.location}
-                  </Field.Label>
-                  <div className="publish-setting-control">
-                    <input
-                      id={`film-location-${line}-${id}`}
-                      className="ship-input"
-                      aria-label={copy.platformField.label.location}
-                      value={location}
-                      data-edit={`${FIELD_ANCHOR.meta}.location`}
-                      placeholder={copy.platformField.placeholder.location}
-                      onChange={(event) => editFilm({ location: event.target.value }, editGroup(`${FIELD_ANCHOR.meta}.location`))}
-                      onBlur={save}
-                    />
-                  </div>
-                </Field.Root>
-              </div>
-            </section>
+              </PublishInfoRow>
+              <PublishInfoRow label={copy.platformField.label.location} htmlFor={`film-location-${line}-${id}`}>
+                <input
+                  id={`film-location-${line}-${id}`}
+                  className="ship-input"
+                  aria-label={copy.platformField.label.location}
+                  value={location}
+                  data-edit={`${FIELD_ANCHOR.meta}.location`}
+                  placeholder={copy.platformField.placeholder.location}
+                  onChange={(event) => editFilm({ location: event.target.value }, editGroup(`${FIELD_ANCHOR.meta}.location`))}
+                  onBlur={save}
+                />
+              </PublishInfoRow>
+            </PublishInfoGroup>
           </div>
           <div data-edit={FIELD_ANCHOR.ship}>
-            <ShipPanel line={line} meta={detail} saving={saving} onSave={saveMeta} />
+            <ShipPanel
+              line={line}
+              meta={{ ship, publishedAt: detail.publishedAt }}
+              saving={saving}
+              onSave={(patch, field) => {
+                if (!patch.ship) return
+                editFilm({ ship: applyShipPatch(shotRef.current.ship, patch.ship) }, editGroup(`${FIELD_ANCHOR.ship}.${field}`))
+                void saveQueue.saveNow()
+              }}
+            />
           </div>
           <DocTrail api={api} id={id} channel={line} artifacts={detail.artifacts ?? []} />
           </div>
@@ -950,8 +983,6 @@ function Films({ line }: { line: VideoLine }) {
   const listError = list.isError
   const docError = Boolean(id) && (opened.isError || opened.failureCount > 0 || openedCheck.isError || openedCheck.failureCount > 0)
   const emptyVisible = rows !== null && rows.every((row) => !matchesListStage(row.stage, stageFilter))
-  // 整个列表都空时才写标题；只有当前阶段为空时，左栏和中栏都不再重复这句。
-  const emptyTitle = rows?.length ? undefined : copy.douyin.emptyList
 
   function reload() {
     void list.refetch()
@@ -1028,7 +1059,7 @@ function Films({ line }: { line: VideoLine }) {
   )
 
   const noDocPane = (body: ReactNode) => (
-    <DeskMiddlePane label={copy.douyin.films} previewOpen={preview.open} onTogglePreview={preview.toggle}>
+    <DeskMiddlePane previewOpen={preview.open} onTogglePreview={preview.toggle}>
       {body}
     </DeskMiddlePane>
   )
@@ -1038,23 +1069,7 @@ function Films({ line }: { line: VideoLine }) {
   }
   if (docError) return panes(noDocPane(<PageError onRetry={reload} />), true)
   if (!detail) {
-    return panes(
-      noDocPane(
-        id ? (
-          <PageLoading />
-        ) : emptyVisible ? (
-          <DeskEmptyCreate
-            title={emptyTitle}
-            onCreate={() => void created.create()}
-            creating={created.creating}
-            createError={created.createError}
-          />
-        ) : (
-          <PageLoading />
-        ),
-      ),
-      Boolean(id) || !emptyVisible,
-    )
+    return panes(noDocPane(id || !emptyVisible ? <PageLoading /> : null), Boolean(id) || !emptyVisible)
   }
 
   return (
@@ -1073,84 +1088,6 @@ function Films({ line }: { line: VideoLine }) {
   )
 }
 
-type ProductAccount = {
-  name: string
-  kind: string
-  bio: string
-  thesis: string
-  website: string
-  avatar: string
-  face: string
-  money: string
-  comments: string
-  registerWhen: string
-}
-
-function Account({ line }: { line: VideoLine }) {
-  const copy = useCopy()
-  const api = `/api/${line}`
-  const accountQuery = useQuery(productAccountQuery<ProductAccount>(api))
-  const standards = useQuery(lineStandardsQuery(api))
-  const account = accountQuery.data ?? null
-  const files = standards.data?.files ?? null
-  const error = accountQuery.isError || standards.isError
-
-  if (error) {
-    return (
-      <div className="desk-page">
-        <PageError
-          onRetry={() => {
-            void accountQuery.refetch()
-            void standards.refetch()
-          }}
-        />
-      </div>
-    )
-  }
-  if (!account || !files) return <div className="desk-page"><PageLoading /></div>
-  return (
-    <div className="desk-page w-full max-w-none">
-      <h2>{account.name}</h2>
-      <p>{account.thesis}</p>
-      <p>{account.bio}</p>
-      <table>
-        <tbody>
-          <tr>
-            <th>{copy.douyin.avatar}</th>
-            <td>{account.avatar}</td>
-          </tr>
-          <tr>
-            <th>{copy.douyin.onCamera}</th>
-            <td>{account.face}</td>
-          </tr>
-          <tr>
-            <th>{copy.douyin.monetize}</th>
-            <td>{account.money}</td>
-          </tr>
-          <tr>
-            <th>{copy.douyin.link}</th>
-            <td>{account.website}</td>
-          </tr>
-          <tr>
-            <th>{copy.douyin.comments}</th>
-            <td>{account.comments}</td>
-          </tr>
-          <tr>
-            <th>{copy.douyin.opened}</th>
-            <td>{account.registerWhen}</td>
-          </tr>
-        </tbody>
-      </table>
-      {files.map((file) => (
-        <details key={file.name} open>
-          <summary>{file.name}</summary>
-          <Markdown text={file.text} />
-        </details>
-      ))}
-    </div>
-  )
-}
-
 export function VideoDesk({ line }: { line: VideoLine }) {
   const { search } = useLocation()
   const root = `/${line}`
@@ -1159,8 +1096,6 @@ export function VideoDesk({ line }: { line: VideoLine }) {
       <Routes>
         <Route path="films/:id" element={<Films line={line} />} />
         <Route path="films" element={<Films line={line} />} />
-        <Route path="account" element={<Account line={line} />} />
-        <Route path="standards" element={<Standards line={line} />} />
         <Route path="*" element={<Navigate to={`${root}/films${search}`} replace />} />
       </Routes>
     </div>

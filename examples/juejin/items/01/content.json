@@ -12,10 +12,5 @@
       "text": "主包继续用 WebView。独立分包因为平台要求，改走另一套渲染。模拟器看不了那一套，只能在真机上对。"
     }
   ],
-  "ship": {
-    "juejin": {
-      "url": "",
-      "stats": ""
-    }
-  }
+  "ship": { "juejin": { "url": "", "stats": null } }
 }

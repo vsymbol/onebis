@@ -23,18 +23,15 @@ export function articleAssetsDir(id: string): string {
   return path.join(ARTICLES_DIR, id, ARTICLE_FINAL_ASSETS_DIR)
 }
 
-/** 平台资料根（含账号资料、定位、素材） */
+/** 平台资料根（只存账号资料 profile.json 与素材 assets/；平台定位、平台规则与稿件模板内置在 onebis） */
 export const PLATFORMS_ROOT = path.join(content, 'platforms')
 
-/** 每平台的资料目录。所有平台结构一致：profile.json + positioning.md + assets/ */
+/** 每平台的资料目录。所有平台结构一致：profile.json + assets/ */
 function platformDir(line: StudioLine): string {
   return path.join(PLATFORMS_ROOT, line)
 }
 export function platformProfileFile(line: StudioLine): string {
   return path.join(platformDir(line), 'profile.json')
-}
-export function platformPositioningFile(line: StudioLine): string {
-  return path.join(platformDir(line), 'positioning.md')
 }
 export function platformAssetsDir(line: StudioLine): string {
   return path.join(platformDir(line), 'assets')
@@ -51,31 +48,3 @@ export const X_POSTS_DIR = channelItemsDir('x')
 export const ZHIHU_ARTICLES_DIR = channelItemsDir('zhihu')
 export const SSPAI_ARTICLES_DIR = channelItemsDir('sspai')
 export const JIKE_POSTS_DIR = channelItemsDir('jike')
-
-/**
- * 模板路径：用户可选在内容根的平台稿件目录下放自己的 模板.json。
- * 随包不再提供模板文件；文件不存在时 loadTemplates 返回空数组。
- */
-export const TEMPLATE_FILES = {
-  wechat: path.join(WECHAT_WORK, '模板.json'),
-  xiaohongshu: path.join(content, 'xiaohongshu/模板.json'),
-  'wechat-pic': path.join(content, 'xiaohongshu/模板.json'),
-  x: path.join(content, 'x/模板.json'),
-  weibo: path.join(content, 'social-posts/模板.json'),
-  threads: path.join(content, 'social-posts/模板.json'),
-  bluesky: path.join(content, 'social-posts/模板.json'),
-  mastodon: path.join(content, 'social-posts/模板.json'),
-  zhihu: path.join(content, 'zhihu/模板.json'),
-  sspai: path.join(content, 'sspai/模板.json'),
-  v2ex: path.join(content, 'v2ex/模板.json'),
-  juejin: path.join(content, 'juejin/模板.json'),
-  appinn: path.join(content, 'appinn/模板.json'),
-  jike: path.join(content, 'jike/模板.json'),
-  douyin: path.join(platformDir('douyin'), '模板.json'),
-  'wechat-channels': path.join(platformDir('douyin'), '模板.json'),
-} as const satisfies Record<StudioLine, string>
-
-/** 成稿标准：用户可选放自己的 成稿标准.md，不随包提供。 */
-export function platformStandardsFile(line: StudioLine): string {
-  return path.join(content, line, '成稿标准.md')
-}

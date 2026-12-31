@@ -17,7 +17,7 @@ import {
 import type { QueueItem, QueuePayload } from './http.ts'
 import type { StudioLocale } from '../../../src/locale.ts'
 import { copyOf } from './copy/index.ts'
-import type { ChannelKey } from './labels.ts'
+import { collectionChannel, type ChannelKey } from './labels.ts'
 import { getLocale } from './locale.tsx'
 
 export {  type QueueStage }
@@ -92,7 +92,7 @@ export type RailGroup = { id: string; title: string | null; items: RailItem[] }
 
 /**
  * 产线按稿件形态分组。
- * 模型、技能、MCP 是配置面，单独组成侧栏的 AI 能力分组。今日页由 Onebis 图标进入。
+ * 模型、技能、MCP 是配置面，单独组成侧栏的 AI 能力分组。今日页由 onebis 图标进入。
  */
 export function railNavGroups(
   items: RailItem[],
@@ -130,6 +130,93 @@ export function todayGroups(payload: Pick<QueuePayload, 'draft' | 'review' | 'pu
     draft: sortStudioList(payload.draft),
     review: sortStudioList(payload.review),
     published: payload.published,
+  }
+}
+
+type StageCounts = { draft: number; review: number; published: number }
+
+type PlatformSummary = StageCounts & {
+  item: RailItem
+  total: number
+}
+
+type TodaySummary = {
+  total: number
+  stages: StageCounts
+  draftPlatforms: number
+  reviewPlatforms: number
+  platforms: PlatformSummary[]
+  formats: { id: ManuscriptKind; count: number }[]
+  updatedToday: number
+  updatedWeek: number
+  publishedWeek: number
+  statsDue: number
+}
+
+function localDay(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** 今日页全局状态：平台、稿件、正在撰写与待发布数量，以及各平台的阶段分布和真实概览指标，不带稿件标题。 */
+export function todaySummary(
+  payload: Pick<QueuePayload, 'draft' | 'review' | 'published'>,
+  items: readonly RailItem[] = RAIL,
+  now: Date = new Date(),
+): TodaySummary {
+  const buckets = new Map<string, StageCounts>()
+  const rows = items.map((item) => {
+    const counts = { draft: 0, review: 0, published: 0 }
+    buckets.set(item.channel, counts)
+    return { item, counts }
+  })
+  const formatCounts = new Map<ManuscriptKind, number>()
+  const bump = (stage: keyof StageCounts, collection: string) => {
+    const channel = collectionChannel(collection)
+    if (!channel) return
+    const bucket = buckets.get(channel)
+    if (bucket) bucket[stage] += 1
+    const kind = manuscriptKindOf(channel)
+    formatCounts.set(kind, (formatCounts.get(kind) ?? 0) + 1)
+  }
+  for (const row of payload.draft) bump('draft', row.collection)
+  for (const row of payload.review) bump('review', row.collection)
+  for (const row of payload.published) bump('published', row.collection)
+  const platforms: PlatformSummary[] = rows.map(({ item, counts }) => ({
+    item,
+    ...counts,
+    total: counts.draft + counts.review + counts.published,
+  }))
+  platforms.sort((a, b) => b.total - a.total)
+  const stages: StageCounts = {
+    draft: payload.draft.length,
+    review: payload.review.length,
+    published: payload.published.length,
+  }
+  const today = localDay(now)
+  const weekStart = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6))
+  let updatedToday = 0
+  let updatedWeek = 0
+  const countActive = (row: QueuePayload['draft'][number]) => {
+    const day = localDay(new Date(row.updatedAt))
+    if (day === today) updatedToday += 1
+    if (day >= weekStart && day <= today) updatedWeek += 1
+  }
+  for (const row of payload.draft) countActive(row)
+  for (const row of payload.review) countActive(row)
+  return {
+    total: stages.draft + stages.review + stages.published,
+    stages,
+    draftPlatforms: platforms.filter((row) => row.draft > 0).length,
+    reviewPlatforms: platforms.filter((row) => row.review > 0).length,
+    platforms,
+    formats: MANUSCRIPT_KINDS.flatMap((id) => {
+      const count = formatCounts.get(id) ?? 0
+      return count > 0 ? [{ id, count }] : []
+    }),
+    updatedToday,
+    updatedWeek,
+    publishedWeek: payload.published.filter((row) => row.publishedAt && row.publishedAt >= weekStart && row.publishedAt <= today).length,
+    statsDue: payload.published.filter((row) => row.statsDue.length > 0).length,
   }
 }
 

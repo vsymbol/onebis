@@ -17,16 +17,20 @@ export const dialogWidth = {
 
 export function DialogPopup({
   title,
+  description,
   footer,
   children,
   className,
+  bodyClassName,
   size = 'md',
   alert = false,
 }: {
   title: string
+  description?: ReactNode
   footer?: ReactNode
   children: ReactNode
   className?: string
+  bodyClassName?: string
   size?: 'sm' | 'md' | 'lg'
   /** 破坏性确认用警告对话框：说明后果，取消先获得焦点。 */
   alert?: boolean
@@ -47,7 +51,10 @@ export function DialogPopup({
       >
         <ModalMarker />
         <Dialog.Title className="m-0 flex-none text-md font-medium text-ink">{title}</Dialog.Title>
-        <div id={alert ? descriptionId : undefined} className="dialog-body mt-3 min-h-0 flex-1">{children}</div>
+        {description ? (
+          <Dialog.Description className="m-0 mt-1 flex-none text-xs text-muted">{description}</Dialog.Description>
+        ) : null}
+        <div id={alert ? descriptionId : undefined} className={cn('dialog-body mt-3 min-h-0 flex-1', bodyClassName)}>{children}</div>
         {footer ? <div className="dialog-foot mt-4 flex flex-none justify-end gap-2">{footer}</div> : null}
       </Dialog.Popup>
     </Dialog.Portal>

@@ -103,7 +103,7 @@ async function generateOnce(
   return { text, usage: done.usage }
 }
 
-/** 跑一遍全部用例并输出报告；模型走正在运行的 Onebis 服务（npm run studio）。 */
+/** 跑一遍全部用例并输出报告；模型走正在运行的 onebis 服务（npm run studio）。 */
 export async function runRegression(
   cases: RegressionCase[],
   fetchImpl: typeof fetch = fetch,

@@ -153,7 +153,14 @@ test('上传只写入该稿 assets，不修改 content.json，并支持 Range �
   expect(full.headers.get('accept-ranges')).toBe('bytes')
   expect(full.headers.get('cache-control')).toBe('no-cache')
   expect(Number(full.headers.get('content-length'))).toBe(VIDEO_BYTES.length)
+  const etag = full.headers.get('etag')
+  expect(etag).toBeTruthy()
+  expect(full.headers.get('last-modified')).toBeTruthy()
   expect(Buffer.from(await full.arrayBuffer())).toEqual(VIDEO_BYTES)
+
+  const revalidated = await fetch(assetUrl(saved.file), { headers: { 'if-none-match': etag ?? '' } })
+  expect(revalidated.status).toBe(304)
+  expect(await revalidated.text()).toBe('')
 
   const range = await fetch(assetUrl(saved.file), { headers: { range: 'bytes=2-5' } })
   expect(range.status).toBe(206)

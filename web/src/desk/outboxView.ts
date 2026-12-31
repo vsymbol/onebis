@@ -3,7 +3,6 @@ import type { Block } from '../../../src/core/blocks.ts'
 import { imageLimits, isImageLine } from '../../../src/core/kindBase.ts'
 import { isBlockLine } from '../../../src/core/ship.ts'
 import { platformContent } from '../../../src/core/platformContent.ts'
-import { channelKitHref } from '../lib/channelKit.ts'
 import type { StudioCopy } from '../lib/copy/index.ts'
 import { blockOutline, postOutline, xiaohongshuOutline, type OutlineSection } from './outline.ts'
 
@@ -17,8 +16,6 @@ export type OutboxView = {
   routePath: 'notes' | 'posts' | 'articles'
   listTo: string
   listLabel: string
-  empty: string
-  hasAccount: boolean
   /** 块稿的目录随正文变化，由编辑区现算；其余平台在这一份声明里定。 */
   outline: OutlineSection[] | null
 }
@@ -31,8 +28,6 @@ export function outboxView(line: OutboxLine, copy: StudioCopy): OutboxView {
     routePath,
     listTo: `/${line}/${routePath}`,
     listLabel: isImageLine(line) ? copy.outbox.notes : platformContent(line)?.shape === 'post' ? copy.outbox.posts : copy.outbox.articles,
-    empty: copy.outbox.empty,
-    hasAccount: channelKitHref(line, 'positioning') != null,
     outline: isBlockLine(line)
       ? null
       : isImageLine(line)

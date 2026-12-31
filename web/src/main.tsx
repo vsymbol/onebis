@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router'
 import { apiText } from '../../src/locale/apiCopy.ts'
 import { App } from './App'
 import { bindColorSchemeStorage } from './lib/colorScheme.ts'
+import { bindScrollActivity } from './lib/scrollActivity.ts'
 import { bindSoundPress } from './lib/sound.ts'
 import { getLocale, LocaleProvider, useLocale } from './lib/locale.tsx'
 import { queryClient } from './lib/query.ts'
@@ -15,6 +16,7 @@ import 'katex/dist/katex.min.css'
 import './styles/theme.css'
 
 bindColorSchemeStorage()
+bindScrollActivity()
 bindSoundPress()
 
 function LocaleQueries({ children }: { children: ReactNode }) {

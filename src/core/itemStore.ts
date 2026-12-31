@@ -153,7 +153,7 @@ function readGenerated(value: unknown): string[] {
 }
 
 /** 把正文里的字符串拼起来，用来判断某句是否还在稿件中。 */
-export function textBlob(value: unknown): string {
+function textBlob(value: unknown): string {
   if (typeof value === 'string') return value
   if (Array.isArray(value)) return value.map((item) => textBlob(item)).join('\n')
   if (value && typeof value === 'object') {
@@ -259,7 +259,7 @@ function touchItemMeta(
 }
 
 /** 把这次写入里新出现的句子并入生成标记，并丢掉正文里已经没有的句子。 */
-export function rememberGenerated(channel: string, id: string, incoming: string, before: string) {
+function rememberGenerated(channel: string, id: string, incoming: string, before: string) {
   const current = readItemMeta(channel, id)
   if (!current) return
   const after = contentBlob(contentFile(channel, id))
@@ -273,6 +273,13 @@ export function rememberGenerated(channel: string, id: string, incoming: string,
   }
   if (generated.length === current.generated.length && generated.every((sentence, index) => sentence === current.generated[index])) return
   writeMeta({ ...current, generated, updatedAt: new Date().toISOString() })
+}
+
+/** MCP 整篇成稿不再标记「未改的模型句子」，同时清掉旧版本遗留的虚线标记。 */
+export function clearGenerated(channel: string, id: string) {
+  const current = readItemMeta(channel, id)
+  if (!current || current.generated.length === 0) return
+  writeMeta({ ...current, generated: [], updatedAt: new Date().toISOString() })
 }
 
 export function writeItemStage(channel: string, id: string, to: Stage, today: string): ItemMeta | 'invalid_transition' {

@@ -8,7 +8,6 @@ import { McpPage } from './pages/Mcp'
 import { SettingsPage } from './pages/Settings'
 import { OutboxDesk } from './pages/OutboxDesk'
 import { Position } from './pages/Position'
-import { Standards } from './pages/Standards'
 import { VideoDesk } from './pages/DouyinDesk'
 import { WechatArticles } from './pages/WechatArticles'
 import { OUTBOX_LINES } from '../../src/core/outboxRoutes.ts'
@@ -50,7 +49,6 @@ export function App() {
           <Route index element={<WechatArticles />} />
           <Route path="articles/:id" element={<WechatArticles />} />
           <Route path="account" element={<Position />} />
-          <Route path="standards" element={<Standards line="wechat" />} />
         </Route>
         {OUTBOX_LINES.map((line) => (
           <Route key={line} path={`/${line}/*`} element={<OutboxDesk line={line} />} />

@@ -31,7 +31,7 @@ const [config, { apiText }] = await Promise.all([
 ])
 const selectedRoot = process.env.STUDIO_CONTENT_ROOT?.trim() || config.readSettings().contentRoot
 if (!selectedRoot) {
-  process.stderr.write('尚未指定稿件目录。请用 --content-root <已有目录> 或 STUDIO_CONTENT_ROOT 指定正式目录；也可以先在 Onebis 设置中保存稿件目录。只有明确用于演示时才指定随包 examples 目录。\n')
+  process.stderr.write('尚未指定稿件目录。请用 --content-root <已有目录> 或 STUDIO_CONTENT_ROOT 指定正式目录；也可以先在 onebis 设置中保存稿件目录。只有明确用于演示时才指定随包 examples 目录。\n')
   process.exit(1)
 }
 const checked = config.checkContentRoot(selectedRoot)
@@ -49,7 +49,7 @@ try {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
   process.exit(1)
 }
-process.stderr.write(`Onebis MCP 服务正在监听 http://127.0.0.1:${started.port}\n`)
+process.stderr.write(`onebis MCP 服务正在监听 http://127.0.0.1:${started.port}\n`)
 const stop = () => {
   void started.close().finally(() => process.exit(0))
 }

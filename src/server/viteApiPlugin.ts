@@ -5,6 +5,7 @@ import type { Plugin } from 'vite'
 import { openEventStream } from './eventStream.ts'
 import { handleDeskApi, handleDeskCreate } from './api.ts'
 import { handleMcpApi } from './mcpCompanion.ts'
+import { handleAiDraftApi } from './aiDraftApi.ts'
 import { assetMime, handleMediaRequest } from './media.ts'
 import { generateLlmSse, generateMessagesOrThrow, handleLlmApi } from '../llm/api.ts'
 import { studioLlm } from '../llm/runtime.ts'
@@ -480,6 +481,25 @@ export function studioMiddleware(req: IncomingMessage, res: ServerResponse, next
             return
           }
           runMcp()
+          return
+        }
+        if (p === '/api/ai-draft' || p.startsWith('/api/ai-draft/')) {
+          const runAiDraft = (body: string) => {
+            const api = handleAiDraftApi(p, method, body)
+            if (!api) {
+              next()
+              return
+            }
+            res.statusCode = api.status
+            res.setHeader('content-type', api.type)
+            res.setHeader('cache-control', 'no-store')
+            res.end(api.body)
+          }
+          if (isStudioMutatingMethod(method)) {
+            void readBody(req).then(runAiDraft).catch((error: unknown) => handleBodyReadError(error, res, locale, next))
+            return
+          }
+          runAiDraft('')
           return
         }
         const finish = async (body: string) => {

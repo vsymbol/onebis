@@ -1,8 +1,7 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
-import { pyramidLayerShape } from '../../../src/core/pyramid.ts'
 import { DocLayout } from '../editor/DocLayout'
+import { PyramidEditor } from '../components/PyramidEditor.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { accountQuery } from '../lib/query.ts'
 import { PageError, PageLoading } from '../components/PageState.tsx'
@@ -39,30 +38,8 @@ export function Position() {
       </>
       ) : null}
       {index === 1 ? (
-      <section className="pyramid-block" aria-label={copy.position.pyramid}>
-        <h2>{copy.position.pyramid}</h2>
-        <p>{data.pyramid.idea}</p>
-        <ol className="pyramid">
-          {data.pyramid.layers.map((layer, i) => {
-            const shape = pyramidLayerShape(i, data.pyramid.layers.length)
-            const inner = (
-              <>
-                <span className="pyramid-name">{layer.name}</span>
-                <span className="pyramid-job">{layer.job}</span>
-                {layer.open ? <span className="pyramid-open">{layer.open}</span> : null}
-              </>
-            )
-            return (
-              <li key={`${i}:${layer.name}`} className="pyramid-layer" style={{ width: shape.width, '--pyramid-inset': shape.inset } as CSSProperties}>
-                {layer.href ? (
-                  <Link to={layer.href}>{inner}</Link>
-                ) : (
-                  inner
-                )}
-              </li>
-            )
-          })}
-        </ol>
+      <section aria-label={copy.position.pyramid}>
+        <PyramidEditor layers={data.pyramid.layers} intro={<p>{data.pyramid.idea}</p>} />
         <ol className="copy-list">
           {data.pyramid.aims.map((line) => (
             <li key={line}>{line}</li>

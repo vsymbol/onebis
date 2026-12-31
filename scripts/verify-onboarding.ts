@@ -88,7 +88,7 @@ try {
   const id = created.id
   const createdShip = created.fieldSpecs.find((field) => field.name === 'ship')
   assert(createdShip?.example && JSON.stringify(createdShip.example).includes('"x"'), 'create_item 详情应带 x.ship 字段规范')
-  const text = '这是一篇通过 Onebis MCP 创建的测试稿，只写入临时目录，不会发布。'
+  const text = '这是一篇通过 onebis MCP 创建的测试稿，只写入临时目录，不会发布。'
   const saved = await call<ItemDetail>('save_item', {
     channel: 'x',
     id,

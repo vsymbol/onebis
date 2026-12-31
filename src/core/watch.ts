@@ -1,7 +1,7 @@
-import { watch, type FSWatcher } from 'node:fs'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { CONTENT_ROOT } from '../paths.ts'
-import { readItemMeta } from './itemStore.ts'
+import { itemDir, readItemMeta } from './itemStore.ts'
 import { emitStudioEvent, revisionJustEmitted } from './events.ts'
 
 const IGNORE_DIR = new Set(['node_modules', '.git', 'dist', '.onebis'])
@@ -18,7 +18,7 @@ function ignored(rel: string): boolean {
 
 function itemOf(rel: string): { channel: string; id: string } | null {
   const parts = rel.split(/[\\/]/)
-  if (parts.length < 4 || parts[1] !== 'items') return null
+  if (parts.length < 3 || parts[1] !== 'items') return null
   const channel = parts[0] ?? ''
   const id = parts[2] ?? ''
   if (!channel || !id || id.includes('.prev')) return null
@@ -27,7 +27,10 @@ function itemOf(rel: string): { channel: string; id: string } | null {
 
 function flush(channel: string, id: string): void {
   const meta = readItemMeta(channel, id)
-  if (!meta) return
+  if (!meta) {
+    if (!existsSync(itemDir(channel, id))) emitStudioEvent({ type: 'item.deleted', channel, id, source: 'fs' })
+    return
+  }
   if (revisionJustEmitted(channel, id, meta.revision)) return
   emitStudioEvent({ type: 'item.updated', channel, id, revision: meta.revision, source: 'fs' })
 }

@@ -93,6 +93,35 @@ test('主题切换：点击点写入变量、过渡期间排队而不是瞬切',
   expect(base).toContain('html[data-theme-switch=\'true\']::view-transition-new(root)')
 })
 
+test('跨平台切换：目录、正文、预览三栏同一组具名过渡，点击先点亮选中底并预取', () => {
+  const base = read('styles/base.css')
+  expect(base).toContain("html[data-nav='section'] .pane-list {\n    view-transition-name: desk-list;")
+  expect(base).toContain("html[data-nav='section'] .pane-doc-body,\n  html[data-nav='section'] .ship-column {\n    view-transition-name: desk-doc-body;")
+  expect(base).toContain("html[data-nav='section'] .pane-preview {\n    view-transition-name: desk-preview;")
+  expect(base).toContain("html[data-nav='section'] :is(.pane-list, .pane-doc-body, .ship-column, .pane-preview) {\n    view-transition-class: desk-section-pane;")
+  expect(base).toMatch(
+    /::view-transition-group\(desk-doc\),\s*::view-transition-group\(seg-list\),\s*::view-transition-group\(seg-preview\),\s*::view-transition-group\(\*\.desk-section-pane\) \{\s*animation-duration: var\(--duration-panel\);\s*animation-timing-function: var\(--ease-spring\);/,
+  )
+  expect(base).toMatch(
+    /::view-transition-old\(desk-doc\),\s*::view-transition-new\(desk-doc\),\s*::view-transition-old\(\*\.desk-section-pane\),\s*::view-transition-new\(\*\.desk-section-pane\) \{\s*animation-duration: var\(--duration-fast\);\s*animation-timing-function: var\(--ease-effect\);/,
+  )
+  expect(base).toMatch(/::view-transition-old\(root\) \{\s*animation: none;\s*opacity: 0;/)
+  expect(base).toMatch(/::view-transition-new\(root\) \{\s*animation: none;\s*opacity: 1;/)
+  expect(read('styles/components.css')).not.toMatch(/\.ship-column \{[^}]*contain: layout/)
+
+  const leave = read('components/LeaveDirty.tsx')
+  expect(leave).toContain('prefersReducedMotion()')
+  expect(leave).toContain('document.startViewTransition')
+  expect(leave).not.toContain('querySelector<HTMLElement>')
+  expect(leave).not.toContain('transitionStart')
+
+  const sidebar = read('components/Sidebar.tsx')
+  expect(sidebar).toContain('useSyncExternalStore(subscribePendingDeskNav, getPendingDeskNav)')
+  expect(sidebar).toContain('void resolveDeskTarget(to)')
+  expect(sidebar).toContain('pendingLink ?? scroll.querySelector')
+  expect(read('desk/useChannelDesk.tsx')).toContain('enabled: open')
+})
+
 test('缺口清零：按钮先变成「已齐」并触发一次里程碑，2.4s 后卸载', () => {
   const panel = read('editor/ReadinessPanel.tsx')
   expect(panel).not.toContain('if (gaps === 0 && !readiness.notice) return null')
@@ -191,7 +220,8 @@ test('音效：默认开启、可持久化关闭，静默环境不报错', () =>
   const main = read('main.tsx')
   expect(main).toContain('bindSoundPress()')
   const settings = read('pages/Settings.tsx')
-  expect(settings).toContain('role="switch"')
+  expect(settings).toContain('<Switch')
+  expect(read('ui/Switch.tsx')).toContain('role="switch"')
   expect(settings).toContain('setSoundEnabled(next)')
   expect(copyZh.settings.appearance.sound).toBe('操作音效')
   expect(copyEn.settings.appearance.sound).toBe('Interaction sounds')
@@ -270,6 +300,9 @@ test('滚动边缘渐隐只有一套实现：所有上下滚动挂点共用 .scr
   expect(css).not.toContain('--side-dock-h')
   const spots = [
     'editor/DocLayout.tsx',
+    'editor/WechatEditor.tsx',
+    'pages/OutboxDesk.tsx',
+    'pages/DouyinDesk.tsx',
     'desk/DeskList.tsx',
     'components/ChannelKitPanel.tsx',
     'components/CapabilityRail.tsx',

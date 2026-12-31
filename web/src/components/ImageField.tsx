@@ -18,22 +18,32 @@ export const COVER_ACCEPT = 'image/png,image/jpeg,image/webp'
 
 type CopyResult = 'copied' | 'downloaded'
 
-function useSingleImageUpload(
+type MediaKind = 'image' | 'video'
+
+function useSingleMediaUpload(
   line: string,
   id: string,
   copy: ReturnType<typeof useCopy>,
+  kind: MediaKind = 'image',
   onUploaded?: (file: string) => void,
+  onPick?: (file: File) => void,
 ) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   async function choose(picked: File | undefined) {
-    if (!picked || !onUploaded) return
+    if (!picked) return
+    if (onPick) {
+      onPick(picked)
+      if (inputRef.current) inputRef.current.value = ''
+      return
+    }
+    if (!onUploaded) return
     setUploading(true)
     try {
-      const result = await uploadMedia(line, id, picked, 'image')
+      const result = await uploadMedia(line, id, picked, kind)
       onUploaded(result.file)
     } catch {
-      notify(copy.imageEdit.uploadFailed)
+      notify(kind === 'video' ? copy.douyin.uploadFailed : copy.imageEdit.uploadFailed)
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -43,16 +53,22 @@ function useSingleImageUpload(
 }
 
 /**
- * 每张图共用的一条悬浮工具条：替换 / 打开 / 复制图 ｜ 删除，即刻图片片段在最左加 ↑↓。
- * 打开与替换直接走已有的媒体接口，调用方只关心替换后的文件名与删除。
+ * 每张图 / 每段视频共用的一条悬浮工具条：替换 / 打开 / 复制图 ｜ 删除，即刻图片片段在最左加 ↑↓。
+ * 视频封面传 leading 加选帧，用 replaceLabel 把上传口写成「上传封面」。
+ * 打开与替换直接走已有的媒体接口，调用方只关心替换后的文件名与删除；
+ * 视频传 kind="video" 与 onPick，上传和保存由调用方接管。
  */
 export function ImageActions({
   line,
   id,
   file,
+  kind = 'image',
   leading,
   onUploaded,
+  onPick,
+  uploading: uploadingOutside,
   accept = IMAGE_ACCEPT,
+  replaceLabel,
   onCopy,
   copyDisabled,
   onRemove,
@@ -63,9 +79,13 @@ export function ImageActions({
   line: string
   id: string
   file: string
+  kind?: MediaKind
   leading?: ReactNode
   onUploaded?: (file: string) => void
+  onPick?: (file: File) => void
+  uploading?: boolean
   accept?: string
+  replaceLabel?: string
   onCopy?: () => Promise<CopyResult>
   copyDisabled?: boolean
   onRemove: () => void
@@ -74,21 +94,25 @@ export function ImageActions({
   className?: string
 }) {
   const copy = useCopy()
-  const { inputRef, uploading, choose } = useSingleImageUpload(line, id, copy, onUploaded)
+  const { inputRef, uploading: uploadingInside, choose } = useSingleMediaUpload(line, id, copy, kind, onUploaded, onPick)
+  const uploading = uploadingOutside ?? uploadingInside
 
   async function open() {
     try {
       await revealMedia(line, id, file)
     } catch {
-      notify(copy.outbox.openImageFailed)
+      notify(kind === 'video' ? copy.douyin.openVideoFailed : copy.outbox.openImageFailed)
     }
   }
 
-  const removeText = removeLabel ?? copy.imageEdit.remove
+  const replaceText = replaceLabel ?? (kind === 'video' ? copy.douyin.replaceVideo : copy.imageEdit.replace)
+  const actionsText = kind === 'video' ? copy.douyin.videoActions : copy.imageEdit.actions
+  const removeText = removeLabel ?? (kind === 'video' ? copy.douyin.removeVideo : copy.imageEdit.remove)
+  const canReplace = Boolean(onUploaded || onPick)
   return (
-    <div className={cn('dock-actions image-actions', className)} role="toolbar" aria-label={copy.imageEdit.actions}>
+    <div className={cn('dock-actions image-actions', className)} role="toolbar" aria-label={actionsText}>
       {leading}
-      {onUploaded ? (
+      {canReplace ? (
         <>
           <input
             ref={inputRef}
@@ -100,8 +124,8 @@ export function ImageActions({
           <button
             type="button"
             className="icon-btn"
-            aria-label={copy.imageEdit.replace}
-            title={copy.imageEdit.replace}
+            aria-label={replaceText}
+            title={replaceText}
             disabled={disabled || uploading}
             onClick={() => inputRef.current?.click()}
           >
@@ -149,11 +173,14 @@ export function ImageActions({
   )
 }
 
-/** 虚线空位：单击选图，上传后交给调用方落字段。 */
-function ImagePickBox({
+/** 虚线空位：单击选图或选视频，上传后交给调用方落字段。 */
+export function MediaPickBox({
   line,
   id,
+  kind = 'image',
   onUploaded,
+  onPick,
+  uploading: uploadingOutside,
   accept = IMAGE_ACCEPT,
   label,
   dataEdit,
@@ -162,7 +189,10 @@ function ImagePickBox({
 }: {
   line: string
   id: string
-  onUploaded: (file: string) => void
+  kind?: MediaKind
+  onUploaded?: (file: string) => void
+  onPick?: (file: File) => void
+  uploading?: boolean
   accept?: string
   label?: string
   dataEdit?: string
@@ -170,7 +200,11 @@ function ImagePickBox({
   busy?: boolean
 }) {
   const copy = useCopy()
-  const { inputRef, uploading, choose } = useSingleImageUpload(line, id, copy, onUploaded)
+  const { inputRef, uploading: uploadingInside, choose } = useSingleMediaUpload(line, id, copy, kind, onUploaded, onPick)
+  const uploading = uploadingOutside ?? uploadingInside
+  const uploadingText = kind === 'video' ? copy.douyin.uploading : copy.imageEdit.uploading
+  const pickText = label ?? (kind === 'video' ? copy.douyin.uploadVideo : copy.imageEdit.pick)
+  const hintText = kind === 'video' ? copy.douyin.cutHint : accept.includes('gif') ? copy.imageEdit.hintGif : copy.imageEdit.hint
 
   return (
     <>
@@ -183,8 +217,8 @@ function ImagePickBox({
         onClick={() => inputRef.current?.click()}
       >
         <DESK_MARK.upload aria-hidden />
-        <span className="image-pick-label">{uploading ? copy.imageEdit.uploading : (label ?? copy.imageEdit.pick)}</span>
-        <span className="image-pick-hint">{accept.includes('gif') ? copy.imageEdit.hintGif : copy.imageEdit.hint}</span>
+        <span className="image-pick-label">{uploading ? uploadingText : pickText}</span>
+        <span className="image-pick-hint">{hintText}</span>
       </button>
     </>
   )
@@ -299,7 +333,6 @@ export function ImageField({
   note,
   onNoteChange,
   onNoteCommit,
-  notePrefix,
   label,
   pickLabel,
   ratio,
@@ -327,7 +360,6 @@ export function ImageField({
   note?: string
   onNoteChange?: (text: string) => void
   onNoteCommit?: () => void
-  notePrefix?: string
   /** 有图时图片元素的无障碍名称。 */
   label?: string
   pickLabel?: string
@@ -382,21 +414,9 @@ export function ImageField({
           draggable={false}
         />
       )}
-      <ImageActions
-        line={line}
-        id={id}
-        file={value}
-        onUploaded={onUploaded}
-        accept={accept}
-        onCopy={onCopy}
-        copyDisabled={copyDisabled}
-        onRemove={onRemove}
-        removeLabel={removeLabel ?? copy.imageEdit.remove}
-        disabled={busy}
-      />
     </div>
   ) : (
-    <ImagePickBox
+    <MediaPickBox
       line={line}
       id={id}
       onUploaded={onUploaded}
@@ -413,12 +433,25 @@ export function ImageField({
       style={ratio ? ({ '--image-ratio': ratio } as CSSProperties) : undefined}
     >
       {media}
+      {value ? (
+        <ImageActions
+          line={line}
+          id={id}
+          file={value}
+          onUploaded={onUploaded}
+          accept={accept}
+          onCopy={onCopy}
+          copyDisabled={copyDisabled}
+          onRemove={onRemove}
+          removeLabel={removeLabel ?? copy.imageEdit.remove}
+          disabled={busy}
+        />
+      ) : null}
       {showNote ? (
         <ImageNoteField
           value={note}
           onChange={onNoteChange}
           onCommit={onNoteCommit}
-          prefix={notePrefix}
           className="image-field-note"
         />
       ) : null}

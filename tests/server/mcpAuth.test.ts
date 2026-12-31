@@ -51,6 +51,6 @@ test('纯空白环境变量按未设置处理，不覆盖已保存的令牌', ()
 test('stdio 桥接只读取服务端已经保存的令牌，不自行生成另一份', () => {
   useConfigDir()
   delete process.env[MCP_TOKEN_ENV]
-  expect(() => mcpToken(false)).toThrow(/请先启动 Onebis MCP 服务/)
+  expect(() => mcpToken(false)).toThrow(/请先启动 onebis MCP 服务/)
   expect(readToken('mcp')).toBe('')
 })

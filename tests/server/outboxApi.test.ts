@@ -59,9 +59,7 @@ test('X 列表带手记来源，详情无仓库路径', () => {
   expect(one.body.length > 0).toBeTruthy()
   const check = JSON.parse(api('/api/x/01/readiness')?.body ?? '{}') as { exportReady: boolean; items: { id: string; done: boolean }[] }
   expect(check.items.map((item) => item.id)).toEqual(['body'])
-  const std = JSON.parse(api('/api/x/standards')?.body ?? '{}') as { files: unknown[] }
-  // standards 只从 <content>/<line>/成稿标准.md 读，examples 里没有，所以返回空。
-  expect(Array.isArray(std.files)).toBe(true)
+  expect(api('/api/x/standards')?.status).toBe(404)
 })
 
 test('知乎列表与详情读结构稿，定位与模板不设页', () => {
@@ -86,7 +84,7 @@ test('知乎列表与详情读结构稿，定位与模板不设页', () => {
   const check = JSON.parse(api('/api/zhihu/01/readiness')?.body ?? '{}') as { exportReady: boolean }
   expect(typeof check.exportReady).toBe('boolean')
   expect(api('/api/zhihu/07')?.status).toBe(404)
-  expect(api('/api/zhihu/standards')?.status).toBe(200)
+  expect(api('/api/zhihu/standards')?.status).toBe(404)
 })
 
 test('少数派列表与详情读结构稿，定位与模板不设页', () => {
@@ -104,7 +102,7 @@ test('少数派列表与详情读结构稿，定位与模板不设页', () => {
   const check = JSON.parse(api('/api/sspai/01/readiness')?.body ?? '{}') as { exportReady: boolean; items: { id: string; done: boolean }[] }
   expect(check.items.map((item) => item.id)).toEqual(['title', 'blocks'])
   expect(typeof check.exportReady).toBe('boolean')
-  expect(api('/api/sspai/standards')?.status).toBe(200)
+  expect(api('/api/sspai/standards')?.status).toBe(404)
 })
 
 test('V2EX、掘金、小众软件读结构稿，即刻读短帖', () => {
@@ -276,11 +274,11 @@ test('小红书进入发布记下稿件日期，不改平台发出日', () => {
     const body = JSON.parse(published?.body ?? '{}') as {
       stage: string
       publishedAt: string | null
-      ship: { xiaohongshu?: { url: string; stats: string } }
+      ship: { xiaohongshu?: { url: string; stats: null } }
     }
     expect(body.stage).toBe('published')
     expect(body.publishedAt).toBe(nowDay(new Date()))
-    expect(body.ship.xiaohongshu).toEqual({ url: '', stats: '' })
+    expect(body.ship.xiaohongshu).toEqual({ url: '', stats: null })
   } finally {
     clearStaged(file)
   }

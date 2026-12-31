@@ -11,6 +11,7 @@ import type { StudioCopy } from '../lib/copy/index.ts'
 import { collectionLabel, isPiecePath, pathChannel } from '../lib/labels.ts'
 import { cn } from '../ui/cn.ts'
 import { dialogPlace, dialogWidth } from '../ui/Dialog.tsx'
+import { fieldControlClass } from '../ui/Input.tsx'
 import { Kbd } from '../ui/Kbd.tsx'
 import { ModalMarker } from '../ui/ModalMarker.tsx'
 import { channelKitPalette } from '../lib/channelKit.ts'
@@ -59,20 +60,9 @@ function pageEntries(copy: StudioCopy, locale: StudioLocale): PaletteEntry[] {
   ]
 }
 
-function articleActions(copy: StudioCopy, pathname: string, focusActive: boolean): PaletteEntry[] {
-  const channel = pathChannel(pathname)
-  const copyLabel =
-    channel === 'douyin' || channel === 'wechat-channels'
-      ? copy.douyin.copyScript
-      : channel === 'wechat'
-        ? copy.wechat.copyFull
-        : channel === 'zhihu'
-          ? copy.outbox.copyRich
-          : channel === 'sspai' || channel === 'v2ex' || channel === 'juejin' || channel === 'appinn'
-            ? copy.outbox.copyMarkdown
-            : copy.outbox.copyBody
+function articleActions(copy: StudioCopy, focusActive: boolean): PaletteEntry[] {
   return [
-    { value: 'copy', label: copyLabel, hint: copy.palette.current, keys: keyFor('copy'), run: () => emitDeskCommand('copy') },
+    { value: 'copy', label: copy.copyFull, hint: copy.palette.current, keys: keyFor('copy'), run: () => emitDeskCommand('copy') },
     { value: 'review', label: copy.palette.approve, hint: copy.palette.current, run: () => emitDeskCommand('review') },
     { value: 'preview', label: copy.palette.preview, hint: copy.palette.current, keys: keyFor('preview'), run: () => emitDeskCommand('preview') },
     { value: 'find', label: copy.search.findPlaceholder, hint: copy.palette.current, keys: keyFor('find'), run: () => emitDeskCommand('find') },
@@ -111,7 +101,7 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
   }, [q])
 
   const groups = useMemo(() => {
-    const actions = onPiece ? articleActions(copy, location.pathname, focusActive) : []
+    const actions = onPiece ? articleActions(copy, focusActive) : []
     const work: PaletteEntry[] = [...(queue?.draft ?? []), ...(queue?.review ?? [])].map((row) => ({
       value: `${row.collection}:${row.id}`,
       label: row.title,
@@ -123,7 +113,7 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
     if (work.length > 0) next.push({ value: copy.palette.pieces, items: work })
     next.push({ value: copy.palette.pages, items: pageEntries(copy, locale) })
     return next
-  }, [onPiece, location.pathname, queue, copy, locale, focusActive])
+  }, [onPiece, queue, copy, locale, focusActive])
 
   const filtered = useMemo(() => filterGroups(groups, q), [groups, q])
 
@@ -192,7 +182,7 @@ export function CommandPalette({ queue }: { queue: QueuePayload | null }) {
             <Autocomplete.Input
               placeholder={copy.palette.placeholder}
               aria-label={copy.palette.placeholder}
-              className="mb-2 h-10 w-full rounded-track border border-line-strong bg-surface px-2.5 text-base"
+              className={cn(fieldControlClass, 'mb-2 h-10 w-full')}
             />
             <Autocomplete.List className="scroll-fade-y max-h-[50vh] overflow-auto">
               {(group: PaletteGroup) => (

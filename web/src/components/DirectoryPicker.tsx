@@ -94,7 +94,7 @@ export function DirectoryPicker({ open, onOpenChange, initialPath, onConfirm }: 
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="row-btn flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted hover:bg-hover disabled:opacity-40"
+                className="row-btn flex items-center gap-1.5 rounded-track px-2 py-1 text-sm text-muted hover:bg-hover disabled:opacity-40"
                 onClick={() => parent && setCurrent(parent)}
                 disabled={!parent || loading}
               >

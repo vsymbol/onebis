@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { test, expect } from 'vitest'
 import { markdownH2Pages, markdownH2Sections, markdownSectionText } from '../../src/core/markdownDoc.ts'
+import { PLATFORM_MATERIALS } from '../../src/core/platformMaterials/index.ts'
 import { Markdown } from '../../web/src/components/MdRead.tsx'
 
 function html(text: string): string {
@@ -53,4 +54,25 @@ test('按二级标题切原文，空节略过', () => {
 
 test('二级标题下的原文保留列表编号', () => {
   expect(markdownSectionText('# t\n\n## 读者问题\n\n1. 甲\n2. 乙\n\n## 下\n', '读者问题')).toBe('1. 甲 2. 乙')
+})
+
+test('脚注引用保留锚点与计数属性，页面可跳转', () => {
+  const rendered = html('正文[^1] 再引[^1]\n\n[^1]: [来源](https://example.com/source)')
+  expect(rendered).toContain('data-footnote-ref="true"')
+  expect(rendered).toContain('id="user-content-fnref-1"')
+  expect(rendered).toContain('href="#user-content-fn-1"')
+  expect(rendered).toContain('data-footnote-backref=""')
+  expect(rendered).toContain('href="https://example.com/source"')
+  expect(rendered).toContain('target="_blank"')
+})
+
+test('十六个平台的定位与规则脚注全部渲染，不残留脚注标记', () => {
+  for (const [line, material] of Object.entries(PLATFORM_MATERIALS)) {
+    for (const text of [material.positioning, material.rules]) {
+      const rendered = html(text)
+      expect(rendered, line).not.toContain('[^')
+      expect(rendered, line).toContain('data-footnotes="true"')
+      expect(rendered, line).toContain('data-footnote-ref="true"')
+    }
+  }
 })

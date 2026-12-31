@@ -10,7 +10,7 @@ import {
   type PreviewScene,
   type PublishField,
 } from '../../src/core/platformContent.ts'
-import { settleLayout } from './motion.ts'
+import { settleLaunch, settleLayout } from './motion.ts'
 import { e2eOrigin } from './origin.ts'
 
 const FIXED_TIME = '2026-12-04T12:00:00+08:00'
@@ -26,6 +26,7 @@ const DECLARATION = '厂商提供产品或服务'
 const WEBSITE_URL = 'https://example.com/parity'
 const PRICE = '免费'
 const TOPIC = '效率'
+const CHANNELS_STATS = { capturedAt: '2026-12-04', metrics: { like: 514, share: 1410, love: 399, comment: 39, friendFollow: 6 } }
 const LOCATION = '杭州'
 const NODE = '程序员'
 const FEEDBACK_COPY = {
@@ -39,17 +40,21 @@ const LANDSCAPE_VIDEO_PATH = path.resolve(import.meta.dirname, '../fixtures/prev
 
 type WebBlockMetric = { fontSize: number; lineHeight: number; marginTop?: number; marginBottom?: number; paddingTop?: number; paddingBottom?: number }
 
-const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, {
+type WebGeometryBaseline = {
   rootWidth: number
   titleWidth?: number
   titleFontSize: number
   titleLineHeight: number
+  titleFontWeight?: number
   bodyFontSize?: number
   bodyLineHeight?: number
   coverWidth?: number
   coverHeight?: number
-  typography?: { p?: WebBlockMetric; h3?: WebBlockMetric; caption?: WebBlockMetric }
-}>>> = {
+  typography?: { p?: WebBlockMetric; h3?: WebBlockMetric; figure?: WebBlockMetric; caption?: WebBlockMetric }
+}
+
+// 宽屏桌面预览（屏幕宽度 >1100px）按真实站点的桌面文章规格核对。
+const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, WebGeometryBaseline>>> = {
   sspai: {
     detail: {
       rootWidth: 728,
@@ -61,6 +66,7 @@ const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, {
       typography: {
         p: { fontSize: 17, lineHeight: 30.6, marginBottom: 32 },
         h3: { fontSize: 24, lineHeight: 33.6, paddingTop: 16, marginBottom: 32 },
+        figure: { fontSize: 17, lineHeight: 30.6, marginTop: 0, marginBottom: 32 },
         caption: { fontSize: 13, lineHeight: 23.4, marginTop: 8 },
       },
     },
@@ -113,6 +119,148 @@ const WEB_GEOMETRY: Record<string, Partial<Record<PreviewScene, {
     feed: { rootWidth: 806, titleFontSize: 22, titleLineHeight: 30.8, coverWidth: 300, coverHeight: 200 },
   },
 }
+
+// 窄右栏预览（1716 视口下屏幕宽 406px）按真实站点移动断点核对：少数派 767、掘金 600、小众软件 480。
+const WEB_NARROW_GEOMETRY: Record<string, Partial<Record<PreviewScene, WebGeometryBaseline>>> = {
+  sspai: {
+    detail: {
+      rootWidth: 406,
+      titleFontSize: 28,
+      titleLineHeight: 39.2,
+      titleFontWeight: 500,
+      bodyFontSize: 15,
+      bodyLineHeight: 27,
+      coverWidth: 406,
+      coverHeight: 304.5,
+      typography: {
+        p: { fontSize: 15, lineHeight: 27, marginBottom: 24 },
+        h3: { fontSize: 20, lineHeight: 28, marginBottom: 24 },
+        figure: { fontSize: 15, lineHeight: 27, marginTop: 24, marginBottom: 24 },
+      },
+    },
+    feed: { rootWidth: 382, titleFontSize: 18, titleLineHeight: 28, coverWidth: 104, coverHeight: 78 },
+  },
+  v2ex: {
+    detail: {
+      rootWidth: 406,
+      titleFontSize: 24,
+      titleLineHeight: 36,
+      bodyFontSize: 15,
+      bodyLineHeight: 22.5,
+      typography: {
+        p: { fontSize: 15, lineHeight: 22.5, marginBottom: 14 },
+        h3: { fontSize: 15, lineHeight: 21.75, marginTop: 0, marginBottom: 8 },
+      },
+    },
+    'node-list': { rootWidth: 406, titleFontSize: 15, titleLineHeight: 20.8 },
+  },
+  juejin: {
+    detail: {
+      rootWidth: 406,
+      titleFontSize: 24,
+      titleLineHeight: 31.44,
+      bodyFontSize: 16,
+      bodyLineHeight: 28,
+      typography: {
+        p: { fontSize: 16, lineHeight: 28, marginBottom: 10 },
+        h3: { fontSize: 20, lineHeight: 28, marginBottom: 10, paddingBottom: 5 },
+      },
+    },
+    feed: { rootWidth: 406, titleFontSize: 16, titleLineHeight: 24, coverWidth: 104, coverHeight: 78 },
+  },
+  appinn: {
+    detail: {
+      rootWidth: 406,
+      titleFontSize: 20,
+      titleLineHeight: 28,
+      bodyFontSize: 18,
+      bodyLineHeight: 27,
+      typography: {
+        p: { fontSize: 18, lineHeight: 27, marginBottom: 25 },
+        h3: { fontSize: 20, lineHeight: 28, marginBottom: 15 },
+      },
+    },
+    feed: { rootWidth: 406, titleFontSize: 22, titleLineHeight: 30.8, coverWidth: 370, coverHeight: 246.7 },
+  },
+}
+
+type WebGeometry = {
+  rootWidth: number
+  title?: { width: number; height: number; fontSize: number; lineHeight: number; fontWeight: number }
+  body?: { width: number; height: number; fontSize: number; lineHeight: number }
+  cover?: { width: number; height: number; fontSize: number; lineHeight: number }
+  p?: WebBlockMetric
+  h3?: WebBlockMetric
+  figure?: WebBlockMetric
+  caption?: WebBlockMetric
+}
+
+async function readWebGeometry(root: Locator): Promise<WebGeometry> {
+  return root.evaluate((element) => {
+    const title = element.querySelector<HTMLElement>('.platform-title')
+    const body = element.querySelector<HTMLElement>('.outbox-block-body')
+    const cover = element.querySelector<HTMLElement>('.platform-feed-cover, .article-cover')
+    const read = (node: HTMLElement | null) => {
+      if (!node) return undefined
+      const style = getComputedStyle(node)
+      const rect = node.getBoundingClientRect()
+      return { width: rect.width, height: rect.height, fontSize: Number.parseFloat(style.fontSize), lineHeight: Number.parseFloat(style.lineHeight) }
+    }
+    const readBlock = (selector: string) => {
+      const node = element.querySelector<HTMLElement>(selector)
+      if (!node) return undefined
+      const style = getComputedStyle(node)
+      return {
+        fontSize: Number.parseFloat(style.fontSize),
+        lineHeight: Number.parseFloat(style.lineHeight),
+        marginTop: Number.parseFloat(style.marginTop),
+        marginBottom: Number.parseFloat(style.marginBottom),
+        paddingTop: Number.parseFloat(style.paddingTop),
+        paddingBottom: Number.parseFloat(style.paddingBottom),
+      }
+    }
+    return {
+      rootWidth: element.getBoundingClientRect().width,
+      title: title ? { ...read(title)!, fontWeight: Number(getComputedStyle(title).fontWeight) } : undefined,
+      body: read(body),
+      cover: read(cover),
+      p: readBlock('.outbox-block-body > p'),
+      h3: readBlock('.outbox-block-body h3'),
+      figure: readBlock('.outbox-block-body figure'),
+      caption: readBlock('.outbox-block-body figcaption'),
+    }
+  })
+}
+
+function expectWebGeometry(geometry: WebGeometry, expected: WebGeometryBaseline, label: string): void {
+  const assertMetric = (actual: number | undefined, target: number, field: string) => {
+    expect(actual, `${label} ${field}`).toBeDefined()
+    expect(Math.abs((actual ?? 0) - target), `${label} ${field}：实际 ${actual}，目标 ${target}`).toBeLessThanOrEqual(2)
+  }
+  const assertBlock = (actual: WebBlockMetric | undefined, target: WebBlockMetric | undefined, field: string) => {
+    if (!target) return
+    assertMetric(actual?.fontSize, target.fontSize, `${field}字号`)
+    assertMetric(actual?.lineHeight, target.lineHeight, `${field}行高`)
+    if (target.marginTop !== undefined) assertMetric(actual?.marginTop, target.marginTop, `${field}上间距`)
+    if (target.marginBottom !== undefined) assertMetric(actual?.marginBottom, target.marginBottom, `${field}下间距`)
+    if (target.paddingTop !== undefined) assertMetric(actual?.paddingTop, target.paddingTop, `${field}上内边距`)
+    if (target.paddingBottom !== undefined) assertMetric(actual?.paddingBottom, target.paddingBottom, `${field}下内边距`)
+  }
+  expect(geometry.rootWidth, `${label} 内容栏宽度`).toBeCloseTo(expected.rootWidth, 0)
+  if (expected.titleWidth !== undefined) assertMetric(geometry.title?.width, expected.titleWidth, '标题宽度')
+  assertMetric(geometry.title?.fontSize, expected.titleFontSize, '标题字号')
+  assertMetric(geometry.title?.lineHeight, expected.titleLineHeight, '标题行高')
+  if (expected.titleFontWeight !== undefined) assertMetric(geometry.title?.fontWeight, expected.titleFontWeight, '标题字重')
+  if (expected.bodyFontSize !== undefined) assertMetric(geometry.body?.fontSize, expected.bodyFontSize, '正文字号')
+  if (expected.bodyLineHeight !== undefined) assertMetric(geometry.body?.lineHeight, expected.bodyLineHeight, '正文行高')
+  if (expected.coverWidth !== undefined) assertMetric(geometry.cover?.width, expected.coverWidth, '封面宽度')
+  if (expected.coverHeight !== undefined) assertMetric(geometry.cover?.height, expected.coverHeight, '封面高度')
+  assertBlock(geometry.p, expected.typography?.p, '段落')
+  assertBlock(geometry.h3, expected.typography?.h3, '三级标题')
+  assertBlock(geometry.figure, expected.typography?.figure, '配图')
+  assertBlock(geometry.caption, expected.typography?.caption, '图注')
+}
+
 const IMAGE_PATH = path.resolve(import.meta.dirname, '../../examples/xiaohongshu/items/01/assets/01-1.png')
 const EVIDENCE_ROOT = path.resolve(import.meta.dirname, '../../.tmp/parity/actual')
 const GEOMETRY_PATH = path.join(EVIDENCE_ROOT, 'geometry.json')
@@ -145,6 +293,7 @@ type SceneEvidence = {
   }
   geometry?: unknown
   webGeometry?: unknown
+  webNarrowGeometry?: unknown
   desktopScreenshot?: string
   evidenceLevel?: '实测几何' | '关键节点已按真机换算比对' | '截图比例，待真机确认'
   feedbackActions?: number
@@ -588,25 +737,46 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
     await expect(root.locator('.preview-author-name, .film-phone-author-name').first(), `${line}/${scene} 应绑定测试账号`).toHaveText('预览测试账号')
   }
   if (line === 'douyin') {
-    await expect(root.locator('.film-phone-account')).toHaveText('@预览测试账号')
+    await expect(root.locator('.film-phone-account')).toContainText('@预览测试账号')
   }
   if (line === 'wechat' && scene === 'share') {
     await expect(root.locator('.share-from')).toContainText('预览测试账号')
   }
   if (line === 'zhihu' && scene === 'feed') {
     await expect(root.locator('.zhihu-feed-channels').getByRole('button', { name: '推荐', exact: true })).toHaveAttribute('data-active', 'true')
-    const channelLefts = await root.locator('.zhihu-feed-channels .preview-action-text').evaluateAll((nodes) => nodes.slice(0, 6).map((node) => node.getBoundingClientRect().left))
+    const channelLefts = await root.locator('.zhihu-feed-channels .preview-action-text').evaluateAll((nodes) => nodes.slice(0, 7).map((node) => node.getBoundingClientRect().left))
     const screen = await root.evaluate((node: HTMLElement) => {
       const rect = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
       return { left: rect.left, width: rect.width }
     })
-    const nativeLefts = [16, 66, 116, 166, 216, 266]
+    const nativeLefts = [16, 66, 116, 166, 216, 266, 313]
     channelLefts.forEach((left, index) => {
       expectNativeMetric(left - screen.left, screen.width, nativeLefts[index], `知乎频道 ${index + 1} 左缘`)
     })
-    await expect(root.locator('.zhihu-search-field')).toBeVisible()
+    const searchBox = root.locator('.zhihu-search-box')
+    await expect(searchBox).toBeVisible()
+    const searchBoxBox = await searchBox.boundingBox()
+    const searchBoxSize = await searchBox.evaluate((node: HTMLElement) => {
+      const style = getComputedStyle(node)
+      return { border: style.borderTopColor, borderWidth: Number.parseFloat(style.borderTopWidth) }
+    })
+    expect(searchBoxBox).toBeTruthy()
+    expectNativeMetric(searchBoxBox!.height, screen.width, 40, '知乎信息流搜索框外框高度')
+    expect(searchBoxSize.border, '知乎信息流搜索框外框应为知乎蓝').toBe('rgb(23, 114, 246)')
+    expect(searchBoxSize.borderWidth, '知乎信息流搜索框外框应有描边').toBeGreaterThanOrEqual(1)
+    const searchField = root.locator('.zhihu-search-field')
+    await expect(searchField).toBeVisible()
+    const searchFieldBox = await searchField.boundingBox()
+    const searchSubmitBox = await root.locator('.zhihu-search-submit').boundingBox()
+    expect(searchFieldBox).toBeTruthy()
+    expect(searchSubmitBox).toBeTruthy()
+    expectNativeMetric(searchFieldBox!.height, screen.width, 30, '知乎信息流搜索框高度')
+    expectNativeMetric(searchSubmitBox!.width, screen.width, 56, '知乎信息流搜索按钮宽度')
+    expectNativeMetric(searchSubmitBox!.height, screen.width, 30, '知乎信息流搜索按钮高度')
     await expect(root.locator('.preview-author time')).toHaveCount(0)
     await expect(root.locator('.preview-actions-answer .preview-action-button')).toHaveCount(3)
+    const underlineColor = await root.locator('.zhihu-feed-channels [data-active="true"]').evaluate((node) => getComputedStyle(node, '::after').backgroundColor)
+    expect(underlineColor, '知乎信息流选中频道下划线应为黑色').toBe('rgb(18, 18, 18)')
     const tabs = sceneContainer(root.page(), line, scene).locator('.zhihu-main-tabs')
     await expect(tabs.getByRole('button')).toHaveCount(5)
     await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '看山', '消息', '我的'])
@@ -626,11 +796,28 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       await expect(root.locator('.preview-time')).toHaveText('11月20日')
       const authorBox = await root.locator('.wechat-message-open > .preview-author').evaluate((node: HTMLElement) => {
         const style = getComputedStyle(node)
-        return { display: style.display, paddingLeft: style.paddingLeft, paddingRight: style.paddingRight }
+        return {
+          display: style.display,
+          paddingLeft: Number.parseFloat(style.paddingLeft),
+          paddingRight: Number.parseFloat(style.paddingRight),
+          screenWidth: (node.closest('.device-screen') as HTMLElement).getBoundingClientRect().width,
+        }
       })
       expect(authorBox.display).toBe('grid')
-      expect(authorBox.paddingLeft).toBe('16px')
-      expect(authorBox.paddingRight).toBe('16px')
+      expectNativeMetric(authorBox.paddingLeft, authorBox.screenWidth, 12, '微信消息列表作者区内边距')
+      expectNativeMetric(authorBox.paddingRight, authorBox.screenWidth, 12, '微信消息列表作者区内边距')
+      const avatarSize = await root.locator('.preview-avatar').evaluate((node: HTMLElement) => node.getBoundingClientRect().width)
+      expectNativeMetric(avatarSize, authorBox.screenWidth, 28, '微信消息列表作者头像')
+      const titleBox = await root.locator('.wechat-message-title').evaluate((node: HTMLElement) => {
+        const style = getComputedStyle(node)
+        return {
+          fontSize: Number.parseFloat(style.fontSize),
+          paddingLeft: Number.parseFloat(style.paddingLeft),
+          screenWidth: (node.closest('.device-screen') as HTMLElement).getBoundingClientRect().width,
+        }
+      })
+      expectNativeMetric(titleBox.fontSize, titleBox.screenWidth, 17, '微信消息列表标题字号')
+      expectNativeMetric(titleBox.paddingLeft, titleBox.screenWidth, 16, '微信消息列表标题内边距')
       const nav = root.page().locator('.wechat-native-nav')
       const back = nav.locator('[data-preview-action="wechat-back"]')
       await expect(back).toBeVisible()
@@ -662,6 +849,9 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
     } else if (scene === 'home') {
       await visible('.wechat-home-profile .preview-avatar')
       await expect(root.locator('.wechat-home-profile .preview-author-name')).toHaveText('预览测试账号')
+      await expect(root.locator('.wechat-home-job')).toHaveText('软件工程师')
+      await expect(root.locator('.wechat-home-region')).toHaveText('上海')
+      await expect(root.locator('.wechat-home-bio')).toHaveText('专注产品与工程实践的作者')
       await expect(root.locator('.home-feed-tabs .preview-action-text')).toHaveText(['全部', '贴图', '文章'])
       const homeActions = await root.locator('.wechat-home-actions button').evaluateAll((nodes) => nodes.map((node) => {
         const rect = node.getBoundingClientRect()
@@ -711,6 +901,17 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       await expect(root.getByRole('button', { name: '在看', exact: true })).toBeVisible()
       const articleLabels = await root.locator('.wechat-article-action-group .preview-action-button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))
       expect(articleLabels, '公众号文章底栏顺序应为 赞/分享/在看').toEqual(['赞', '分享', '在看'])
+      await expect(root.locator('[data-preview-action="wechat-like"] [data-preview-icon="channels-thumb"]'), '公众号正文赞应为微信拇指').toBeVisible()
+      await expect(root.locator('[data-preview-action="wechat-share"] [data-preview-icon="channels-share"]'), '公众号正文分享应为微信弧形转发箭头').toBeVisible()
+      await expect(root.locator('[data-preview-action="wechat-wow"] [data-preview-icon="channels-heart"]'), '公众号正文在看应为微信心形').toBeVisible()
+      await expect(root.locator('.wechat-article-action-group svg.lucide'), '公众号正文底栏不应混用通用图标').toHaveCount(0)
+      const articleAction = await root.locator('.wechat-article-action-group svg').first().evaluate((node: SVGElement) => {
+        const rect = node.getBoundingClientRect()
+        const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+        return { width: rect.width, stroke: Number.parseFloat(getComputedStyle(node).strokeWidth), screenWidth: screen.width }
+      })
+      expectNativeMetric(articleAction.width, articleAction.screenWidth, 26, '公众号正文底栏图标盒')
+      expect(Math.abs(articleAction.stroke * 360 / articleAction.screenWidth - 1.4), `公众号正文底栏图标描边应为 1.4dp：${JSON.stringify(articleAction)}`).toBeLessThanOrEqual(0.2)
     } else {
       await visible('.share-title')
       await visible('.share-from .channel-mark')
@@ -721,8 +922,9 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
   }
 
   if (line === 'douyin' || line === 'wechat-channels') {
-    await visible('.film-phone-title')
-    await visible('.film-phone-time')
+    await visible('.film-phone-desc')
+    if (scene === 'detail') await visible('.film-phone-time')
+    else await expect(root.locator('.film-phone-time')).toBeHidden()
     await visible(line === 'douyin' ? '.film-phone-account' : '.film-phone-bar .film-phone-author')
     // 抖音另有头像加号和音乐唱片，不计入四个互动动作；视频号底栏正好四个动作。
     await expect(root.locator('.film-phone-actions .film-action')).toHaveCount(4)
@@ -752,12 +954,18 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       await visible('.wechat-pic-nav')
       await expect(root.locator('.wechat-pic-nav .preview-author')).toHaveCount(0)
       await expect(root.locator('.wechat-pic-account .preview-author-name')).toHaveText('预览测试账号')
-      await expect.poll(() => root.locator('.wechat-pic-account .preview-author-name').evaluate((node: HTMLElement) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       await expect(root.locator('.wechat-pic-actions .preview-comment-entry')).toHaveCount(0)
       await expect(root.locator('[data-preview-action="wxp-save"]')).toHaveCount(0)
-      const bodyStyle = await root.locator('.outbox-preview-text').evaluate((node: HTMLElement) => ({ fontSize: Number.parseFloat(getComputedStyle(node).fontSize), lineHeight: Number.parseFloat(getComputedStyle(node).lineHeight) }))
-      expect(bodyStyle.fontSize).toBe(16)
-      expect(bodyStyle.lineHeight / bodyStyle.fontSize).toBeCloseTo(1.75, 1)
+      const bodyStyle = await root.locator('.outbox-preview-text').evaluate((node: HTMLElement) => {
+        const style = getComputedStyle(node)
+        return {
+          fontSize: Number.parseFloat(style.fontSize),
+          lineHeight: Number.parseFloat(style.lineHeight),
+          screenWidth: (node.closest('.device-screen') as HTMLElement).getBoundingClientRect().width,
+        }
+      })
+      expectNativeMetric(bodyStyle.fontSize, bodyStyle.screenWidth, 16, '微信图片消息正文字号')
+      expectNativeMetric(bodyStyle.lineHeight, bodyStyle.screenWidth, 24, '微信图片消息正文行高')
       const image = root.locator('.image-carousel-slide img').first()
       await image.evaluate((node: HTMLImageElement) => node.complete ? undefined : new Promise<void>((resolve) => { node.onload = () => resolve(); node.onerror = () => resolve() }))
       const imageBox = await image.boundingBox()
@@ -768,6 +976,18 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       expect(imageBox!.height / imageBox!.width, '微信图片详情应使用 3:4 展示槽位').toBeCloseTo(4 / 3, 1)
       const labels = await root.locator('.wechat-pic-action-group .preview-action-button').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')))
       expect(labels).toEqual(['赞', '分享', '喜欢', '评论'])
+      await expect(root.locator('[data-preview-action="wxp-share"] [data-preview-icon="channels-share"]'), '公众号贴图分享应为微信弧形转发箭头').toBeVisible()
+      await expect(root.locator('[data-preview-action="wxp-like"] [data-preview-icon="channels-thumb"]'), '公众号贴图赞应为微信拇指').toBeVisible()
+      await expect(root.locator('[data-preview-action="wxp-love"] [data-preview-icon="channels-heart"]'), '公众号贴图喜欢应为微信心形').toBeVisible()
+      await expect(root.locator('[data-preview-action="wxp-comments"] [data-preview-icon="channels-comment"]'), '公众号贴图评论应为微信气泡').toBeVisible()
+      await expect(root.locator('.wechat-pic-action-group svg.lucide'), '公众号贴图底栏不应混用通用图标').toHaveCount(0)
+      const picAction = await root.locator('.wechat-pic-action-group svg').first().evaluate((node: SVGElement) => {
+        const rect = node.getBoundingClientRect()
+        const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+        return { width: rect.width, stroke: Number.parseFloat(getComputedStyle(node).strokeWidth), screenWidth: screen.width }
+      })
+      expectNativeMetric(picAction.width, picAction.screenWidth, 28, '公众号贴图底栏图标盒')
+      expect(Math.abs(picAction.stroke * 360 / picAction.screenWidth - 1.4), `公众号贴图底栏图标描边应为 1.4dp：${JSON.stringify(picAction)}`).toBeLessThanOrEqual(0.2)
       const footerGeometry = await root.locator('.wechat-pic-actions').evaluate((node: HTMLElement) => {
         const rect = node.getBoundingClientRect()
         const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
@@ -781,6 +1001,17 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       expect(footerGeometry.accountRight).toBeLessThanOrEqual(footerGeometry.actionsLeft + 1)
       const follow = root.locator('.wechat-pic-follow')
       await expect(follow).toHaveAttribute('aria-pressed', 'false')
+      await expect(follow).toHaveText('+关注')
+      const picFollow = await follow.evaluate((node: HTMLElement) => {
+        const rect = node.getBoundingClientRect()
+        const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+        const style = getComputedStyle(node)
+        return { height: rect.height, radius: Number.parseFloat(style.borderTopLeftRadius), background: style.backgroundColor, color: style.color, screenWidth: screen.width }
+      })
+      expectNativeMetric(picFollow.height, picFollow.screenWidth, 20, '公众号贴图关注胶囊高度')
+      expect(Math.abs(picFollow.radius * 360 / picFollow.screenWidth - 4.5), `公众号贴图关注胶囊圆角应为 4.5dp：${JSON.stringify(picFollow)}`).toBeLessThanOrEqual(0.4)
+      expect(picFollow.background, '公众号贴图关注胶囊应为 #58BE6A 绿底').toBe('rgb(88, 190, 106)')
+      expect(picFollow.color, '公众号贴图关注胶囊应为白字').toBe('rgb(255, 255, 255)')
       await follow.click()
       await expect(follow).toHaveAttribute('aria-pressed', 'true')
       await follow.click()
@@ -793,7 +1024,8 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '市集', '消息', '我'])
       await expectMainTabsAtBottom(line, scene, root)
       const container = sceneContainer(root.page(), line, scene)
-      await expect(container.locator('.note-feed-channels').getByRole('button')).toHaveCount(2)
+      await expect(container.locator('.note-feed-channels').getByRole('button')).toHaveCount(3)
+      await expect(container.locator('.note-feed-channels .preview-action-text')).toHaveText(['关注', '发现', '上海'])
       await expect(container.locator('.note-category-tabs')).toHaveCount(0)
     }
     if (savedFields.has('images')) await visible(scene === 'detail' ? '.image-carousel-track img' : '.platform-feed-cover')
@@ -838,6 +1070,16 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       const tabs = container.locator('.jike-main-tabs')
       await expect(tabs.getByRole('button')).toHaveCount(5)
       await expect(tabs.locator('.preview-action-text')).toHaveText(['动态', '发现', '即刻镇', '通知', '我'])
+      await expect(tabs.locator('[data-preview-icon="jike-timeline"]'), '即刻动态应为实心人像').toBeVisible()
+      await expect(tabs.locator('[data-preview-icon="jike-town"]')).toBeVisible()
+      await expect(tabs.locator('[data-preview-icon="jike-notice"]'), '即刻通知应为线框气泡').toBeVisible()
+      await expect(tabs.locator('svg.lucide-users, svg.lucide-bell')).toHaveCount(0)
+      const jikeTabColors = await tabs.getByRole('button').evaluateAll((nodes) => nodes.map((node) => ({
+        icon: getComputedStyle(node).color,
+        label: getComputedStyle(node.querySelector('.preview-action-text') as HTMLElement).color,
+      })))
+      expect(jikeTabColors.every((item) => item.icon === 'rgb(51, 51, 51)'), `即刻底栏图标应为 #333：${JSON.stringify(jikeTabColors)}`).toBe(true)
+      expect(jikeTabColors.every((item) => item.label === 'rgb(128, 128, 128)'), `即刻底栏标签应为 #808080：${JSON.stringify(jikeTabColors)}`).toBe(true)
       await expect(container.locator('[data-preview-action="jike-post-compose"]')).toBeVisible()
       await expect(root.locator('.social-actions [data-preview-action="jike-更多"]')).toBeVisible()
       await expect(root.locator('.jike-detail-reply')).toHaveCount(0)
@@ -849,6 +1091,18 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
       await expect(root.locator('.jike-detail-reply')).toBeVisible()
       await expect(root.locator('.jike-detail-reply .preview-comment-entry')).toHaveText(copyZh.platformPreview.jikeReplyTo('预览测试账号'))
       await expect(root.locator('[data-preview-action="jike-send-reply"]')).toHaveText(copyZh.platformPreview.sendReply)
+      const jikeReplyStyles = await root.locator('.jike-detail-reply').evaluate((node: HTMLElement) => {
+        const input = node.querySelector('.preview-comment-entry') as HTMLElement
+        const send = node.querySelector('.jike-reply-send') as HTMLElement
+        const read = (element: HTMLElement) => {
+          const style = getComputedStyle(element)
+          return { background: style.backgroundColor, radius: style.borderRadius, color: style.color, fontWeight: style.fontWeight }
+        }
+        return { barBorderTop: getComputedStyle(node).borderTopWidth, input: read(input), send: read(send) }
+      })
+      expect(jikeReplyStyles.barBorderTop, '即刻详情回复条为无顶边的白底通栏').toBe('0px')
+      expect(jikeReplyStyles.input, '即刻回复输入应为透明扁平占位').toMatchObject({ background: 'rgba(0, 0, 0, 0)', radius: '0px', color: 'rgb(191, 191, 191)', fontWeight: '400' })
+      expect(jikeReplyStyles.send, '即刻发送应为灰字无底色').toMatchObject({ background: 'rgba(0, 0, 0, 0)', radius: '0px', color: 'rgb(128, 128, 128)', fontWeight: '400' })
       await expect(nav.locator('.social-more')).toHaveCount(0)
       const authorMore = root.locator('.preview-author [data-preview-action="jike-author-more"]')
       await expect(authorMore).toBeVisible()
@@ -937,6 +1191,20 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
     })
     expect(actionOrder.dom, `${line} 按钮顺序应对齐官方客户端`).toEqual(actionOrders[line])
     expect(actionOrder.visual, `${line} 按钮视觉顺序应与官方从左到右一致`).toEqual(actionOrders[line])
+    if (line === 'weibo') {
+      await expect(root.locator('[data-preview-action="weibo-转发"] [data-preview-icon="box-share"]'), '微博转发应为方框外跳箭头').toBeVisible()
+      await expect(root.locator('[data-preview-action="weibo-赞"] [data-preview-icon="weibo-like"]'), '微博赞应为红包形按钮').toBeVisible()
+    }
+    if (line === 'jike') {
+      await expect(root.locator('[data-preview-action="jike-转发"] [data-preview-icon="box-share"]'), '即刻转发应为方框外跳箭头').toBeVisible()
+    }
+    if (line === 'bluesky') {
+      await expect(root.locator('[data-preview-action="bluesky-分享"] [data-preview-icon="curved-share"]'), 'Bluesky 分享应为回弯箭头').toBeVisible()
+    }
+    if (line === 'mastodon') {
+      await expect(root.locator('[data-preview-action="mastodon-分享"] [data-preview-icon="curved-share"]'), 'Mastodon 分享应为回弯箭头').toBeVisible()
+      await expect(root.locator('[data-preview-action="mastodon-赞"] svg.lucide-star'), 'Mastodon 赞应为星标').toBeVisible()
+    }
     if (line === 'threads') {
       const rowSpan = await root.locator('.social-actions-threads .social-action').evaluateAll((buttons) => {
         const screen = buttons[0]?.closest('.device-screen')?.getBoundingClientRect()
@@ -1014,8 +1282,12 @@ async function expectSceneStructure(line: Line, scene: PreviewScene, root: Locat
   }
   if (line === 'sspai' && scene === 'detail') {
     await expect(root.locator('.sspai-publish-date')).toHaveText('2026年11月20日')
+    await expect(root.locator('[data-preview-action="article-article-赞"] svg.lucide-zap'), '少数派赞应为闪电').toBeVisible()
+    await expect(root.locator('[data-preview-action="article-article-share"] [data-preview-icon="box-share"]'), '少数派分享应为方框外跳箭头').toBeVisible()
   }
   if (line === 'juejin' && scene === 'detail' && savedFields.has('category')) {
+    await expect(root.locator('[data-preview-action="article-article-收藏"] svg.lucide-star'), '掘金收藏应为星标').toBeVisible()
+    await expect(root.locator('[data-preview-action="article-article-share"] [data-preview-icon="box-share"]'), '掘金分享应为方框外跳箭头').toBeVisible()
     const bodyBox = await root.locator('.outbox-block-body').boundingBox()
     const categoryBox = await root.locator('.juejin-tag-list [data-preview="field.meta.category"]').boundingBox()
     expect(bodyBox && categoryBox, '掘金正文和分类标签应有几何区域').toBeTruthy()
@@ -1071,7 +1343,7 @@ async function readPhoneScale(page: Page, line: Line): Promise<PhoneScaleBaselin
   if (['sspai', 'v2ex', 'juejin', 'appinn'].includes(line)) return null
   return page.locator('.device-phone:visible').first().evaluate((phone) => {
     const screen = phone.querySelector('.device-screen')?.getBoundingClientRect()
-    const title = phone.querySelector<HTMLElement>('.film-phone-title, .feed-card-title, .home-row-title, .phone-title, h1, h2, .platform-title')
+    const title = phone.querySelector<HTMLElement>('.film-phone-desc, .feed-card-title, .home-row-title, .phone-title, h1, h2, .platform-title')
     const icon = phone.querySelector<SVGSVGElement>('.social-actions svg, .film-phone-actions svg, .preview-dock svg, .note-detail-actions svg')
     if (!screen?.width || !title) return null
     const titleRect = title.getBoundingClientRect()
@@ -1113,16 +1385,43 @@ async function expectReadableGeometry(page: Page, line: Line, scene: PreviewScen
     return [...new Set(duplicates)]
   })
   expect(duplicateNames, `${line}/${scene} 同一操作组内不应有重名按钮`).toEqual([])
+  const overlappingActions = await root.evaluate((element) => {
+    const containers = element.querySelectorAll([
+      '.social-nav-actions',
+      '.social-actions',
+      '.preview-actions',
+      '.film-phone-actions',
+      '.note-detail-actions',
+      '.wechat-pic-action-group',
+      '.wechat-article-action-group',
+      '.zhihu-detail-actions',
+    ].join(', '))
+    const issues: string[] = []
+    for (const container of containers) {
+      const buttons = [...container.querySelectorAll<HTMLElement>('button')].filter((button) => {
+        const rect = button.getBoundingClientRect()
+        const style = getComputedStyle(button)
+        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'
+      })
+      const label = (button: HTMLElement) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '按钮'
+      for (let index = 0; index < buttons.length; index += 1) {
+        for (let pair = index + 1; pair < buttons.length; pair += 1) {
+          const a = buttons[index].getBoundingClientRect()
+          const b = buttons[pair].getBoundingClientRect()
+          const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          if (overlapX > 0.5 && overlapY > 0.5) issues.push(`${label(buttons[index])} 与 ${label(buttons[pair])}`)
+        }
+      }
+    }
+    return issues
+  })
+  expect(overlappingActions, `${line}/${scene} 操作按钮不应互相重叠`).toEqual([])
   if (line !== 'douyin' && line !== 'wechat-channels') return
   const overlap = await root.evaluate((element) => {
-    const textElements = element.querySelectorAll<HTMLElement>([
-      '.film-phone-account',
-      '.film-phone-title',
-      '.film-phone-meta',
-      '.film-phone-copy .preview-topics',
-      '.film-phone-copy .preview-location',
-      '.film-phone-time',
-    ].join(', '))
+    // 抖音和视频号把发布说明与话题内联进同一段截断的描述；行内子节点的盒子仍会报告被裁掉的换行碎片，这里直接量描述段本身。
+    const desc = element.querySelector<HTMLElement>('.film-phone-desc')
+    const textElements: HTMLElement[] = [desc, ...element.querySelectorAll<HTMLElement>('.film-phone-copy .preview-location, .film-phone-time')].filter((node): node is HTMLElement => node instanceof HTMLElement)
     const visibleText = { left: Number.POSITIVE_INFINITY, top: Number.POSITIVE_INFINITY, right: 0, bottom: 0 }
     const parts: unknown[] = []
     for (const node of textElements) {
@@ -1179,7 +1478,7 @@ async function collectGeometry(page: Page, line: Line, scene: PreviewScene): Pro
     },
     {
       key: 'title',
-      selector: '.phone-title, .note-preview-copy h2, .outbox-block-preview h2, .film-phone-title, .feed-card-title, .home-row-title, .share-title',
+      selector: '.phone-title, .note-preview-copy h2, .outbox-block-preview h2, .feed-card-title, .home-row-title, .share-title',
     },
     {
       key: 'body',
@@ -1299,12 +1598,10 @@ for (const [line, profile] of platformEntries) {
       throw error
     }
 
-    const kitResponse = await reliableGet(page, `/api/platform-kit/${line}`, { headers: { origin: e2eOrigin() } })
-    expect(kitResponse.ok(), `读取 ${line} 平台资料：HTTP ${kitResponse.status()}`).toBe(true)
-    const kit = await kitResponse.json() as {
-      positioning?: { base?: { name?: string } | null }
-    }
-    const identityName = kit.positioning?.base?.name
+    const accountResponse = await reliableGet(page, `/api/account/${line}`, { headers: { origin: e2eOrigin() } })
+    expect(accountResponse.ok(), `读取 ${line} 平台账号：HTTP ${accountResponse.status()}`).toBe(true)
+    const account = await accountResponse.json() as { name?: string }
+    const identityName = account.name
     report.identityName = identityName || undefined
     expect(identityName, `${line} 测试账号资料应存在`).toBe('预览测试账号')
 
@@ -1328,6 +1625,9 @@ for (const [line, profile] of platformEntries) {
       }
       const json = await response.json() as Record<string, unknown>
       json.publishedAt = publishedAt
+      if (line === 'wechat-channels') {
+        json.ship = { ...(json.ship as Record<string, unknown> | undefined), 'wechat-channels': { url: '', stats: CHANNELS_STATS } }
+      }
       await route.fulfill({ response, json })
     })
 
@@ -1358,8 +1658,14 @@ for (const [line, profile] of platformEntries) {
         if (scene === 'body' || (scene === 'detail' && ['zhihu', 'xiaohongshu', 'weibo'].includes(line))) await expectDockAtBottom(line, root)
         await expectMainTabsAtBottom(line, scene, root)
 
-        if (publicTitle) await expect(root).toContainText(TITLE)
-        else await expect(root).toContainText(BODY)
+        if (profile.shape === 'video') {
+          // 抖音与视频号信息流/详情的视频下方只显示发布说明与话题，短标题只在搜索等入口出现。
+          await expect(root).not.toContainText(TITLE)
+        } else if (publicTitle) {
+          await expect(root).toContainText(TITLE)
+        } else {
+          await expect(root).toContainText(BODY)
+        }
 
         if (scene === 'detail') {
           if (profile.shape === 'article' || profile.shape === 'answer') {
@@ -1493,8 +1799,11 @@ for (const [line, profile] of platformEntries) {
               })
               await expectMainTabsAtBottom(line, scene, root)
             }
-            await expect(root.locator('[data-preview-action="douyin-comments"] svg.lucide-message-circle-more')).toBeVisible()
-            await expect(root.locator('[data-preview-action="douyin-save"] svg.lucide-star')).toBeVisible()
+            await expect(root.locator('[data-preview-action="douyin-like"] [data-preview-icon="douyin-heart"]'), '抖音赞应为实心心形').toBeVisible()
+            await expect(root.locator('[data-preview-action="douyin-comments"] [data-preview-icon="douyin-comment"]'), '抖音评论应为三点镂空圆气泡').toBeVisible()
+            await expect(root.locator('[data-preview-action="douyin-save"] [data-preview-icon="douyin-star"]'), '抖音收藏应为实心五角星').toBeVisible()
+            await expect(root.locator('[data-preview-action="douyin-share"] [data-preview-icon="curved-share"]'), '抖音分享应为回弯箭头').toBeVisible()
+            await expect(root.locator('.film-phone-actions .film-action svg.lucide'), '抖音右侧栏动作图标不应混用通用描边图标').toHaveCount(0)
             const authorFollow = root.locator('.film-phone-rail-avatar')
             await expect(authorFollow).toHaveAttribute('aria-pressed', 'false')
             await authorFollow.click()
@@ -1508,7 +1817,6 @@ for (const [line, profile] of platformEntries) {
               await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.paused)).toBe(!beforePaused)
               expect(await page.evaluate(() => document.activeElement?.closest('[data-edit]')?.getAttribute('data-edit'))).not.toBe('field.cut')
               const fieldTargets = [
-                ['.film-phone-title', 'head.title'],
                 ['.film-phone-meta', 'field.caption'],
                 ['.film-phone-copy .preview-topics', 'field.topics'],
                 ['.film-phone-copy .preview-location', 'field.meta.location'],
@@ -1522,6 +1830,11 @@ for (const [line, profile] of platformEntries) {
           } else {
             await expect(root.locator('.film-channel-tabs')).toHaveCount(scene === 'feed' ? 1 : 0)
             await expect(root.locator('[data-preview-action="channels-pip"]')).toBeVisible()
+            // 视频号底栏按实机：拇指赞、弧形转发箭头、心形喜欢、左下尖尾圆角气泡评论
+            for (const [action, icon] of [['channels-thumb', 'channels-thumb'], ['channels-share', 'channels-share'], ['channels-heart', 'channels-heart'], ['channels-comments', 'channels-comment']] as const) {
+              await expect(root.locator(`[data-preview-action="${action}"] [data-preview-icon="${icon}"]`), `视频号 ${action} 应为真机同款图标`).toBeVisible()
+            }
+            await expect(root.locator('.film-phone-actions svg.lucide'), '视频号底栏不应混用通用图标').toHaveCount(0)
             const channelsBar = await root.evaluate((node: HTMLElement) => {
               const phone = (node.matches('.film-phone') ? node : node.querySelector('.film-phone')) as HTMLElement
               const avatar = phone.querySelector('.film-phone-author-avatar') as HTMLElement
@@ -1566,10 +1879,112 @@ for (const [line, profile] of platformEntries) {
               await expect(root.locator('.film-channel-tabs [data-active="true"]')).toHaveText('推荐')
               await expect(root.locator('[data-preview-action="channels-channel-朋友"] svg')).toBeVisible()
             }
+            // 视频号排版契约：顶栏 44dp、标签 15dp（朋友心形在字后、同字号）、下划线 49.7×1.7dp、
+            // 描述 15/19.5dp 两行截断且发布说明/话题内联、短标题不进描述、底栏 14dp 昵称与 2dp 头像白环、24dp 操作图标。
+            const channelsType = await root.evaluate((node: HTMLElement) => {
+              const phone = (node.matches('.film-phone') ? node : node.querySelector('.film-phone')) as HTMLElement
+              const phoneBox = phone.getBoundingClientRect()
+              const box = (selector: string) => {
+                const el = phone.querySelector(selector)
+                if (!el) return undefined
+                const rect = el.getBoundingClientRect()
+                return {
+                  center: rect.left + rect.width / 2 - phoneBox.left,
+                  bottom: phoneBox.bottom - rect.bottom,
+                  width: rect.width,
+                  height: rect.height,
+                }
+              }
+              const desc = phone.querySelector<HTMLElement>('.film-phone-desc')
+              const descStyle = desc ? getComputedStyle(desc) : undefined
+              const activeTab = phone.querySelector<HTMLElement>('.film-channel-tabs [data-active="true"]')
+              const activeAfter = activeTab ? getComputedStyle(activeTab, '::after') : undefined
+              const friends = phone.querySelector<HTMLElement>('[data-preview-action="channels-channel-朋友"]')
+              const friendsText = friends?.querySelector<HTMLElement>('.preview-action-text')
+              const friendsIcon = friends?.querySelector('svg')
+              const firstTab = phone.querySelector<HTMLElement>('.film-channel-tabs button')
+              const meta = desc?.querySelector<HTMLElement>('.film-phone-meta')
+              const topics = desc?.querySelector<HTMLElement>('.preview-topics')
+              const copy = phone.querySelector<HTMLElement>('.film-phone-copy')
+              const time = phone.querySelector<HTMLElement>('.film-phone-time')
+              const name = phone.querySelector<HTMLElement>('.film-phone-author-name')
+              const avatar = phone.querySelector<HTMLElement>('.film-phone-author-avatar')
+              const tabs = box('.film-channel-tabs')
+              return {
+                screenWidth: phoneBox.width,
+                navHeight: box('.film-detail-nav')?.height,
+                tabsCenter: tabs?.center,
+                tabsFont: firstTab ? parseFloat(getComputedStyle(firstTab).fontSize) : undefined,
+                underlineWidth: activeAfter ? parseFloat(activeAfter.width) : undefined,
+                underlineHeight: activeAfter ? parseFloat(activeAfter.height) : undefined,
+                searchCenter: box('[data-preview-action="channels-feed-search"]')?.center,
+                accountCenter: box('[data-preview-action="channels-feed-account"]')?.center,
+                friendsTextBeforeIcon: friendsText && friendsIcon ? Boolean(friendsText.compareDocumentPosition(friendsIcon) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
+                friendsFont: friendsText ? parseFloat(getComputedStyle(friendsText).fontSize) : undefined,
+                descClamp: descStyle?.webkitLineClamp,
+                descFont: descStyle ? parseFloat(descStyle.fontSize) : undefined,
+                descLineHeight: descStyle ? parseFloat(descStyle.lineHeight) : undefined,
+                descMetaDisplay: meta ? getComputedStyle(meta).display : undefined,
+                descTopics: topics?.textContent ?? '',
+                copyPaddingBottom: copy ? parseFloat(getComputedStyle(copy).paddingBottom) : undefined,
+                timeBottom: time && getComputedStyle(time).display !== 'none' ? box('.film-phone-time')?.bottom : undefined,
+                timeFont: time ? parseFloat(getComputedStyle(time).fontSize) : undefined,
+                nameFont: name ? parseFloat(getComputedStyle(name).fontSize) : undefined,
+                nameColor: name ? getComputedStyle(name).color : undefined,
+                descColor: desc ? descStyle?.color : undefined,
+                iconColor: phone.querySelector('.film-phone-actions .film-action svg') ? getComputedStyle(phone.querySelector('.film-phone-actions .film-action svg') as Element).color : undefined,
+                timeColor: time ? getComputedStyle(time).color : undefined,
+                avatarBorder: avatar ? parseFloat(getComputedStyle(avatar).borderTopWidth) : undefined,
+                actionIcon: box('.film-phone-actions .film-action svg')?.width,
+                actionStroke: phone.querySelector('.film-phone-actions .film-action svg') ? parseFloat(getComputedStyle(phone.querySelector('.film-phone-actions .film-action svg') as Element).strokeWidth) : undefined,
+                counts: [...phone.querySelectorAll<HTMLElement>('.film-phone-actions .film-action-count')].map((node) => node.textContent),
+                countFont: phone.querySelector<HTMLElement>('.film-phone-actions .film-action-count') ? parseFloat(getComputedStyle(phone.querySelector<HTMLElement>('.film-phone-actions .film-action-count') as HTMLElement).fontSize) : undefined,
+                countColor: phone.querySelector<HTMLElement>('.film-phone-actions .film-action-count') ? getComputedStyle(phone.querySelector<HTMLElement>('.film-phone-actions .film-action-count') as HTMLElement).color : undefined,
+                friends: phone.querySelector<HTMLElement>('.film-phone-author-sub')?.textContent ?? undefined,
+                subFont: phone.querySelector<HTMLElement>('.film-phone-author-sub') ? parseFloat(getComputedStyle(phone.querySelector<HTMLElement>('.film-phone-author-sub') as HTMLElement).fontSize) : undefined,
+              }
+            })
+            const typeDp = (value: number | undefined) => (value ?? 0) * 360 / channelsType.screenWidth
+            expect(Math.abs(typeDp(channelsType.navHeight) - 44), `视频号顶栏高度：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(1.5)
+            expect(Math.abs(typeDp(channelsType.descFont) - 15), `视频号描述字号应为 15dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+            expect(Math.abs(typeDp(channelsType.descLineHeight) - 19.5), `视频号描述行高应为 19.5dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.8)
+            expect(channelsType.descClamp, '视频号描述应为两行截断').toBe('2')
+            expect(channelsType.descMetaDisplay, '视频号发布说明应与话题内联为同一段').toBe('inline')
+            expect(channelsType.descTopics, '视频号话题应按 #A#B 连续书写').toBe(`#${TOPIC}`)
+            if (scene === 'detail') {
+              await expect(root.locator('.film-phone-time'), '视频号详情日期按真机显示年月日长日期').toHaveText('2026年11月20日')
+            }
+            expect(Math.abs(typeDp(channelsType.nameFont) - 15), `视频号昵称字号应为 15dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+            expect(Math.abs(typeDp(channelsType.avatarBorder) - 2), `视频号头像应有 2dp 白色圆环：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.5)
+            expect(Math.abs(typeDp(channelsType.actionIcon) - 28), `视频号操作图标盒应为 28dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+            expect(Math.abs(typeDp(channelsType.actionStroke) - 1.4), `视频号操作图标描边应为 1.4dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.2)
+            expect(Math.abs(typeDp(channelsType.countFont) - 12), `视频号互动数量字号应为 12dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+            expect(Math.abs(typeDp(channelsType.subFont) - 13), `视频号朋友关注字号应为 13dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+            expect(channelsType.counts, '视频号互动数量按发布记录回填的真实数据显示').toEqual(['514', '1410', '399', '39'])
+            expect(channelsType.friends, '视频号朋友关注数按发布记录回填的数据显示').toBe('6个朋友关注')
+            expect(channelsType.countColor, '视频号互动数量与昵称同为 80% 白').toBe(channelsType.nameColor)
+            expect(channelsType.descColor, '视频号描述与昵称同为 80% 白').toBe(channelsType.nameColor)
+            expect(channelsType.iconColor, '视频号操作图标与昵称同为 80% 白').toBe(channelsType.nameColor)
+            expect(channelsType.timeColor, '视频号详情日期为 50% 白').not.toBe(channelsType.nameColor)
+            if (scene === 'feed') {
+              expect(Math.abs(typeDp(channelsType.tabsCenter) - 175.3), `视频号信息流标签组中心应在 175.3dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(3)
+              expect(Math.abs(typeDp(channelsType.tabsFont) - 15), `视频号标签字号应为 15dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+              expect(Math.abs(typeDp(channelsType.friendsFont) - 15), `视频号朋友标签不应被压成小字号：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+              expect(channelsType.friendsTextBeforeIcon, '视频号朋友标签的心形应在文字之后').toBe(true)
+              expect(Math.abs(typeDp(channelsType.underlineWidth) - 49.7), `视频号推荐下划线宽度：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(2)
+              expect(Math.abs(typeDp(channelsType.underlineHeight) - 1.7), `视频号推荐下划线高度：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.8)
+              expect(Math.abs(typeDp(channelsType.searchCenter) - 290.7), `视频号搜索图标中心：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(2)
+              expect(Math.abs(typeDp(channelsType.accountCenter) - 332), `视频号个人中心图标位置：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(2)
+              expect(Math.abs(typeDp(channelsType.copyPaddingBottom) - 82.5), `视频号信息流描述应贴住底部黑条：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(1.5)
+            } else {
+              expect(Math.abs(typeDp(channelsType.copyPaddingBottom) - 102), `视频号详情日期区与进度线间距：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(1.5)
+              expect(Math.abs(typeDp(channelsType.timeFont) - 14), `视频号详情日期字号应为 14dp：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(0.6)
+              expect(Math.abs(typeDp(channelsType.timeBottom) - 102), `视频号详情日期底边位置：${JSON.stringify(channelsType)}`).toBeLessThanOrEqual(1.5)
+            }
           }
         }
         if (profile.shape === 'post') {
-          await expect(root.locator('.timeline-reply-entry')).toHaveCount(scene === 'detail' && line !== 'weibo' || line === 'weibo' && scene === 'feed' ? 1 : 0)
+          await expect(root.locator('.timeline-reply-entry')).toHaveCount(scene === 'detail' && line !== 'weibo' ? 1 : 0)
           const expectedTime = scene === 'detail' && ['x', 'bluesky'].includes(line)
             ? '2026/11/20 09:30'
             : scene === 'detail' && line === 'jike'
@@ -1583,6 +1998,7 @@ for (const [line, profile] of platformEntries) {
             const xScene = sceneContainer(page, line, scene)
             await expect(xScene.locator('[data-preview-action="x-feed-add-tab"]')).toHaveCount(scene === 'feed' ? 1 : 0)
             await expect(xScene.locator('[data-preview-action="x-post-compose"]')).toHaveCount(scene === 'feed' ? 1 : 0)
+            await expect(root.locator('[data-preview-action="x-分享"] svg.lucide-share'), 'X 分享应为上箭头出托盘图标').toBeVisible()
             if (scene === 'feed') {
               await expect(root.locator('.x-app-nav .channel-mark[data-channel="x"]')).toBeVisible()
               await expect(root.locator('.x-upgrade')).toHaveText('升级')
@@ -1600,6 +2016,24 @@ for (const [line, profile] of platformEntries) {
               channelBoxes.forEach((box, index) => {
                 expectNativeMetric(box.center, box.screenWidth, [90.5, 240.5][index], `X 顶部第 ${index + 1} 个频道中心：${JSON.stringify(box)}`)
               })
+              const authorIconBoxes = await root.locator('.x-author-grok, .x-author-more').evaluateAll((nodes) => nodes.map((node) => {
+                const rect = node.getBoundingClientRect()
+                const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+              }))
+              expect(authorIconBoxes).toHaveLength(2)
+              ;[309, 338].forEach((center, index) => {
+                expectNativeMetric(authorIconBoxes[index].center, authorIconBoxes[index].screenWidth, center, `X 作者行右侧第 ${index + 1} 个图标中心`)
+              })
+              const actionBoxes = await root.locator('.social-actions .preview-action-button').evaluateAll((nodes) => nodes.map((node) => {
+                const rect = node.getBoundingClientRect()
+                const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+                return { center: rect.left + rect.width / 2 - screen.left, screenWidth: screen.width }
+              }))
+              expect(actionBoxes).toHaveLength(6)
+              ;[71, 128.67, 186.33, 244, 302.67, 340.33].forEach((center, index) => {
+                expectNativeMetric(actionBoxes[index].center, actionBoxes[index].screenWidth, center, `X 信息流操作第 ${index + 1} 项中心`)
+              })
             }
           }
           if (line === 'weibo') {
@@ -1607,13 +2041,20 @@ for (const [line, profile] of platformEntries) {
             await expect(root.locator('[data-preview-action="weibo-feed-compose"]')).toHaveCount(scene === 'feed' ? 1 : 0)
             if (scene === 'feed') {
               await expect(root.locator('.weibo-feed-channels .preview-action-text')).toHaveText(['推荐', '关注'])
-              await expect(root.locator('.timeline-reply-entry > .preview-author .preview-avatar')).toBeVisible()
+              await expect(root.locator('.timeline-reply-entry'), '微博信息流不应出现评论输入坞').toHaveCount(0)
             }
           }
           if (line === 'x' && scene === 'feed') {
             const tabs = page.locator('#desk-preview .x-main-tabs button:visible')
             await expect(tabs).toHaveCount(5)
             await expect(page.locator('#desk-preview .x-main-tabs [aria-label="Grok"] svg:visible')).toBeVisible()
+            await expect(page.locator(`#desk-preview .x-main-tabs [aria-label="${copyZh.platformPreview.xHome}"] [data-preview-icon="x-home"]`), 'X 底栏首页应为实心房屋').toBeVisible()
+            await expect(page.locator(`#desk-preview .x-main-tabs [aria-label="${copyZh.platformPreview.xMessages}"] svg.lucide-message-circle`), 'X 底栏私信应为圆气泡而不是信封').toBeVisible()
+            const xTabColors = await tabs.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color))
+            expect(xTabColors.every((color) => color === 'rgb(231, 233, 234)'), `X 底栏图标应统一为亮色：${JSON.stringify(xTabColors)}`).toBe(true)
+          }
+          if (line === 'bluesky' || line === 'mastodon') {
+            await expect(root.locator('.preview-author-handle').first()).toHaveText('@onebis')
           }
           if ((line === 'bluesky' || line === 'mastodon') && scene === 'detail') {
             await expect(root.locator('.social-detail-author')).toBeVisible()
@@ -1658,10 +2099,14 @@ for (const [line, profile] of platformEntries) {
           if (line === 'mastodon') {
             const textStyle = await root.locator('.preview-post-content .outbox-preview-text').evaluate((node: HTMLElement) => {
               const style = getComputedStyle(node)
-              return { fontSize: Number.parseFloat(style.fontSize), lineHeight: Number.parseFloat(style.lineHeight) }
+              return {
+                fontSize: Number.parseFloat(style.fontSize),
+                lineHeight: Number.parseFloat(style.lineHeight),
+                screenWidth: (node.closest('.device-screen') as HTMLElement).getBoundingClientRect().width,
+              }
             })
-            expect(textStyle.fontSize, `Mastodon ${scene} 正文字号`).toBe(scene === 'detail' ? 18 : 15)
-            if (scene === 'detail') expect(Math.abs(textStyle.lineHeight - 26.28)).toBeLessThanOrEqual(0.1)
+            expectNativeMetric(textStyle.fontSize, textStyle.screenWidth, scene === 'detail' ? 18 : 16, `Mastodon ${scene} 正文字号`)
+            if (scene === 'detail') expectNativeMetric(textStyle.lineHeight, textStyle.screenWidth, 26.28, 'Mastodon 详情正文行高')
             await expect(root.locator('.bluesky-follow')).toHaveCount(0)
             if (scene === 'detail') {
               await expect(root.locator('.timeline-detail-meta')).toHaveCount(0)
@@ -1697,11 +2142,14 @@ for (const [line, profile] of platformEntries) {
             expect(positions[1].x).toBeGreaterThan(positions[0].x + 2)
             const sizes = await images.evaluateAll((nodes) => nodes.map((node) => {
               const rect = node.getBoundingClientRect()
-              return { width: rect.width, height: rect.height }
+              const screen = (node.closest('.device-screen') as HTMLElement).getBoundingClientRect()
+              return { width: rect.width, height: rect.height, screenWidth: screen.width }
             }))
             sizes.forEach((size) => {
-              expect(size.width, '即刻图片应使用紧凑方形缩略图').toBeLessThanOrEqual(100)
-              expect(Math.abs(size.width - size.height), '即刻缩略图应为正方形').toBeLessThanOrEqual(1)
+              const widthDp = size.width * 360 / size.screenWidth
+              const heightDp = size.height * 360 / size.screenWidth
+              expect(widthDp, '即刻图片应使用紧凑方形缩略图').toBeLessThanOrEqual(100)
+              expect(Math.abs(widthDp - heightDp), '即刻缩略图应为正方形').toBeLessThanOrEqual(1)
             })
             if (scene === 'detail') {
               const firstImage = root.locator('.preview-segments .post-image-grid button').first()
@@ -1711,7 +2159,7 @@ for (const [line, profile] of platformEntries) {
             }
           }
           if (line === 'weibo') {
-            await expect(root.locator('[data-preview-action^="weibo-"].social-action svg.lucide-thumbs-up')).toBeVisible()
+            await expect(root.locator('[data-preview-action="weibo-赞"].social-action [data-preview-icon="weibo-like"]')).toBeVisible()
             if (scene === 'detail') {
               const geometry = await root.evaluate((node: HTMLElement) => {
                 const body = node.querySelector('.preview-post-content') as HTMLElement
@@ -1724,6 +2172,8 @@ for (const [line, profile] of platformEntries) {
               expect(geometry.bodyLeft, '微博详情正文应从头像左缘开始，占满内容宽度').toBeLessThanOrEqual(geometry.avatarLeft + 1)
               await expect(root.locator('.weibo-detail-dock .timeline-reply-entry')).toHaveCount(0)
               await expect(root.locator('.weibo-detail-dock .social-action')).toHaveCount(3)
+              const weiboDockColor = await root.locator('.weibo-detail-dock .social-action svg').first().evaluate((node: SVGElement) => getComputedStyle(node).color)
+              expect(weiboDockColor, '微博详情底栏图标应为真机深灰 #333').toBe('rgb(51, 51, 51)')
               await expect(root.locator('.weibo-listen')).toBeVisible()
               const follow = root.locator('.weibo-detail-follow')
               await expect(follow).toHaveAttribute('aria-pressed', 'false')
@@ -1747,6 +2197,7 @@ for (const [line, profile] of platformEntries) {
             }
           }
           if (line === 'x') {
+            await expect(root.locator('.preview-author-handle').first()).toHaveText('@onebis')
             await expect(root.locator('.x-detail-follow')).toHaveCount(scene === 'detail' ? 1 : 0)
             const authorMore = root.locator('.x-author-more')
             await expect(authorMore).toBeVisible()
@@ -1758,6 +2209,13 @@ for (const [line, profile] of platformEntries) {
               await expect(root.locator('.social-native-nav strong')).toHaveText('发帖')
               await expect(root.locator('.x-grok-explain')).toBeVisible()
               await expect(root.locator('.timeline-reply-entry .preview-comment-entry')).toBeVisible()
+              await expect(root.locator('.timeline-reply-entry .preview-comment-entry'), 'X 详情回复占位应为发布你的回复').toHaveText(copyZh.platformPreview.xReplyPlaceholder)
+              const xReplyStyles = await root.locator('.timeline-reply-entry').evaluate((node: HTMLElement) => ({
+                placeholder: getComputedStyle(node.querySelector('.preview-comment-entry') as HTMLElement).color,
+                tools: [...node.querySelectorAll('.platform-x-reply-tools .preview-action-button')].map((button) => getComputedStyle(button).color),
+              }))
+              expect(xReplyStyles.placeholder, 'X 回复占位应为弱化灰').toBe('rgb(113, 118, 123)')
+              expect(xReplyStyles.tools.every((color) => color === 'rgb(113, 118, 123)'), `X 回复工具图标应为灰色：${JSON.stringify(xReplyStyles.tools)}`).toBe(true)
               const follow = root.locator('.x-detail-follow')
               const bodyBox = await root.locator('.preview-post-content').boundingBox()
               expect(followBox && bodyBox, 'X 详情应有作者关注和正文区域').toBeTruthy()
@@ -1808,6 +2266,10 @@ for (const [line, profile] of platformEntries) {
             if (scene === 'feed') {
               await expect(root.locator('.weibo-listen')).toHaveCount(0)
               await expect(root.locator('.weibo-detail-follow')).toHaveCount(0)
+              const feedFollow = root.locator('.weibo-feed-follow')
+              await expect(feedFollow).toBeVisible()
+              await expect(feedFollow).toHaveText('+关注')
+              await expect(root.locator('.weibo-feed-more')).toBeVisible()
               const tabs = sceneContainer(page, line, scene).locator('.weibo-main-tabs')
               await expect(tabs.getByRole('button')).toHaveCount(5)
               await expect(tabs.locator('.preview-action-text')).toHaveText(['首页', '视频', '发现', '消息', '我'])
@@ -1821,12 +2283,6 @@ for (const [line, profile] of platformEntries) {
                 expectNativeMetric(box.width, box.screenWidth, 72, `微博底部导航第 ${index + 1} 项宽度`)
               })
               await expectMainTabsAtBottom(line, scene, root)
-              const replyBeforeActions = await root.evaluate((node: HTMLElement) => {
-                const reply = node.querySelector('.timeline-reply-entry')
-                const actions = node.querySelector('.social-actions')
-                return Boolean(reply && actions && (reply.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING))
-              })
-              expect(replyBeforeActions, '微博信息流的评论输入应位于操作行之前').toBe(true)
             }
           }
           if (line === 'threads') {
@@ -1874,22 +2330,57 @@ for (const [line, profile] of platformEntries) {
 
         if (line === 'zhihu' && scene === 'detail') {
           await expect(root.locator('.zhihu-detail-actions .preview-action-button')).toHaveCount(5)
-          await expect(root.locator('[data-preview-action="article-answer-赞同"] svg.lucide-triangle')).toBeVisible()
-          await expect(root.locator('[data-preview-action="article-answer-反对"] svg.lucide-thumbs-down')).toBeVisible()
-          await expect(root.locator('[data-preview-action="article-answer-收藏"] svg.lucide-star')).toBeVisible()
-          await expect(root.locator('.zhihu-comment-entry .preview-comment-entry')).toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-赞同"] [data-preview-icon="zhihu-agree"]')).toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-反对"] [data-preview-icon="zhihu-oppose"]'), '知乎反对应为向下三角').toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-收藏"] [data-preview-icon="zhihu-star"]')).toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-评论"] [data-preview-icon="zhihu-comment"]')).toBeVisible()
+          await expect(root.locator('[data-preview-action="article-answer-反对"] svg.lucide-thumbs-down')).toHaveCount(0)
+          await expect(root.locator('[data-preview-action="zhihu-more"] [data-preview-icon="zhihu-more"]'), '知乎底栏更多应为竖点').toBeVisible()
+          await expect(root.locator('[data-preview-action="zhihu-share"] [data-preview-icon="curved-share"]'), '知乎分享应为回弯箭头').toBeVisible()
+          await expect(root.locator('.zhihu-author-row .preview-follow-button'), '知乎关注应为 + 关注').toHaveText('+ 关注')
+          await expect(root.locator('.zhihu-author-row .preview-author-name')).toHaveText('预览测试账号')
+          await expect(root.locator('.zhihu-author-row .zhihu-author-bio'), '知乎作者行应展示作者简介').toHaveText('专注产品与工程实践的作者')
+          const dockComment = root.locator('.zhihu-detail-actions > .preview-comment-entry')
+          await expect(dockComment, '知乎底栏左侧应为评论输入胶囊').toBeVisible()
+          await expect(dockComment).toHaveText(copyZh.platformPreview.zhihuJoinDiscussion)
+          await expect(root.locator('.zhihu-dock-author')).toHaveCount(0)
           const oppose = root.locator('[data-preview-action="article-answer-反对"]')
           await oppose.click()
           await expect(oppose).toHaveAttribute('aria-pressed', 'true')
           await expect(oppose).toHaveAttribute('data-active', 'true')
           await oppose.click()
           await expect(oppose).toHaveAttribute('aria-pressed', 'false')
-          const commentSize = await root.locator('.zhihu-comment-entry .preview-comment-entry').evaluate((node: HTMLElement) => ({ width: node.offsetWidth, height: node.offsetHeight }))
-          expect(commentSize.width).toBeGreaterThanOrEqual(100)
-          expect(commentSize.height).toBeGreaterThanOrEqual(32)
-          const commentBox = await root.locator('.zhihu-comment-entry .preview-comment-entry').boundingBox()
+          const zhihuDockBox = await root.evaluate((node: HTMLElement) => {
+            const screen = node.closest('.device-screen') as HTMLElement
+            const input = node.querySelector('.zhihu-detail-actions > .preview-comment-entry') as HTMLElement
+            const inputStyle = getComputedStyle(input)
+            const inputRect = input.getBoundingClientRect()
+            const screenRect = screen.getBoundingClientRect()
+            const icons = [...node.querySelectorAll('.zhihu-detail-actions [data-preview-icon]')].map((icon) => {
+              const rect = icon.getBoundingClientRect()
+              return { name: icon.getAttribute('data-preview-icon'), size: rect.width }
+            })
+            return {
+              screenWidth: screenRect.width,
+              inputLeft: inputRect.left - screenRect.left,
+              inputWidth: inputRect.width,
+              inputHeight: inputRect.height,
+              inputRadius: inputStyle.borderRadius,
+              inputBackground: inputStyle.backgroundColor,
+              icons,
+            }
+          })
+          expectNativeMetric(zhihuDockBox.inputLeft, zhihuDockBox.screenWidth, 16, '知乎底栏输入胶囊左缘')
+          expectNativeMetric(zhihuDockBox.inputWidth, zhihuDockBox.screenWidth, 110.3, '知乎底栏输入胶囊宽度')
+          expectNativeMetric(zhihuDockBox.inputHeight, zhihuDockBox.screenWidth, 36, '知乎底栏输入胶囊高度')
+          expect(zhihuDockBox.inputBackground, '知乎底栏输入胶囊浅底').toBe('rgb(248, 248, 250)')
+          const expectedIconSizes: Record<string, number> = { 'zhihu-agree': 26, 'zhihu-oppose': 28, 'zhihu-star': 26, 'zhihu-comment': 26, 'zhihu-more': 26 }
+          for (const icon of zhihuDockBox.icons) {
+            expect(icon.size * 360 / zhihuDockBox.screenWidth, `知乎底栏 ${icon.name} 图标尺寸`).toBeCloseTo(expectedIconSizes[icon.name!] ?? 0, 0)
+          }
           const agreeBox = await root.locator('[data-preview-action="article-answer-赞同"]').boundingBox()
-          expect(commentBox!.x + commentBox!.width).toBeLessThanOrEqual(agreeBox!.x + 1)
+          const inputBox = await dockComment.boundingBox()
+          expect(inputBox!.x + inputBox!.width, '评论输入胶囊不能伸入右侧操作组').toBeLessThanOrEqual(agreeBox!.x + 1)
           const actionCenters = await root.locator('.zhihu-detail-actions .preview-actions-answer > .preview-action-button, .zhihu-detail-actions > .preview-action-button').evaluateAll((nodes) => {
             const screen = (nodes[0].closest('.device-screen') as HTMLElement).getBoundingClientRect()
             return nodes.map((node) => {
@@ -1929,17 +2420,19 @@ for (const [line, profile] of platformEntries) {
             expect(actual, `知乎详情 ${label}`).toBeDefined()
             expect(Math.abs((actual ?? 0) - target), `知乎详情 ${label}：实际 ${actual}，目标 ${target}`).toBeLessThanOrEqual(0.5)
           }
-          expectClose(zhihuTypography.title?.fontSize, 20, '标题字号')
-          expectClose(zhihuTypography.title?.lineHeight, 33.4, '标题行高')
-          expectClose(zhihuTypography.title?.fontWeight, 500, '标题字重')
-          expectClose(zhihuTypography.body?.fontSize, 17, '正文字号')
-          expectClose(zhihuTypography.body?.lineHeight, 27.2, '正文行高')
-          expectClose(zhihuTypography.p?.marginTop, 23.8, '段落上间距')
-          expectClose(zhihuTypography.p?.marginBottom, 23.8, '段落下间距')
-          expectClose(zhihuTypography.h3?.fontSize, 18.7, '三级标题字号')
-          expectClose(zhihuTypography.h3?.lineHeight, 28.05, '三级标题行高')
+          // 真机基准：360dp 屏宽，预览 390px，1dp = 390/360 = 1.0833px。
+          const dp = 390 / 360
+          expectClose(zhihuTypography.title?.fontSize, 22 * dp, '标题字号（22dp）')
+          expectClose(zhihuTypography.title?.lineHeight, 30 * dp, '标题行高（30dp）')
+          expectClose(zhihuTypography.title?.fontWeight, 600, '标题字重')
+          expectClose(zhihuTypography.body?.fontSize, 17 * dp, '正文字号（17dp）')
+          expectClose(zhihuTypography.body?.lineHeight, 26 * dp, '正文行高（26dp）')
+          expectClose(zhihuTypography.p?.marginTop, 1.4 * 17 * dp, '段落上间距（1.4em）')
+          expectClose(zhihuTypography.p?.marginBottom, 1.4 * 17 * dp, '段落下间距（1.4em）')
+          expectClose(zhihuTypography.h3?.fontSize, 1.1 * 17 * dp, '三级标题字号（1.1em）')
+          expectClose(zhihuTypography.h3?.lineHeight, 1.5 * 1.1 * 17 * dp, '三级标题行高（1.5）')
           expectClose(zhihuTypography.h3?.marginTop, 0, '首个子标题上间距')
-          expectClose(zhihuTypography.h3?.marginBottom, 23.8, '三级标题下间距')
+          expectClose(zhihuTypography.h3?.marginBottom, 1.27273 * 1.1 * 17 * dp, '三级标题下间距（1.27273em）')
           expect(zhihuTypography.h3?.fontWeight, '知乎详情 三级标题字重').toBe(600)
         }
 
@@ -2044,6 +2537,7 @@ for (const [line, profile] of platformEntries) {
           // 联动外框属于编辑态，不属于读者端画面；截图前只移除这项编辑覆盖层。
           await page.evaluate(() => {
             document.querySelectorAll('.pane-preview .scope-frame-host').forEach((el) => el.classList.remove('scope-frame-host'))
+            document.querySelectorAll('.pane-preview .preview-focus-layer').forEach((el) => el.replaceChildren())
             document.querySelectorAll('.pane-preview [data-focused-brick]').forEach((el) => el.removeAttribute('data-focused-brick'))
           })
           const platformDirectory = path.join(EVIDENCE_ROOT, line)
@@ -2066,22 +2560,21 @@ for (const [line, profile] of platformEntries) {
           }
         }
         const feedbackScope = page.locator('#desk-preview .device-screen:visible')
-        const feedbackButtons = feedbackScope.locator('button[data-preview-feedback]:visible')
-        const feedbackCount = await feedbackButtons.count()
-        evidence.feedbackActions = feedbackCount
+        // 固定到当前场景里的具体按钮节点：滚动或轻提示出现后 :visible 集合可能重排，按序号重查会点到别的操作。
+        const feedbackHandles = await feedbackScope.locator('button[data-preview-feedback]:visible').elementHandles()
+        evidence.feedbackActions = feedbackHandles.length
         const staticScenes = new Set([
           'wechat/share', 'sspai/feed',
           'juejin/feed', 'appinn/detail', 'appinn/feed',
         ])
         if (!staticScenes.has(`${line}/${scene}`)) {
-          expect(feedbackCount, `${line}/${scene} 应覆盖屏幕内的轻反馈操作`).toBeGreaterThan(0)
+          expect(feedbackHandles.length, `${line}/${scene} 应覆盖屏幕内的轻反馈操作`).toBeGreaterThan(0)
         }
         let previousNoticeId = 0
-        for (let index = 0; index < feedbackCount; index += 1) {
-          const button = feedbackButtons.nth(index)
+        for (const button of feedbackHandles) {
           const kind = await button.getAttribute('data-preview-feedback-kind') as keyof typeof FEEDBACK_COPY
           const expectedMessage = FEEDBACK_COPY[kind]
-          await expect(button).toHaveAttribute('data-preview-feedback', expectedMessage)
+          expect(await button.getAttribute('data-preview-feedback'), `${line}/${scene} 轻反馈提示文案`).toBe(expectedMessage)
           const pressedBefore = await button.getAttribute('aria-pressed')
           await button.click()
           const toast = page.locator('.preview-toast')
@@ -2094,6 +2587,19 @@ for (const [line, profile] of platformEntries) {
           await expect(feedbackScope.locator('textarea, input[type="text"]')).toHaveCount(0)
         }
         await expect(page.locator('.preview-toast')).toHaveCount(0, { timeout: 5000 })
+        const toggleHandles = await feedbackScope.locator('button[data-preview-toggle="true"][data-preview-kind]:visible').elementHandles()
+        for (const button of toggleHandles) {
+          const label = `${line}/${scene} ${await button.getAttribute('aria-label') ?? ''}`
+          const restColor = await button.evaluate((node) => getComputedStyle(node).color)
+          await button.click()
+          expect(await button.getAttribute('class'), `${label} 点亮态`).toContain('is-active')
+          expect(await button.getAttribute('aria-pressed'), `${label} 点亮态`).toBe('true')
+          await expect.poll(() => button.evaluate((node) => getComputedStyle(node).color), { message: `${label} 点亮色应区别于基础文字色` }).not.toBe(restColor)
+          await button.click()
+          expect(await button.getAttribute('class'), `${label} 取消点亮态`).not.toContain('is-active')
+          expect(await button.getAttribute('aria-pressed'), `${label} 取消点亮态`).toBe('false')
+          await expect.poll(() => button.evaluate((node) => getComputedStyle(node).color), { message: `${label} 取消后应恢复基础文字色` }).toBe(restColor)
+        }
       } catch (error) {
         failure ??= error
       }
@@ -2109,6 +2615,7 @@ for (const [line, profile] of platformEntries) {
     if (line === 'wechat') {
       publishedAt = '2026-11-29T09:30:00+08:00'
       await page.reload({ waitUntil: 'domcontentloaded' })
+      await settleLaunch(page)
       const recentMessages = await selectScene(page, line, 'messages')
       await expect(recentMessages.locator('.preview-time')).toHaveText('5 天前')
       const recentBody = await selectScene(page, line, 'body')
@@ -2119,6 +2626,7 @@ for (const [line, profile] of platformEntries) {
     if (line === 'jike' || line === 'mastodon') {
       publishedAt = '2026-11-29T09:30:00+08:00'
       await page.reload({ waitUntil: 'domcontentloaded' })
+      await settleLaunch(page)
       for (const scene of ['detail', 'feed'] as const) {
         const recent = await selectScene(page, line, scene)
         await expect(recent.locator('time').first()).toHaveText(line === 'jike' && scene === 'detail' ? copyZh.platformPreview.longCalendarDate(2026, 11, 29) : '5 天前')
@@ -2166,68 +2674,11 @@ for (const [line, profile] of platformEntries) {
           await expect(root.locator('.platform-feed-cover')).toHaveAttribute('data-preview', '2')
         }
         await expectReadableGeometry(page, line, scene, root)
-        const webGeometry = await root.evaluate((element) => {
-          const title = element.querySelector<HTMLElement>('.platform-title')
-          const body = element.querySelector<HTMLElement>('.outbox-block-body')
-          const cover = element.querySelector<HTMLElement>('.platform-feed-cover')
-          const read = (node: HTMLElement | null) => {
-            if (!node) return undefined
-            const style = getComputedStyle(node)
-            const rect = node.getBoundingClientRect()
-            return { width: rect.width, height: rect.height, fontSize: Number.parseFloat(style.fontSize), lineHeight: Number.parseFloat(style.lineHeight) }
-          }
-          const readBlock = (selector: string) => {
-            const node = element.querySelector<HTMLElement>(selector)
-            if (!node) return undefined
-            const style = getComputedStyle(node)
-            return {
-              fontSize: Number.parseFloat(style.fontSize),
-              lineHeight: Number.parseFloat(style.lineHeight),
-              marginTop: Number.parseFloat(style.marginTop),
-              marginBottom: Number.parseFloat(style.marginBottom),
-              paddingTop: Number.parseFloat(style.paddingTop),
-              paddingBottom: Number.parseFloat(style.paddingBottom),
-            }
-          }
-          return {
-            rootWidth: element.getBoundingClientRect().width,
-            title: read(title),
-            body: read(body),
-            cover: read(cover),
-            p: readBlock('.outbox-block-body > p'),
-            h3: readBlock('.outbox-block-body h3'),
-            caption: readBlock('.outbox-block-body figcaption'),
-          }
-        })
+        const webGeometry = await readWebGeometry(root)
         evidenceByScene(report, scene).webGeometry = webGeometry
         const expected = WEB_GEOMETRY[line]?.[scene]
         expect(expected, `${line}/${scene} 缺少网页几何基准`).toBeDefined()
-        if (expected) {
-          expect(webGeometry.rootWidth, `${line}/${scene} 内容栏宽度`).toBeCloseTo(expected.rootWidth, 0)
-          const assertMetric = (actual: number | undefined, target: number, label: string) => {
-            expect(actual, `${line}/${scene} ${label}`).toBeDefined()
-            expect(Math.abs((actual ?? 0) - target), `${line}/${scene} ${label}：实际 ${actual}，目标 ${target}`).toBeLessThanOrEqual(2)
-          }
-          if (expected.titleWidth !== undefined) assertMetric(webGeometry.title?.width, expected.titleWidth, '标题宽度')
-          assertMetric(webGeometry.title?.fontSize, expected.titleFontSize, '标题字号')
-          assertMetric(webGeometry.title?.lineHeight, expected.titleLineHeight, '标题行高')
-          if (expected.bodyFontSize !== undefined) assertMetric(webGeometry.body?.fontSize, expected.bodyFontSize, '正文字号')
-          if (expected.bodyLineHeight !== undefined) assertMetric(webGeometry.body?.lineHeight, expected.bodyLineHeight, '正文行高')
-          if (expected.coverWidth !== undefined) assertMetric(webGeometry.cover?.width, expected.coverWidth, '封面宽度')
-          if (expected.coverHeight !== undefined) assertMetric(webGeometry.cover?.height, expected.coverHeight, '封面高度')
-          const assertBlock = (actual: typeof webGeometry.p, target: WebBlockMetric | undefined, label: string) => {
-            if (!target) return
-            assertMetric(actual?.fontSize, target.fontSize, `${label}字号`)
-            assertMetric(actual?.lineHeight, target.lineHeight, `${label}行高`)
-            if (target.marginTop !== undefined) assertMetric(actual?.marginTop, target.marginTop, `${label}上间距`)
-            if (target.marginBottom !== undefined) assertMetric(actual?.marginBottom, target.marginBottom, `${label}下间距`)
-            if (target.paddingTop !== undefined) assertMetric(actual?.paddingTop, target.paddingTop, `${label}上内边距`)
-            if (target.paddingBottom !== undefined) assertMetric(actual?.paddingBottom, target.paddingBottom, `${label}下内边距`)
-          }
-          assertBlock(webGeometry.p, expected.typography?.p, '段落')
-          assertBlock(webGeometry.h3, expected.typography?.h3, '三级标题')
-          assertBlock(webGeometry.caption, expected.typography?.caption, '图注')
-        }
+        if (expected) expectWebGeometry(webGeometry, expected, `${line}/${scene}`)
         if (CAPTURE_SCREENSHOTS) {
           const screenshot = path.join(EVIDENCE_ROOT, line, `${scene}-desktop.png`)
           await page.locator('.pane-preview-wide .device-browser').screenshot({ path: screenshot, animations: 'disabled', timeout: 15_000 })
@@ -2243,6 +2694,28 @@ for (const [line, profile] of platformEntries) {
       await expect(page.getByRole('button', { name: '预览', exact: true })).toHaveAttribute('aria-expanded', 'false')
       await page.getByRole('button', { name: '预览', exact: true }).click()
       await expect(page.locator('#desk-preview')).not.toHaveAttribute('data-wide', 'true')
+
+      // 窄右栏（非宽屏）屏幕宽 406px：按真实站点移动断点核对字号、行高与段距。
+      for (const scene of profile.previewScenes) {
+        await selectScene(page, line, scene)
+        const root = sceneRoot(page, line, scene).first()
+        const narrowGeometry = await readWebGeometry(root)
+        evidenceByScene(report, scene).webNarrowGeometry = narrowGeometry
+        const expected = WEB_NARROW_GEOMETRY[line]?.[scene]
+        expect(expected, `${line}/${scene} 缺少窄栏网页几何基准`).toBeDefined()
+        if (expected) expectWebGeometry(narrowGeometry, expected, `${line}/${scene} 窄栏`)
+      }
+      // 右栏窄到放不下整段域名时地址胶囊收起，工具栏不挤压重叠。
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      const browserBar = page.locator('.device-browser-bar:visible').first()
+      await expect(browserBar.locator('.device-address')).toBeHidden()
+      expect(await browserBar.evaluate((element) => {
+        const traffic = element.querySelector('.device-traffic')!.getBoundingClientRect()
+        const sceneSwitch = element.querySelector('.device-switch')!.getBoundingClientRect()
+        return element.scrollWidth <= element.clientWidth && traffic.right <= sceneSwitch.left
+      }), `${line} 窄右栏工具栏溢出或重叠`).toBe(true)
+      await page.setViewportSize({ width: 1716, height: 1000 })
+      await expect(browserBar.locator('.device-address')).toBeVisible()
     }
 
     await page.setViewportSize({ width: 390, height: 844 })
@@ -2267,6 +2740,7 @@ for (const [line, profile] of platformEntries) {
     const longResult = await patch(page, line, draft.id, longRevision, longPatch)
     expect(longResult.ok, `${line} 长文本保存失败：${longResult.error}`).toBe(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
+    await settleLaunch(page)
     const reloadPreviewToggle = page.getByRole('button', { name: '预览', exact: true })
     await expect(reloadPreviewToggle).toBeVisible()
     if (await reloadPreviewToggle.getAttribute('aria-expanded') !== 'true') await reloadPreviewToggle.click()
@@ -2315,10 +2789,10 @@ for (const [line, profile] of platformEntries) {
           expect(navBox!.y).toBeGreaterThanOrEqual(filterBox!.y + filterBox!.height - 1)
           expect(searchBox!.y).toBeGreaterThanOrEqual(navBox!.y - 1)
           expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(navBox!.y + navBox!.height + 1)
-          const commentBox = await root.locator('.zhihu-comment-entry').boundingBox()
+          const dockInputBox = await root.locator('.zhihu-detail-actions > .preview-comment-entry').boundingBox()
           const actionBox = await root.locator('.zhihu-detail-actions .preview-actions-answer .preview-action-button').first().boundingBox()
-          expect(commentBox && actionBox, '知乎评论入口和赞同按钮应有几何区域').toBeTruthy()
-          expect(commentBox!.x + commentBox!.width, '评论入口不能伸入右侧操作组').toBeLessThanOrEqual(actionBox!.x + 1)
+          expect(dockInputBox && actionBox, '知乎底栏评论输入胶囊和赞同按钮应有几何区域').toBeTruthy()
+          expect(dockInputBox!.x + dockInputBox!.width, '评论输入胶囊不能伸入右侧操作组').toBeLessThanOrEqual(actionBox!.x + 1)
         }
         await expectMainTabsAtBottom(line, scene, root)
         await scroll.evaluate((node: HTMLElement) => { node.scrollTop = 0 })

@@ -1,5 +1,5 @@
 /**
- * Onebis MCP：本机 Streamable HTTP。
+ * onebis MCP：本机 Streamable HTTP。
  * 工具只有一套。stdio 宿主走 bin/onebis-mcp-stdio.mjs，不在这里复制工具。
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -19,6 +19,9 @@ import {
   healthReport,
   listChannels,
   listItems,
+  notifyAiDraftCall,
+  notifyAiDraftFinish,
+  notifyAiDraftStart,
   putArtifact,
   rememberListener,
   reportProgress,
@@ -30,8 +33,9 @@ import { listSkillHints, readSkillDocument } from './core/skills.ts'
 import type { ServiceResult } from './channels/errors.ts'
 import { activeClients, recordClient } from './mcpClients.ts'
 import { mcpAuthorization, mcpToken } from './mcpAuth.ts'
+import { AI_DRAFT_FINISH_STATUSES, AI_DRAFT_PROGRESS_STEPS } from './core/aiDraft.ts'
 
-export const MCP_INSTRUCTIONS = `Onebis 内容服务。阶段 draft/review/published；不审文风、事实，也不向平台发布。先 health，再 get_pipeline 查字段、出口和转换；技能 list_skills 查、get_skill 读。create_item 新建，save_item 保存，set_stage 改阶段。写入带最新 expectedRevision；conflict 后重新 get_item。check_item 的 items 看字段和素材，ok/exportReady 还要求 review/published。ship 登记 {出口:{url,stats}}，不属正文、不改 revision。published 只是内部阶段。export_item 在审校或发布且条件齐备时返回内容，draft 只给预览。不删稿、不发布；出错看 error.nextAction。`
+export const MCP_INSTRUCTIONS = `onebis 内容服务。阶段 draft/review/published；不审内容、不发布。先 health，get_pipeline 查字段与转换；技能 list_skills、get_skill。create_item 新建，save_item 保存，set_stage 改阶段。AI 成稿：start_ai_draft、report_progress、finish_ai_draft，save_item 分段写回。写入带最新 expectedRevision，conflict 先 get_item。check_item 看字段素材，ok/exportReady 需 review/published。ship 记 {出口:{url,stats}}，不改 revision。export_item：审校或发布且条件齐备返回内容，draft 只给预览。出错看 nextAction。`
 
 const envelope = z.object({
   ok: z.boolean(),
@@ -42,6 +46,7 @@ const envelope = z.object({
       message: z.string(),
       field: z.string().optional(),
       nextAction: z.string().optional(),
+      revision: z.string().optional(),
     })
     .optional(),
 })
@@ -147,7 +152,10 @@ export function buildMcpServer(): McpServer {
       outputSchema: envelope,
       annotations: READ,
     },
-    async ({ channel, id }) => toolResult(getItem(channel, id)),
+    async ({ channel, id }) => {
+      notifyAiDraftCall(channel, id)
+      return toolResult(getItem(channel, id))
+    },
   )
   server.registerTool(
     'create_item',
@@ -169,7 +177,7 @@ export function buildMcpServer(): McpServer {
     'save_item',
     {
       title: '保存稿件',
-      description: '用 patch 更新指定稿件的标题、正文、其他平台字段或 ship 发布记录，不能修改 stage 或 status，也不能用本工具切换阶段。expectedRevision 必填，应填最近一次 get_item 或写入结果中的 revision；不一致返回 conflict 和当前 revision，此时先重新 get_item。ship 按 get_pipeline 返回的出口和 {url, stats} 结构填写，只更新发布记录，不改变正文 revision。保存成功后返回稿件详情。',
+      description: '用 patch 更新指定稿件的标题、正文、其他平台字段或 ship 发布记录，不能修改 stage 或 status，也不能用本工具切换阶段。可在 AI 成稿过程中多次调用，每次写回当前已完成的段落或字段，让中栏与预览实时显示进展；数组或长文本字段每次传截至目前已写出的完整内容。expectedRevision 必填，应填最近一次 get_item 或写入结果 data.revision；不一致返回 conflict 和当前 revision，此时先重新 get_item。ship 按 get_pipeline 返回的出口和 {url, stats:{capturedAt, metrics}} 结构填写，metrics 只填该平台声明的指标，只更新发布记录，不改变正文 revision。保存成功后返回包含最新 revision 的稿件详情。',
       inputSchema: z.object({
         channel: channelField,
         id: itemIdField,
@@ -179,7 +187,10 @@ export function buildMcpServer(): McpServer {
       outputSchema: envelope,
       annotations: SAVE,
     },
-    async ({ channel, id, patch, expectedRevision }) => toolResult(await saveItem(channel, id, patch, expectedRevision)),
+    async ({ channel, id, patch, expectedRevision }) => {
+      notifyAiDraftCall(channel, id)
+      return toolResult(await saveItem(channel, id, patch, expectedRevision))
+    },
   )
   server.registerTool(
     'check_item',
@@ -190,7 +201,10 @@ export function buildMcpServer(): McpServer {
       outputSchema: envelope,
       annotations: READ,
     },
-    async ({ channel, id }) => toolResult(checkItem(channel, id)),
+    async ({ channel, id }) => {
+      notifyAiDraftCall(channel, id)
+      return toolResult(checkItem(channel, id))
+    },
   )
   server.registerTool(
     'get_pipeline',
@@ -239,8 +253,10 @@ export function buildMcpServer(): McpServer {
       outputSchema: envelope,
       annotations: SAVE,
     },
-    async ({ channel, id, kind, name, format, content, expectedRevision }) =>
-      toolResult(await putArtifact(channel, id, kind, name, format, content, expectedRevision, 'mcp')),
+    async ({ channel, id, kind, name, format, content, expectedRevision }) => {
+      notifyAiDraftCall(channel, id)
+      return toolResult(await putArtifact(channel, id, kind, name, format, content, expectedRevision, 'mcp'))
+    },
   )
   server.registerTool(
     'get_artifact',
@@ -256,23 +272,57 @@ export function buildMcpServer(): McpServer {
       outputSchema: envelope,
       annotations: READ,
     },
-    async ({ channel, id, kind, name }) => toolResult(getArtifact(channel, id, kind, name)),
+    async ({ channel, id, kind, name }) => {
+      notifyAiDraftCall(channel, id)
+      return toolResult(getArtifact(channel, id, kind, name))
+    },
+  )
+  server.registerTool(
+    'start_ai_draft',
+    {
+      title: '开始成稿',
+      description: '通知工作区这篇稿件的外部 AI 成稿已经开始：把等待会话切到运行态并记录启动说明。先调用本工具再读取稿件；只更新工作区进度，不写入稿件，也不改变阶段；稿件必须存在。',
+      inputSchema: z.object({
+        channel: channelField,
+        id: itemIdField,
+        message: z.string().describe('显示在工作台的启动说明；省略时使用默认提示').optional(),
+      }),
+      outputSchema: envelope,
+      annotations: STATUS,
+    },
+    async ({ channel, id, message }) => toolResult(notifyAiDraftStart(channel, id, message)),
   )
   server.registerTool(
     'report_progress',
     {
       title: '报告进度',
-      description: '向指定稿件的工作台发送一条临时进度事件。step 是进度步骤标识，message 是显示的进度说明；两者都不会写入稿件正文或附件，也不会改变阶段。稿件必须存在。',
+      description: '向工作台汇报 AI 成稿的中间进度。按 research（定题与取证）→ write（分段撰写并写回）→ verify（校验并写回）顺序调用；message 用简短说明当前进展。开始和结束分别用 start_ai_draft、finish_ai_draft。不会写入稿件正文或附件，也不会改变阶段；稿件必须存在。',
       inputSchema: z.object({
         channel: channelField,
         id: itemIdField,
-        step: z.string().describe('进度步骤标识，供工作台识别当前步骤'),
+        step: z.enum(AI_DRAFT_PROGRESS_STEPS).describe('中间进度步骤：research、write、verify'),
         message: z.string().describe('显示在工作台的进度说明'),
       }),
       outputSchema: envelope,
       annotations: READ,
     },
     async ({ channel, id, step, message }) => toolResult(reportProgress(channel, id, step, message, 'mcp')),
+  )
+  server.registerTool(
+    'finish_ai_draft',
+    {
+      title: '结束成稿',
+      description: '通知工作区这篇稿件的外部 AI 成稿已经结束：status=completed 进入完成态，status=failed 进入未完成态并停止运行中提示。写入稿件后调用，只更新工作区进度，不修改稿件或阶段；稿件必须存在。',
+      inputSchema: z.object({
+        channel: channelField,
+        id: itemIdField,
+        status: z.enum(AI_DRAFT_FINISH_STATUSES).describe('结束状态：completed 表示完成，failed 表示未能完成'),
+        message: z.string().describe('显示在工作台的结束说明；省略时使用默认提示').optional(),
+      }),
+      outputSchema: envelope,
+      annotations: STATUS,
+    },
+    async ({ channel, id, status, message }) => toolResult(notifyAiDraftFinish(channel, id, status, message)),
   )
   server.registerTool(
     'export_item',
@@ -288,7 +338,10 @@ export function buildMcpServer(): McpServer {
       outputSchema: envelope,
       annotations: READ,
     },
-    async ({ channel, id, outlet, format }) => toolResult(exportItem(channel, id, outlet, format)),
+    async ({ channel, id, outlet, format }) => {
+      notifyAiDraftCall(channel, id)
+      return toolResult(exportItem(channel, id, outlet, format))
+    },
   )
   return server
 }
@@ -399,7 +452,7 @@ export async function startMcpHttp(options?: { port?: number }): Promise<{ port:
   const server = createServer((req, res) => {
     if (!validateHost(req, res) || !validateOrigin(req, res)) return
     if (!authorized(req, token)) {
-      sendJson(res, 401, { ok: false, error: { code: 'write_denied', message: '请求未通过鉴权，请在 Authorization 请求头中使用 Bearer 方式携带 Onebis MCP 访问令牌' } })
+      sendJson(res, 401, { ok: false, error: { code: 'write_denied', message: '请求未通过鉴权，请在 Authorization 请求头中使用 Bearer 方式携带 onebis MCP 访问令牌' } })
       return
     }
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -451,7 +504,7 @@ export type { HealthReport }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const started = await startMcpHttp()
-  process.stderr.write(`Onebis MCP 正在 ${mcpBaseUrl(started.port)} 监听\n`)
+  process.stderr.write(`onebis MCP 正在 ${mcpBaseUrl(started.port)} 监听\n`)
   const stop = () => {
     void started.close().finally(() => process.exit(0))
   }

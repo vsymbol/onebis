@@ -25,19 +25,19 @@ export function ChannelSpine({
     <nav className="channel-spine" aria-label={copy.channelKit.navLabel(label)}>
       <div className="channel-spine-row">
         {onToggleKit ? (
-          <button ref={kitRef} type="button" className="channel-spine-kit" aria-expanded={kitOpen} onClick={onToggleKit}>
+          <button ref={kitRef} type="button" className="channel-spine-kit" aria-label={copy.channelKit.name} aria-expanded={kitOpen} onClick={onToggleKit}>
             <DESK_MARK.bookOpen className="size-3.5" aria-hidden />
-            {copy.channelKit.name}
+            {copy.channelKit.spine}
           </button>
         ) : null}
         {onCreate ? (
-          <button type="button" className="channel-spine-new" disabled={creating} aria-busy={creating || undefined} onClick={onCreate}>
+          <button type="button" className="channel-spine-new" aria-label={copy.newManuscript} disabled={creating} aria-busy={creating || undefined} onClick={onCreate}>
             {creating ? (
               <DESK_MARK.spinner className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
             ) : (
               <TOOL_MARK.insert className="size-3.5" aria-hidden />
             )}
-            {copy.newManuscript}
+            {copy.newManuscriptShort}
           </button>
         ) : null}
       </div>

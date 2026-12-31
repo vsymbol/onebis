@@ -23,6 +23,64 @@ export type Block =
   | { type: 'divider' }
   | ({ type: 'figure' } & FigureRecord)
 
+export type BlockChanges = {
+  /** 新增的块索引，用新段落落位动画。 */
+  arrived: number[]
+  /** 被改写或替换的旧块索引，用更新提示动画。 */
+  updated: number[]
+}
+
+/**
+ * 对比两次正文快照：用最长公共子序列对齐未改动的块，
+ * 缺口里有旧块则记为改写，多出来的新块记为新增。插入段落不会误标后文。
+ */
+export function diffBlockChanges(previous: readonly Block[], next: readonly Block[]): BlockChanges {
+  const n = previous.length
+  const m = next.length
+  const same = (i: number, j: number) => JSON.stringify(previous[i]) === JSON.stringify(next[j])
+  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      lcs[i][j] = same(i, j) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+    }
+  }
+  const arrived: number[] = []
+  const updated: number[] = []
+  const matches: [number, number][] = []
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (same(i, j)) {
+      matches.push([i, j])
+      i += 1
+      j += 1
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      i += 1
+    } else {
+      j += 1
+    }
+  }
+  matches.push([n, m])
+  let prevIndex = 0
+  let nextIndex = 0
+  for (const [matchPrev, matchNext] of matches) {
+    const prevCount = matchPrev - prevIndex
+    const nextCount = matchNext - nextIndex
+    if (nextCount > 0) {
+      if (prevCount === 0) {
+        for (let k = 0; k < nextCount; k += 1) arrived.push(nextIndex + k)
+      } else {
+        const paired = Math.min(prevCount, nextCount)
+        for (let k = 0; k < paired; k += 1) updated.push(nextIndex + k)
+        for (let k = paired; k < nextCount; k += 1) arrived.push(nextIndex + k)
+      }
+    }
+    prevIndex = matchPrev + 1
+    nextIndex = matchNext + 1
+  }
+  return { arrived, updated }
+}
+
 /** 文件名为空表示还没选定图像。像素尺寸只负责占位宽高，不判断这张图在不在。 */
 export function hasFigureImage(file: string): boolean {
   return file !== ''

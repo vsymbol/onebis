@@ -55,7 +55,7 @@ delete environment.STUDIO_CONTENT_ROOT
 let isolatedExecutable = executable
 if (process.platform === 'darwin' && executable.includes('.app/Contents/MacOS/')) {
   const appBundle = executable.slice(0, executable.indexOf('.app/') + 4)
-  const isolatedApp = path.join(temporary, 'Onebis.app')
+  const isolatedApp = path.join(temporary, 'onebis.app')
   spawnSync('ditto', [appBundle, isolatedApp], { stdio: 'inherit' })
   isolatedExecutable = path.join(isolatedApp, 'Contents/MacOS', path.basename(executable))
 } else if (process.platform !== 'linux' && path.basename(path.dirname(executable)).endsWith('-unpacked')) {
@@ -66,6 +66,8 @@ if (process.platform === 'darwin' && executable.includes('.app/Contents/MacOS/')
 }
 
 const child = spawn(isolatedExecutable, [
+  // 验收由脚本在后台完成：不弹窗、不激活应用，避免抢走正在使用电脑的人的焦点。
+  '--background',
   `--remote-debugging-port=${cdpPort}`,
   `--user-data-dir=${path.join(temporary, 'chromium')}`,
   '--no-first-run',
@@ -196,6 +198,38 @@ try {
     if (pageStatus !== 200) await sleep(500)
   }
   assert(pageStatus === 200, `桌面页面未能通过启动令牌建立会话，API 状态为 ${pageStatus}`)
+  // 无边框窗口由页面自己留出标题带：确认真实 Electron 壳里的 UA 标记、画布留白和窗口拖动区都生效。
+  const shellExpression = `(() => {
+    const desk = document.querySelector('.desk')
+    const drag = document.querySelector('.desk-titlebar-drag')
+    if (!desk || !drag) return null
+    const box = drag.getBoundingClientRect()
+    return {
+      shell: document.documentElement.dataset.shell,
+      padTop: getComputedStyle(desk).paddingTop,
+      dragTop: Math.round(box.top),
+      dragLeft: Math.round(box.left),
+      dragWidth: Math.round(box.width),
+      dragHeight: Math.round(box.height),
+      viewportWidth: innerWidth,
+      region: getComputedStyle(drag).getPropertyValue('-webkit-app-region'),
+    }
+  })()`
+  let shellChrome = null
+  while (Date.now() < deadline) {
+    const result = await cdp('Runtime.evaluate', { expression: shellExpression, returnByValue: true })
+    shellChrome = result.result?.value
+    if (shellChrome?.shell === 'desktop' && shellChrome.dragHeight > 0) break
+    await sleep(200)
+  }
+  assert(shellChrome?.shell === 'desktop', `桌面壳没有在 html 上标记 desktop：${JSON.stringify(shellChrome)}`)
+  assert(shellChrome.padTop === '36px', `桌面标题带没有留出 36 像素：${JSON.stringify(shellChrome)}`)
+  assert(
+    shellChrome.dragTop === 0 && shellChrome.dragLeft === 0 && shellChrome.dragHeight === 36
+      && shellChrome.dragWidth === shellChrome.viewportWidth,
+    `窗口拖动区没有铺满顶部标题带：${JSON.stringify(shellChrome)}`,
+  )
+  assert(shellChrome.region === 'drag', `桌面标题带不是窗口拖动区：${JSON.stringify(shellChrome)}`)
   pageSocket.close()
   pageSocket = null
 

@@ -39,7 +39,7 @@ test('片子只登记本平台的发出记录', () => {
     'x.json',
     'douyin',
   )
-  expect(film.ship.douyin).toEqual({ url: '', stats: '' })
+  expect(film.ship.douyin).toEqual({ url: '', stats: null })
   expect(film.ship['wechat-channels']).toBeUndefined()
 })
 
@@ -101,11 +101,11 @@ test('片子进入发布记下稿件日期', () => {
     const body = JSON.parse(patched?.body ?? '{}') as {
       stage: string
       publishedAt: string | null
-      ship: { douyin: { url: string; stats: string } }
+      ship: { douyin: { url: string; stats: null } }
     }
     expect(body.stage).toBe('published')
     expect(body.publishedAt).toBe(nowDay(new Date()))
-    expect(body.ship.douyin).toEqual({ url: '', stats: '' })
+    expect(body.ship.douyin).toEqual({ url: '', stats: null })
     expect(body.ship).not.toHaveProperty('wechat-channels')
   } finally {
     rmSync(path.dirname(file), { recursive: true, force: true })

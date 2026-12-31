@@ -8,7 +8,10 @@ import type { McpHostId } from '../mcpHosts.ts'
 import { runDoctor } from '../mcpDoctor.ts'
 import { mcpBaseUrl, mcpPort, readMcpToolCatalog } from '../mcp.ts'
 import { mcpAuthorization, mcpToken } from '../mcpAuth.ts'
+import { emitStudioEvent } from '../core/events.ts'
+import { isStage } from '../core/status.ts'
 import { userConfigDir } from '../../local-llm/paths.mjs'
+import { applyAiDraftFinish, applyAiDraftProgress, applyAiDraftStart, markAiDraftStarted } from './aiDraftStore.ts'
 
 type McpCompanionState = {
   state: 'stopped' | 'starting' | 'ready' | 'error'
@@ -90,13 +93,52 @@ export function startMcpCompanion(): Promise<void> {
     const bin = path.join(STUDIO_PACKAGE_ROOT, 'bin', 'onebis-mcp-server.mjs')
     const log = logFile()
     const spawned = spawn(process.execPath, [bin, '--parent-pid', String(process.pid)], {
-      env: { ...process.env, STUDIO_CONTENT_ROOT: CONTENT_ROOT, ONEBIS_MCP_TOKEN: token },
-      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...process.env, STUDIO_CONTENT_ROOT: CONTENT_ROOT, ONEBIS_MCP_TOKEN: token, ONEBIS_MCP_IPC: '1' },
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     })
     store.child = spawned
     runtime.pid = spawned.pid ?? null
     spawned.stderr?.on('data', (chunk: Buffer) => {
       appendFileSync(log, chunk)
+    })
+    // 子进程的 report_progress 瞬时进度经 IPC 回到工作台进程，再由已有的 SSE 事件总线推给界面。
+    spawned.on('message', (raw) => {
+      if (!raw || typeof raw !== 'object') return
+      const event = (raw as { onebisEvent?: Record<string, unknown> }).onebisEvent
+      if (!event) return
+      if (event.type === 'ai-draft-call') {
+        if (typeof event.channel === 'string' && typeof event.id === 'string') markAiDraftStarted(event.channel, event.id)
+        return
+      }
+      if (event.type === 'ai-draft-lifecycle') {
+        if (typeof event.channel !== 'string' || typeof event.id !== 'string') return
+        const message = typeof event.message === 'string' ? event.message : ''
+        if (event.action === 'start') applyAiDraftStart(event.channel, event.id, message)
+        else if (event.action === 'finish' && (event.status === 'completed' || event.status === 'failed')) {
+          applyAiDraftFinish(event.channel, event.id, event.status, message)
+        }
+        return
+      }
+      if (event.type !== 'progress') return
+      if (typeof event.channel !== 'string' || typeof event.id !== 'string') return
+      if (!isStage(event.stage)) return
+      if (typeof event.step !== 'string' || typeof event.message !== 'string') return
+      const consumed = applyAiDraftProgress({
+        channel: event.channel,
+        id: event.id,
+        step: event.step,
+        message: event.message,
+      })
+      emitStudioEvent({
+        type: 'progress',
+        channel: event.channel,
+        id: event.id,
+        stage: event.stage,
+        step: event.step,
+        message: event.message,
+        source: 'mcp',
+        ...(consumed ? { aiDraft: true } : {}),
+      })
     })
     spawned.once('exit', (code) => {
       if (store.child !== spawned) return

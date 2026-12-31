@@ -5,7 +5,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 
 test('手动输入访问令牌后可以进入，刷新后由 HttpOnly Cookie 保持登录', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('heading', { name: '解锁 Onebis', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '解锁 onebis', exact: true })).toBeVisible()
   const token = page.getByLabel('访问令牌', { exact: true })
   await token.fill('wrong-token')
   await page.getByRole('button', { name: '进入工作台', exact: true }).click()

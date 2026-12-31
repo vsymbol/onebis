@@ -6,4 +6,14 @@ export const server = setupServer(
   http.get('/api/activity', () =>
     HttpResponse.json({ rows: [], nextBefore: null }),
   ),
+  http.get('/api/account/:line', () =>
+    HttpResponse.json({
+      line: '',
+      name: '',
+      promise: '',
+      avatarFile: '',
+      pyramid: { idea: '', aims: [], layers: [] },
+      avatarUrl: '',
+    }),
+  ),
 )

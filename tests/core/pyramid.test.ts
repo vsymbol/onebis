@@ -106,9 +106,9 @@ test('保存金字塔只替换层级，账号其余字段保持原样', () => {
 
     const again = savePlatformPyramid('wechat', [{ name: '看数字', job: '看趋势' }])
     expect(again.ok).toBe(true)
-    const kit = handleApi(new URL('http://127.0.0.1/api/platform-kit/wechat'))
-    const kitBody = JSON.parse(kit?.body ?? '{}') as { positioning: { layers: { name: string; job?: string }[] } }
-    expect(kitBody.positioning.layers).toEqual([{ name: '看数字', job: '看趋势' }])
+    const kit = handleApi(new URL('http://127.0.0.1/api/account/wechat'))
+    const kitBody = JSON.parse(kit?.body ?? '{}') as { pyramid: { layers: { name: string; job?: string }[] } }
+    expect(kitBody.pyramid.layers).toEqual([{ name: '看数字', job: '看趋势' }])
 
     const tooMany = handleApi(new URL('http://127.0.0.1/api/account/wechat'), {
       method: 'PATCH',

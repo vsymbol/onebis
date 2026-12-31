@@ -39,11 +39,6 @@
       ]
     }
   ],
-  "ship": {
-    "wechat": {
-      "url": "",
-      "stats": ""
-    }
-  },
+  "ship": { "wechat": { "url": "", "stats": null } },
   "reference": true
 }

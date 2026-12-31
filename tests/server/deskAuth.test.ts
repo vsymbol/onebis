@@ -40,7 +40,7 @@ async function startDevDesk(args: string[], env: NodeJS.ProcessEnv = {}) {
     const timer = setTimeout(() => reject(new Error(`等待开发服务启动超时\n${output}`)), 30_000)
     child.stdout.on('data', (chunk) => {
       output += String(chunk)
-      const match = /Onebis 已在本机打开：(http:\/\/127\.0\.0\.1:\d+\/#access_token=\S+)/.exec(output)
+      const match = /onebis 已在本机打开：(http:\/\/127\.0\.0\.1:\d+\/#access_token=\S+)/.exec(output)
       if (!match) return
       clearTimeout(timer)
       resolve(new URL(match[1]!))

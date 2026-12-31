@@ -17,7 +17,7 @@ function valueOf(flag) {
 }
 
 if (args.includes('--help') || args.includes('-h')) {
-  process.stdout.write(`用法：onebis [--port 8800] [--content-root <目录>] [--no-open]\n\n默认打开浏览器：页面使用随机可用端口，MCP 使用 8790。\n没有已保存目录时，示例内容会复制到空的 ~/Onebis。\n`)
+  process.stdout.write(`用法：onebis [--port 8800] [--content-root <目录>] [--no-open]\n\n默认打开浏览器：页面使用随机可用端口，MCP 使用 8790。\n没有已保存目录时，示例内容会复制到空的 ~/onebis。\n`)
   process.exit(0)
 }
 
@@ -88,7 +88,7 @@ try {
   await startMcpCompanion()
   desk = await listenProductionDesk(port)
   const url = deskLaunchUrl(desk.port)
-  console.log(`Onebis 已在本机打开：${url}`)
+  console.log(`onebis 已在本机打开：${url}`)
   console.log(`MCP：http://127.0.0.1:${process.env.ONEBIS_MCP_PORT}/mcp`)
   if (!args.includes('--no-open')) openBrowser(url)
 } catch (error) {

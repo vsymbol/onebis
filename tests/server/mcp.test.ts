@@ -42,12 +42,24 @@ test('说明很短，技能目录不含正文', () => {
 
 test('工具目录提供当前输入 Schema，不执行工具', async () => {
   const tools = await readMcpToolCatalog()
-  expect(tools).toHaveLength(15)
+  expect(tools).toHaveLength(17)
   const save = tools.find((tool) => tool.name === 'save_item')
   expect(save?.inputSchema?.required).toEqual(
     expect.arrayContaining(['channel', 'id', 'patch', 'expectedRevision']),
   )
   expect(save?.annotations?.readOnlyHint).toBe(false)
+  const start = tools.find((tool) => tool.name === 'start_ai_draft')
+  expect(start?.inputSchema?.required).toEqual(expect.arrayContaining(['channel', 'id']))
+  const progress = tools.find((tool) => tool.name === 'report_progress')
+  expect((progress?.inputSchema?.properties?.step as { enum?: string[] } | undefined)?.enum).toEqual([
+    'research', 'write', 'verify',
+  ])
+  expect(progress?.description).toContain('research（定题与取证）')
+  const finish = tools.find((tool) => tool.name === 'finish_ai_draft')
+  expect(finish?.inputSchema?.required).toEqual(expect.arrayContaining(['channel', 'id', 'status']))
+  expect((finish?.inputSchema?.properties?.status as { enum?: string[] } | undefined)?.enum).toEqual([
+    'completed', 'failed',
+  ])
   expect(tools.every((tool) => !('structuredContent' in tool))).toBe(true)
   for (const tool of tools) {
     const properties = tool.inputSchema?.properties ?? {}
@@ -75,6 +87,7 @@ test('每个平台都能发现自己的发布记录结构和阶段转换', () =>
     expect(ship?.example, channel.id).toHaveProperty(channel.outlets[0]!)
     expect(ship?.note, channel.id).toContain('url')
     expect(ship?.note, channel.id).toContain('stats')
+    expect(ship?.note, channel.id).toContain('metrics')
     const pipeline = getPipeline(channel.id)
     expect(pipeline.ok, channel.id).toBe(true)
     if (!pipeline.ok) continue
@@ -261,7 +274,9 @@ test('HTTP 能列出工具并读到 health', async () => {
       'set_stage',
       'put_artifact',
       'get_artifact',
+      'start_ai_draft',
       'report_progress',
+      'finish_ai_draft',
       'export_item',
     ])
     const actualTools = new Map(listed.tools.map((tool) => [tool.name, tool]))
@@ -275,6 +290,28 @@ test('HTTP 能列出工具并读到 health', async () => {
     }
     const health = await client.callTool({ name: 'health', arguments: {} })
     expect(health.isError).not.toBe(true)
+    const conflictItem = await createItem('wechat', 'MCP 冲突返回')
+    expect(conflictItem.ok).toBe(true)
+    if (conflictItem.ok) {
+      created.push({ kind: 'wechat', id: conflictItem.data.id })
+      const updated = await saveItem('wechat', conflictItem.data.id, { digest: '最新摘要' }, conflictItem.data.revision)
+      expect(updated.ok).toBe(true)
+      const conflict = await client.callTool({
+        name: 'save_item',
+        arguments: {
+          channel: 'wechat',
+          id: conflictItem.data.id,
+          patch: { digest: '过期摘要' },
+          expectedRevision: conflictItem.data.revision,
+        },
+      })
+      expect(conflict.isError).toBe(true)
+      const structured = conflict.structuredContent as {
+        error?: { code?: string; revision?: string }
+      }
+      expect(structured.error?.code).toBe('conflict')
+      expect(structured.error?.revision).toBe(updated.ok ? updated.data.revision : '')
+    }
     const healthResponse = await fetch(new URL('/health', server.url), {
       headers: { authorization: `Bearer ${process.env.ONEBIS_MCP_TOKEN}` },
     })

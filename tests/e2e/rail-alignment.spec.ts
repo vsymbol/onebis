@@ -88,9 +88,10 @@ test('左栏栏头在稿单与能力栏之间同高同字级，筛选条落在�
   expect(chat.nameSpacing).toBe('normal')
   expect(chat.nameLineHeight).toBe('18.85px')
 
-  // 筛选条在同一条线上，栏头下隔 12 像素，下面第一块内容再隔 12 像素。
+  // 筛选条在同一条线上：稿单栏头上下各 6 与 52 像素页头中线对齐，栏头下沿到筛选条是 6 + 8 = 14；
+  // 能力栏栏头下留 12 像素接筛选条，下面第一块内容都再隔 12 像素。
   expect(mcp.segTop).toBe(chat.segTop)
-  expect(chat.segTop - chat.headBottom).toBe(12)
+  expect(chat.segTop - chat.headBottom).toBe(14)
   expect(mcp.segTop - mcp.headBottom).toBe(12)
   expect(chat.nextTop - chat.segBottom).toBe(12)
   expect(mcp.nextTop - mcp.segBottom).toBe(12)
@@ -105,7 +106,7 @@ test('200 像素最窄左栏的栏头仍是一行', async ({ page }) => {
   const addButton = page.locator('.channel-spine-new')
   await expect(kitButton).toBeVisible()
   await expect(addButton).toBeVisible()
-  await expect(page.locator('.pane-doc .ship-scroll, .pane-doc .desk-empty').first()).toBeVisible()
+  await expect(page.locator('.pane-doc .ship-scroll')).toBeVisible()
   const row = await page.locator('.channel-spine-row').boundingBox()
   const kit = await kitButton.boundingBox()
   const add = await addButton.boundingBox()

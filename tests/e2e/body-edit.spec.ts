@@ -4,7 +4,7 @@ import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { studioScrollKey } from '../../web/src/lib/scrollRestoration.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
-import { settleAnimations, settleBox, settleLayout } from './motion.ts'
+import { settleAnimations, settleBox, settleLaunch, settleLayout } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: THREE_PANE_VIEWPORT })
@@ -364,6 +364,8 @@ test('标题和摘要进入同一条撤销序列', async ({ page }) => {
   try {
     await page.goto(`/wechat/articles/${fixture.id}`)
     await expect(page.locator('.ship-title')).toHaveValue('原标题')
+    const digestCard = page.locator('.body-card').filter({ has: page.getByRole('textbox', { name: '摘要', exact: true }) })
+    await expect(digestCard.locator('.body-card-name .body-stats')).toHaveText('3 / 120')
     await page.locator('[data-edit="head.title"]').fill('改过的标题')
     await expect(page.getByRole('button', { name: '撤销' })).toBeEnabled()
     await page.locator('[data-edit="head.title"]').blur()
@@ -386,6 +388,72 @@ test('标题和摘要进入同一条撤销序列', async ({ page }) => {
     await digest.blur()
     await flushed
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+  } finally {
+    await cleanupStagedArticle(page, fixture)
+  }
+})
+
+test('块名、计数和锁图标不挤偏左页边的同一条右缘', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-gutter-align-e2e')
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify(
+      {
+        id: fixture.id,
+        title: '块名对齐测试稿',
+        digest: '用来查看计数的摘要',
+        status: 'draft',
+        cover: { art: 'cover.png' },
+        blocks: [
+          { type: 'heading', text: '一级小标题' },
+          { type: 'paragraph', text: '第一段正文。' },
+          { type: 'quote', text: '引用正文。' },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  try {
+    await page.goto(`/wechat/articles/${fixture.id}`)
+    await expect(page.locator('.ship-title')).toHaveValue('块名对齐测试稿')
+    const rows = await page.evaluate(() => {
+      const textRight = (el: Element) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const right = range.getBoundingClientRect().right
+        range.detach()
+        return right
+      }
+      return [...document.querySelectorAll('.ship-scroll .body-card-name, .ship-scroll .publish-info-title, .ship-scroll .body-prose-rule')].map((node) => {
+        const name = node.querySelector('.body-card-name-line > span') ?? node
+        const count = node.querySelector('.body-stats')
+        return {
+          name: name.textContent?.trim() ?? '',
+          nameRight: textRight(name),
+          countRight: count ? textRight(count) : null,
+        }
+      })
+    })
+    expect(rows.map((row) => row.name)).toEqual(expect.arrayContaining(['标题', '正文', '小标题', '段落', '引用', '摘要', '封面']))
+    const edge = rows.find((row) => row.name === '段落')!.nameRight
+    for (const row of rows) {
+      expect(Math.abs(row.nameRight - edge), row.name).toBeLessThanOrEqual(1)
+      if (row.countRight !== null) expect(Math.abs(row.countRight - edge), `${row.name}计数`).toBeLessThanOrEqual(1)
+    }
+
+    // 锁图标只在指向时浮在块名左侧：块名右缘不动，也不会把文字往左挤。
+    const titleCard = page.locator('.body-card').filter({ has: page.locator('.ship-title') })
+    const titleName = titleCard.locator('.body-card-name-line > span').first()
+    const restBox = await titleName.boundingBox()
+    await titleCard.hover()
+    await settleAnimations(titleCard.locator('.body-card-lock'))
+    const hoverBox = await titleName.boundingBox()
+    expect(Math.abs(hoverBox!.x - restBox!.x)).toBeLessThanOrEqual(0.5)
+    const lockBox = await titleCard.locator('.body-card-lock').boundingBox()
+    expect(lockBox).toBeTruthy()
+    expect(lockBox!.x + lockBox!.width).toBeLessThanOrEqual(hoverBox!.x)
+    await expect(titleCard.locator('.body-card-lock')).toHaveCSS('opacity', '1')
   } finally {
     await cleanupStagedArticle(page, fixture)
   }
@@ -481,10 +549,10 @@ test('保存后 toast 只报字段名，顶栏只说保存中或已保存', asyn
     await expect(page.locator('.ship-save-chip')).toHaveText(/^(保存中|已保存)$/)
     await expect(page.locator('.ship-save-chip')).not.toContainText('拒审')
     const stageControl = page.locator('.ship-head').getByRole('combobox', { name: /^阶段 / })
-    const copyControl = page.locator('.ship-head').getByRole('button', { name: '复制图文' })
+    const copyControl = page.locator('.ship-head').getByRole('button', { name: '复制全文' })
     await expect.poll(() => page.evaluate(() => {
       const stage = document.querySelector('.ship-head-stage [role="combobox"]')
-      const copy = [...document.querySelectorAll('.ship-head-primary button')].find((button) => button.textContent?.includes('复制图文'))
+      const copy = [...document.querySelectorAll('.ship-head-primary button')].find((button) => button.textContent?.includes('复制全文'))
       if (!(stage instanceof HTMLElement) || !(copy instanceof HTMLElement)) return false
       const visible = (element: HTMLElement) => {
         const rect = element.getBoundingClientRect()
@@ -995,7 +1063,7 @@ test('章节目录随滚动高亮当前节，文末显示全文统计', async ({
   }
 })
 
-test('稿纸不因禁用词标检查点', async ({ page }) => {
+test('正文栏不因禁用词标检查点', async ({ page }) => {
   const fixture = createStagedArticle('_studio-inline-issue-e2e')
   writeFileSync(
     fixture.sourcePath,
@@ -1047,6 +1115,7 @@ test('中栏滚动带动右栏，右栏滚动不带动中栏', async ({ page }) 
     await page.goto(`/wechat/articles/${fixture.id}`)
     await expect(page.locator('.ship-title')).toHaveValue('滚动跟随测试稿')
     await expect(page.locator('.device-screen')).toBeVisible()
+    await settleLaunch(page)
     const gap = () =>
       page.evaluate(() => {
         const scroller = document.querySelector('.ship-scroll')
@@ -1233,7 +1302,10 @@ test('改字、插入、删除和搬移时，画面上的段落留在原处', { 
       scroller.scrollTop += field.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 80
     })
     const row = page.locator('.body-block').filter({ hasText: '第 9 段。' })
-    await row.locator('.body-field').click()
+    // 这里测的是真实点击不改滚动锚点；用定位点击会触发 Playwright 自动滚入视口，干扰被测的 scrollTop。
+    const fieldBox = await row.locator('.body-field').boundingBox()
+    expect(fieldBox).toBeTruthy()
+    await page.mouse.click(fieldBox!.x + fieldBox!.width / 2, fieldBox!.y + fieldBox!.height / 2)
     await settleDock(row)
     const before = await place('第 9 段。')
     expect(before).toBeTruthy()

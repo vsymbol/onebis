@@ -261,7 +261,7 @@ export function createFilm(line: VideoLine, title: string, locale: StudioLocale 
     coverNote: '',
     topics: [],
     location: '',
-    ship: { [outlet]: { url: '', stats: '' } },
+    ship: { [outlet]: { url: '', stats: null } },
   }
   try {
     writeAllowedJson(file, blank)

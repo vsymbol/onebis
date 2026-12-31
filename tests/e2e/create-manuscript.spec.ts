@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { LAPTOP_VIEWPORT, THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { e2eOrigin } from './origin.ts'
 
 const UNTITLED = /^(未命名|未命名 \d+)$/
 
@@ -41,4 +42,33 @@ test('稿单里可以新建，标题不与已有稿冲突', { tag: '@smoke' }, a
   const filmTitle = page.getByRole('textbox', { name: '标题' })
   await expect(filmTitle).toBeFocused()
   await expect(filmTitle).toHaveValue(UNTITLED)
+})
+
+test('从滚动中的长稿新建，打开后回到顶部并聚焦标题', async ({ page, request }) => {
+  await page.setViewportSize(LAPTOP_VIEWPORT)
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  const beforeUrl = page.url()
+  const oldScroll = page.locator('.ship-scroll')
+  await expect(oldScroll).toBeVisible()
+  await oldScroll.evaluate((el) => { el.scrollTop = 520 })
+  await expect.poll(async () => (await oldScroll.evaluate((el) => el.scrollTop)) ?? 0).toBeGreaterThan(200)
+
+  await page.locator('.channel-spine-new').click()
+  await expect.poll(() => page.url()).not.toBe(beforeUrl)
+  await expect(page).toHaveURL(/\/wechat\/articles\/[^/?]+$/)
+  const createdId = decodeURIComponent(page.url().split('/').pop() ?? '')
+  try {
+    const title = page.getByRole('textbox', { name: '标题', exact: true })
+    await expect(title).toBeFocused()
+    await expect.poll(async () => page.locator('.ship-scroll').evaluate((el) => el.scrollTop)).toBe(0)
+    const top = await page.evaluate(() => {
+      const titleBox = document.querySelector('.ship-title')!.getBoundingClientRect()
+      const headBox = document.querySelector('.ship-head')!.getBoundingClientRect()
+      return titleBox.top - headBox.bottom
+    })
+    expect(top).toBeGreaterThan(0)
+  } finally {
+    await page.close()
+    await request.delete(`/api/articles/${encodeURIComponent(createdId)}`, { headers: { origin: e2eOrigin() } }).catch(() => undefined)
+  }
 })

@@ -1,12 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { DESK_MARK } from './deskMarks.tsx'
-import { Link } from 'react-router'
 import { markdownH2Pages, markdownH2Sections } from '../../../src/core/markdownDoc.ts'
-import type { StudioLine } from '../../../src/core/ship.ts'
 import type { ChannelKitSpec } from '../lib/channelKit.ts'
-import type { KitIdentity } from '../../../src/core/platformKit.ts'
+import { cleanMarkdown } from '../lib/markdownText.ts'
 import type { KitExhibit } from '../lib/channelKitData.ts'
-import { PyramidEditor } from './PyramidEditor.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { buttonClass } from '../ui/Button.tsx'
 import { Skeleton } from '../ui/Skeleton.tsx'
@@ -28,69 +25,58 @@ export function ChannelKitDoc({
   const titleRef = useRef<HTMLHeadingElement>(null)
   const meta = spec.modules.find((row) => row.kind === card.kind)
   const focused = useRef<string | null>(null)
+  const platformName = copy.rail[spec.line]
 
   useEffect(() => {
     const key = `${card.kind}:${card.status}`
     if (focused.current === key) return
-    titleRef.current?.focus()
+    titleRef.current?.focus({ preventScroll: true })
     focused.current = key
   }, [card.kind, card.status])
 
   if (!meta) return null
-  const group = ['positioning', 'templates'].includes(card.kind) ? copy.channelKit.write : copy.channelKit.look
 
   return (
     <div className="pane-doc kit-stage" role="region" aria-labelledby="kit-stage-title">
-      <p className="kit-stage-kicker">{group}</p>
-      <h2 id="kit-stage-title" className="kit-stage-title" ref={titleRef} tabIndex={-1}>
-        {meta.label}
-      </h2>
-      <p className="kit-stage-purpose">{meta.purpose}</p>
-      <StageActions card={card} metaHref={meta.href} />
-      {card.status === 'loading' ? <Skeleton className="mt-4 h-40 w-full" /> : null}
-      {card.status === 'error' ? (
-        <p className="channel-kit-error">
-          {copy.pageUnavailable}{' '}
-          <button type="button" className={buttonClass('ghost', 'sm')} onClick={card.onRetry}>
-            {copy.retry}
-          </button>
+      <header className="kit-stage-head">
+        <p className="kit-stage-eyebrow">
+          <span>{copy.channelKit.name}</span>
+          <span aria-hidden>/</span>
+          <span>{platformName}</span>
         </p>
-      ) : null}
-      {card.status === 'ready' ? (
-        <StageReading exhibit={card.exhibit} pick={pick} onPick={onPick} platformName={copy.rail[spec.line]} line={spec.line} />
-      ) : null}
+        <h2 id="kit-stage-title" className="kit-stage-title" ref={titleRef} tabIndex={-1}>
+          {meta.label}
+        </h2>
+        <p className="kit-stage-purpose">{meta.purpose}</p>
+      </header>
+      <div className="kit-stage-body">
+        {card.status === 'loading' ? <Skeleton className="mt-4 h-40 w-full" /> : null}
+        {card.status === 'error' ? (
+          <p className="channel-kit-error">
+            {copy.pageUnavailable}{' '}
+            <button type="button" className={buttonClass('ghost', 'sm')} onClick={card.onRetry}>
+              {copy.retry}
+            </button>
+          </p>
+        ) : null}
+        {card.status === 'ready' ? (
+          <StageReading exhibit={card.exhibit} pick={pick} onPick={onPick} platformName={platformName} />
+        ) : null}
+      </div>
     </div>
   )
 }
 
-export function ChannelKitDemo({ card, pick }: { card: KitCard; pick: string }) {
+export function ChannelKitDemo({ spec, card, pick }: { spec: ChannelKitSpec; card: KitCard; pick: string }) {
   const copy = useCopy()
+  const platformName = copy.rail[spec.line]
   return (
-    <div className="pane-preview pane-stage" role="region" aria-label={copy.channelKit.caption[card.kind]}>
-      <p className="kit-demo-caption">{copy.channelKit.caption[card.kind]}</p>
+    <div className="pane-preview pane-stage" role="region" aria-label={copy.channelKit.purpose[card.kind]}>
+      <header className="kit-preview-head">
+        <p className="kit-preview-eyebrow">{copy.channelKit.previewLabel(platformName)}</p>
+      </header>
       {card.status === 'loading' ? <Skeleton className="h-48 w-full" /> : null}
       {card.status === 'ready' ? <StageDemo exhibit={card.exhibit} pick={pick} /> : null}
-    </div>
-  )
-}
-
-function sourceHost(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return ''
-  }
-}
-
-function StageActions({ metaHref }: { card: KitCard; metaHref: string | null }) {
-  const copy = useCopy()
-  return (
-    <div className="kit-stage-actions">
-      {metaHref ? (
-        <Link className={buttonClass('ghost', 'sm')} to={metaHref}>
-          {copy.channelKit.openFull}
-        </Link>
-      ) : null}
     </div>
   )
 }
@@ -100,79 +86,35 @@ function StageReading({
   pick,
   onPick,
   platformName,
-  line,
 }: {
   exhibit: KitExhibit
   pick: string
   onPick: (id: string) => void
   platformName: string
-  line: StudioLine
-}) {
-  if (exhibit.kind === 'positioning') return <PositionReading exhibit={exhibit} platformName={platformName} line={line} />
-  if (exhibit.kind === 'templates') return <TemplateReading exhibit={exhibit} pick={pick} onPick={onPick} platformName={platformName} />
-  return <StandardReading text={exhibit.text} platformName={platformName} skills={exhibit.skills} />
-}
-
-function PositionReading({
-  exhibit,
-  platformName,
-  line,
-}: {
-  exhibit: Extract<KitExhibit, { kind: 'positioning' }>
-  platformName: string
-  line: StudioLine
 }) {
   const copy = useCopy()
-  const hasPlatform = Boolean(
-    line === 'wechat' || exhibit.idea || exhibit.aims.length > 0 || exhibit.layers.length > 0 || exhibit.text.trim(),
-  )
-  if (!exhibit.base && !hasPlatform) return <p>{copy.channelKit.empty.positioning(platformName)}</p>
-  return (
-    <div className="kit-read">
-      {exhibit.base && hasPlatform ? <h3 className="kit-read-heading">{copy.channelKit.foundation}</h3> : null}
-      {exhibit.base ? <IdentityReading person={exhibit.base} /> : null}
-      {hasPlatform ? (
-        <>
-          <h3 className="kit-read-heading">{platformName}</h3>
-          {exhibit.idea ? <p>{exhibit.idea}</p> : null}
-          {line === 'wechat' ? (
-            <PyramidEditor layers={exhibit.layers} />
-          ) : exhibit.layers.length > 0 ? (
-            <ol className="kit-layers">
-              {exhibit.layers.map((layer) => (
-                <li key={layer.name}>
-                  <strong>{layer.name}</strong>
-                  {layer.job ? <span>{layer.job}</span> : null}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-          {exhibit.aims.length > 0 ? (
-            <ul className="kit-aims">
-              {exhibit.aims.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          ) : null}
-          {exhibit.text.trim() ? <Markdown text={exhibit.text} /> : null}
-        </>
-      ) : null}
-    </div>
-  )
+  if (exhibit.kind === 'positioning') {
+    return <MarkdownReading text={exhibit.text} empty={copy.channelKit.empty.positioning(platformName)} />
+  }
+  if (exhibit.kind === 'templates') return <TemplateReading exhibit={exhibit} pick={pick} onPick={onPick} platformName={platformName} />
+  return <MarkdownReading text={exhibit.text} empty={copy.channelKit.empty.rules(platformName)} />
 }
 
-function IdentityReading({ person }: { person: KitIdentity }) {
-  const { name, promise } = person
-  if (!name && !promise) return null
+function keepCitationsWithText(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => (/^\[\^\d+\]:/.test(line) ? line : line.replace(/\[\^\d+\]/g, (mark) => `\u2060${mark}`)))
+    .join('\n')
+}
+
+function MarkdownReading({ text, empty }: { text: string; empty: string }) {
+  const copy = useCopy()
+  if (!text.trim()) return <p className="kit-empty">{empty}</p>
   return (
-    <>
-      {name ? (
-        <p>
-          <strong>{name}</strong>
-        </p>
-      ) : null}
-      {promise ? <p>{promise}</p> : null}
-    </>
+    <div className="kit-read kit-read--doc">
+      <Markdown text={keepCitationsWithText(text)} />
+      <p className="kit-source-note">{copy.channelKit.sourceNote}</p>
+    </div>
   )
 }
 
@@ -189,11 +131,12 @@ function TemplateReading({
 }) {
   const copy = useCopy()
   const chosen = exhibit.rows.find((row) => row.id === pick) ?? exhibit.rows[0]
-  if (!chosen) return <p>{copy.channelKit.empty.templates(platformName)}</p>
+  if (!chosen) return <p className="kit-empty">{copy.channelKit.empty.templates(platformName)}</p>
+  const chosenIndex = exhibit.rows.findIndex((row) => row.id === chosen.id)
   return (
-    <div className="kit-read">
+    <div className="kit-read kit-read--template">
       {exhibit.rows.length > 1 ? (
-        <ul className="kit-switch">
+        <ul className="kit-switch" aria-label={copy.channelKit.template.switchLabel}>
           {exhibit.rows.map((row) => (
             <li key={row.id}>
               <button type="button" aria-current={row.id === chosen.id ? 'true' : undefined} onClick={() => onPick(row.id)}>
@@ -203,121 +146,123 @@ function TemplateReading({
           ))}
         </ul>
       ) : null}
-      <p>{chosen.when}</p>
-      {chosen.apply ? (
-        <p>
-          <strong>{copy.ship.how}</strong>
-          {chosen.apply}
-        </p>
-      ) : null}
-      {chosen.avoid.length > 0 ? (
-        <div className="kit-avoid">
-          <h3 className="kit-read-heading">{copy.ship.doNot}</h3>
-          <ul>
-            {chosen.avoid.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {chosen.cases.length > 0 ? (
-        <>
-          <h3 className="kit-read-heading">{copy.templates.cases}</h3>
-          <p className="muted">{copy.templates.casesHelp}</p>
-          <ol className="kit-cases">
-            {chosen.cases.map((row, index) => (
-              <li key={row.name}>
-                <a className="kit-case" href={row.source} target="_blank" rel="noreferrer">
-                  <span className="kit-case-no">{String(index + 1).padStart(2, '0')}</span>
-                  <span className="kit-case-body">
-                    <span className="kit-case-name">
-                      {row.name}
-                      <DESK_MARK.externalLink className="size-3.5" aria-hidden />
-                    </span>
-                    <span className="kit-case-what">{row.what}</span>
-                    <span className="kit-case-why">{copy.templates.why(row.why)}</span>
-                  </span>
-                  <span className="kit-case-source">{sourceHost(row.source)}</span>
-                </a>
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : null}
+      <article className="kit-template">
+        <header className="kit-template-head">
+          <p className="kit-template-kicker">{copy.channelKit.template.ordinal(chosenIndex + 1, exhibit.rows.length)}</p>
+          <h3 className="kit-template-name">{chosen.name}</h3>
+          <p className="kit-template-when">{chosen.when}</p>
+        </header>
+        <dl className="kit-spec-grid">
+          <div className="kit-spec">
+            <dt>{copy.channelKit.template.format}</dt>
+            <dd>{chosen.format}</dd>
+          </div>
+          <div className="kit-spec">
+            <dt>{copy.channelKit.template.style}</dt>
+            <dd>{chosen.style}</dd>
+          </div>
+        </dl>
+        {chosen.avoid.length > 0 ? (
+          <section className="kit-avoid">
+            <h3 className="kit-read-heading">{copy.ship.doNot}</h3>
+            <ul>
+              {chosen.avoid.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {chosen.sources.length > 0 ? (
+          <section className="kit-source-block">
+            <h3 className="kit-read-heading">{copy.channelKit.template.sources}</h3>
+            <ul className="kit-sources">
+              {chosen.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noreferrer">
+                    {source.name}
+                    <DESK_MARK.externalLink className="size-3.5" aria-hidden />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <p className="kit-source-note">{copy.channelKit.template.note}</p>
+      </article>
     </div>
   )
 }
 
-function StandardReading({
-  text,
-  platformName,
-  skills,
-}: {
-  text: string
-  platformName: string
-  skills: { name: string }[]
-}) {
-  const copy = useCopy()
-  return (
-    <div className="kit-read">
-      <StandardSkillLine skills={skills} />
-      {text.trim() ? <Markdown text={text} /> : <p>{copy.channelKit.empty.standards(platformName)}</p>}
-    </div>
-  )
-}
+type PreviewSection = { id: string; title: string; summary: string; count: number | null }
 
-export function StandardSkillLine({ skills }: { skills: { name: string }[] }) {
-  const copy = useCopy()
-  if (skills.length === 0) return <p className="channel-kit-hint">{copy.channelKit.noSkill}</p>
-  return (
-    <p className="channel-kit-hint">
-      {copy.channelKit.skillLinked(skills.map((skill) => skill.name).join(copy.listSep))}{' '}
-      <Link to="/skills">{copy.channelKit.openSkills}</Link>
-    </p>
-  )
+function previewSections(text: string): PreviewSection[] {
+  if (!text.trim()) return []
+  const pages = markdownH2Pages(text)
+  if (pages.sections.length > 0) {
+    return pages.sections
+      .filter((section) => !/^\[\^[^\]]+\]:/m.test(section.body))
+      .map((section, index) => {
+        const lines = section.body.split('\n')
+        const bullets = lines.map((line) => line.trim()).filter((line) => /^[-*]\s+/.test(line))
+        const firstParagraph = lines
+          .join('\n')
+          .split(/\n\s*\n/)
+          .map(cleanMarkdown)
+          .find(Boolean)
+        return {
+          id: `section-${index}`,
+          title: section.title,
+          summary: cleanMarkdown(bullets[0] ?? firstParagraph ?? ''),
+          count: bullets.length > 0 ? bullets.length : null,
+        }
+      })
+  }
+  return markdownH2Sections(text).map((row) => ({ id: row.id, title: row.title, summary: '', count: null }))
 }
 
 function StageDemo({ exhibit, pick }: { exhibit: KitExhibit; pick: string }) {
-  if (exhibit.kind === 'positioning') {
-    const person = exhibit.base
-    if (!person) return null
-    return (
-      <article className="kit-demo-card">
-        {person.avatarUrl ? <img src={person.avatarUrl} alt="" width={64} height={64} /> : null}
-        <h3 className="kit-title-card">{person.name}</h3>
-        <p>{person.promise}</p>
-      </article>
-    )
-  }
+  const copy = useCopy()
   if (exhibit.kind === 'templates') {
     const chosen = exhibit.rows.find((row) => row.id === pick) ?? exhibit.rows[0]
     if (!chosen) return null
+    const chosenIndex = exhibit.rows.findIndex((row) => row.id === chosen.id)
     return (
-      <ol className="kit-sheet">
-        {chosen.beats.map((beat, index) => (
-          <li key={`${beat.label}:${index}`}>
-            <span className="kit-sheet-no">{index + 1}</span>
-            <strong>{beat.label}</strong>
-            {beat.text ? <span>{beat.text}</span> : null}
-          </li>
-        ))}
-      </ol>
+      <div className="kit-sheet-wrap">
+        <header className="kit-sheet-head">
+          <div>
+            <p className="kit-sheet-kicker">{copy.channelKit.template.ordinal(chosenIndex + 1, exhibit.rows.length)}</p>
+            <p className="kit-sheet-title">{chosen.name}</p>
+          </div>
+          <span className="kit-sheet-meta">{copy.channelKit.steps(chosen.beats.length)}</span>
+        </header>
+        <ol className="kit-sheet">
+          {chosen.beats.map((beat, index) => (
+            <li key={`${beat.label}:${index}`}>
+              <span className="kit-sheet-no">{String(index + 1).padStart(2, '0')}</span>
+              <div className="kit-sheet-copy">
+                <strong>{beat.label}</strong>
+                {beat.text ? <span>{beat.text}</span> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
     )
   }
-  if (exhibit.kind === 'standards') {
-    if (!exhibit.text.trim()) return null
-    const sections = markdownH2Sections(exhibit.text)
-    const pages = markdownH2Pages(exhibit.text)
-    const rows = sections.length > 0 ? sections : pages.title ? [{ id: 'doc', title: pages.title }] : []
-    return (
-      <ol className="kit-check">
-        {rows.map((row, index) => (
-          <li key={`${row.id}:${index}`}>
-            <span className="kit-sheet-no">{index + 1}</span>
-            <span>{row.title}</span>
-          </li>
-        ))}
-      </ol>
-    )
-  }
+  const rows = previewSections(exhibit.text)
+  if (rows.length === 0) return null
+  return (
+    <ol className="kit-check">
+      {rows.map((row, index) => (
+        <li key={`${row.id}:${index}`}>
+          <div className="kit-check-head">
+            <span className="kit-sheet-no">{String(index + 1).padStart(2, '0')}</span>
+            <strong>{row.title}</strong>
+            {row.count ? <span className="kit-check-count">{copy.channelKit.points(row.count)}</span> : null}
+          </div>
+          {row.summary ? <p className="kit-check-summary">{row.summary}</p> : null}
+        </li>
+      ))}
+    </ol>
+  )
 }

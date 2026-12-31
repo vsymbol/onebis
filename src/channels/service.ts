@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server'
 import { channelItemsDir, CONTENT_ROOT } from '../paths.ts'
@@ -8,7 +8,7 @@ import { emitItemWrite, emitStageChange, emitStudioEvent, markRevisionEmitted, t
 import { changedFields } from '../core/patchFields.ts'
 import { skillsHintFor } from '../core/skills.ts'
 import { nextDocumentTitle } from '../core/documentTitle.ts'
-import { contentFile, readItemMetaFile, rememberGenerated, textBlob } from '../core/itemStore.ts'
+import { clearGenerated, readItemMetaFile } from '../core/itemStore.ts'
 import { blockedExport } from '../core/exportGate.ts'
 import { allowsStage, STAGE_LABEL, STAGE_TRANSITIONS, STAGES, type Stage } from '../core/status.ts'
 import { ChannelFailure, serviceError, type ServiceError, type ServiceResult } from './errors.ts'
@@ -16,6 +16,7 @@ import { getAdapter, listAdapters } from './registry.ts'
 import type { ChannelCapability, ExportBundle, ExportPreview, ItemDetail, ItemSummary } from './types.ts'
 import { CHANNEL_CAPABILITIES, CHANNEL_STAGES } from './view.ts'
 import type { ActiveClient } from '../mcpClients.ts'
+import type { AiDraftFinishStatus } from '../core/aiDraft.ts'
 import { isLockBusy, withFileLock } from '../core/fileLock.ts'
 
 const queues = new Map<string, Promise<void>>()
@@ -207,7 +208,6 @@ export function createItem(
   return withLock(`${channel}:create`, () =>
     run(() => {
       const detail = adapter.create(title, fields, contentType)
-      if (source === 'mcp') rememberGenerated(channel, detail.id, [title, textBlob(fields)].filter(Boolean).join('\n'), '')
       emitWrite(detail, source, clientId, true, undefined)
       return visibleDetail(detail)
     }),
@@ -272,18 +272,9 @@ export function saveItem(
         throw new ChannelFailure({ code: 'invalid_patch', message: '保存时缺少 expectedRevision，请先调用 get_item 获取当前 revision', field: 'expectedRevision' })
       }
       if (expectedRevision !== current.revision) throw new ChannelFailure(conflict(current.revision))
-      const beforeFile = contentFile(channel, id)
-      let before = ''
-      if (existsSync(beforeFile)) {
-        try {
-          before = textBlob(JSON.parse(readFileSync(beforeFile, 'utf8')) as unknown)
-        } catch {
-          before = ''
-        }
-      }
       const beforeReady = current.readiness.exportReady
       const detail = adapter.save(id, patch, expectedRevision)
-      if (source === 'mcp') rememberGenerated(channel, id, textBlob(patch), before)
+      if (source === 'mcp') clearGenerated(channel, id)
       emitWrite(detail, source, clientId, false, beforeReady, changedFields(patch))
       return visibleDetail(detail)
     }),
@@ -391,6 +382,49 @@ export function getArtifact(channel: string, id: string, kind: string, name: str
   })
 }
 
+function notifyCompanion(event: Record<string, unknown>): void {
+  // 桌面端把 MCP 作为伴生子进程运行，瞬时进度和生命周期没有落盘文件可监听，经 IPC 交给工作台进程广播 SSE。
+  if (process.env.ONEBIS_MCP_IPC !== '1' || typeof process.send !== 'function' || process.connected === false) return
+  try {
+    process.send({ onebisEvent: event })
+  } catch {
+    /* 工作台已经退出时事件随之丢弃即可。 */
+  }
+}
+
+/** 外部 AI 首次调用稿件工具时通知工作台，等待会话立即进入运行态。 */
+export function notifyAiDraftCall(channel: string, id: string): void {
+  notifyCompanion({ type: 'ai-draft-call', channel, id })
+}
+
+function notifyAiDraftLifecycle(
+  channel: string,
+  id: string,
+  payload: { action: 'start'; message: string } | { action: 'finish'; status: AiDraftFinishStatus; message: string },
+): ServiceResult<{ ok: true }> {
+  const adapter = adapterOf(channel)
+  if ('ok' in adapter) return adapter
+  return run(() => {
+    const current = adapter.get(id)
+    if (!current) throw new ChannelFailure({ code: 'not_found', message: `未找到稿件 ${id}，请先调用 list_items 确认稿件 ID` })
+    notifyCompanion({ type: 'ai-draft-lifecycle', channel, id, ...payload })
+    return { ok: true as const }
+  })
+}
+
+export function notifyAiDraftStart(channel: string, id: string, message = ''): ServiceResult<{ ok: true }> {
+  return notifyAiDraftLifecycle(channel, id, { action: 'start', message })
+}
+
+export function notifyAiDraftFinish(
+  channel: string,
+  id: string,
+  status: AiDraftFinishStatus,
+  message = '',
+): ServiceResult<{ ok: true }> {
+  return notifyAiDraftLifecycle(channel, id, { action: 'finish', status, message })
+}
+
 export function reportProgress(
   channel: string,
   id: string,
@@ -404,7 +438,9 @@ export function reportProgress(
   return run(() => {
     const current = adapter.get(id)
     if (!current) throw new ChannelFailure({ code: 'not_found', message: `未找到稿件 ${id}，请先调用 list_items 确认稿件 ID` })
-    emitStudioEvent({ type: 'progress', channel, id, stage: current.stage, step, message, source, clientId })
+    const event = { type: 'progress' as const, channel, id, stage: current.stage, step, message, source, clientId }
+    emitStudioEvent(event)
+    notifyCompanion(event)
     return { ok: true as const }
   })
 }

@@ -41,7 +41,7 @@ function writeFixture(line: keyof typeof CONTENT_TYPE, content: Record<string, u
       revision,
       publishedRevision: null,
       publishedAt: null,
-      ship: { [line]: { publishedAt: null, url: '', stats: '' } },
+      ship: { [line]: { publishedAt: null, url: '', stats: null } },
       updatedAt: new Date().toISOString(),
     }, null, 2)}\n`,
   )
@@ -102,7 +102,7 @@ async function markAndCopy(page: Page, copyName: string, copied: string) {
   await expect(statusTrigger(page, '阶段 起草')).toBeVisible()
 }
 
-test('小红书改稿、标为审校并复制正文', async ({ page }) => {
+test('小红书改稿、标为审校并复制全文', async ({ page }) => {
   writeFixture('xiaohongshu', {
     id: FIXTURE_ID,
     title: '台架标题',
@@ -116,10 +116,10 @@ test('小红书改稿、标为审校并复制正文', async ({ page }) => {
     await expect(page.locator('.desk-col > header h1')).toHaveCount(0)
     await expect(page.locator('.desk-sidebar-link__label').filter({ hasText: '小红书' }).first()).toHaveText('小红书')
     const original = await editField(page, '正文', '预览里应该出现这句小红书正文。')
-    await markAndCopy(page, '复制正文', '预览里应该出现这句小红书正文。')
+    await markAndCopy(page, '复制全文', '预览里应该出现这句小红书正文。')
     const activity = page.locator('.activity-log')
     await expect(activity).toContainText('复制了这篇稿件')
-    await expect(activity).toContainText('稿纸')
+    await expect(activity).toContainText('onebis')
     const undone = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.ok())
     await page.getByRole('button', { name: '撤销' }).click()
     await expect(page.getByRole('textbox', { name: '正文' })).toHaveValue(original)
@@ -129,7 +129,7 @@ test('小红书改稿、标为审校并复制正文', async ({ page }) => {
   }
 })
 
-test('X 改稿、标为审校并复制正文', async ({ page }) => {
+test('X 改稿、标为审校并复制全文', async ({ page }) => {
   writeFixture('x', {
     id: FIXTURE_ID,
     title: '短帖台架',
@@ -140,14 +140,14 @@ test('X 改稿、标为审校并复制正文', async ({ page }) => {
     await expect(page.locator('.desk-col > header h1')).toHaveCount(0)
     await expect(page.locator('.desk-sidebar-link__label').getByText('X', { exact: true })).toHaveText('X')
     const original = await editField(page, '正文', '预览里应该出现这句短帖。')
-    await markAndCopy(page, '复制正文', '预览里应该出现这句短帖。')
+    await markAndCopy(page, '复制全文', '预览里应该出现这句短帖。')
     await restoreField(page, '正文', original)
   } finally {
     dropFixture('x')
   }
 })
 
-test('知乎改稿、标为审校并复制带格式的正文', async ({ page }) => {
+test('知乎改稿、标为审校并复制全文', async ({ page }) => {
   writeFixture('zhihu', {
     id: FIXTURE_ID,
     title: '知乎台架稿',
@@ -170,7 +170,7 @@ test('知乎改稿、标为审校并复制带格式的正文', async ({ page }) 
     const saved = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.ok())
     await field.blur()
     await saved
-    await markAndCopy(page, '复制带格式的正文', '预览里应该出现这句知乎正文。')
+    await markAndCopy(page, '复制全文', '预览里应该出现这句知乎正文。')
     // 撤销与公众号编辑器同源：回到保存前的文本并写回
     const undone = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.ok())
     await page.getByRole('button', { name: '撤销' }).click()
@@ -201,15 +201,15 @@ test('小红书正文计数与话题标签输入', async ({ page }) => {
     const counts = page.locator('.body-card-name .body-stats')
     await expect(counts).toHaveCount(3)
     await expect(counts.first()).toHaveText('0 / 9')
-    const topicCount = page.locator('.publish-setting-count')
+    const topicCount = page.locator('.publish-info-row-count')
     await expect(topicCount).toHaveText('1 / 5')
-    // 计数跟在左侧类型名后面；话题是正文后的单行属性，复制入口悬浮当前行才出现
+    // 计数跟在左侧类型名后面；话题收在发布信息白卡里，复制入口悬浮当前行才出现
     await expect(page.locator('.body-field-foot, .body-card-corner')).toHaveCount(0)
     const fieldActions = page.locator('.ship-scroll .body-card-actions')
     await expect(fieldActions).toHaveCount(2)
     expect(await fieldActions.evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === '0'))).toBe(true)
-    const topicRow = page.locator('.publish-setting-topics')
-    await expect(topicRow.locator('.publish-setting-actions')).toHaveCSS('opacity', '0')
+    const topicRow = page.locator('.publish-info-row-topics')
+    await expect(topicRow.locator('.publish-info-row-actions')).toHaveCSS('opacity', '0')
     for (const label of ['复制标题', '复制当前正文', '复制话题']) {
       await expect(page.locator('.ship-scroll').getByRole('button', { name: label })).toHaveCount(1)
     }
@@ -217,7 +217,7 @@ test('小红书正文计数与话题标签输入', async ({ page }) => {
     await titleCard.locator('.body-field').hover()
     await expect(titleCard.locator('.body-card-actions')).toHaveCSS('opacity', '1')
     await topicRow.hover()
-    await expect(topicRow.locator('.publish-setting-actions')).toHaveCSS('opacity', '1')
+    await expect(topicRow.locator('.publish-info-row-actions')).toHaveCSS('opacity', '1')
     await expect(titleCard.getByRole('button', { name: '复制标题' })).toBeDisabled()
     const underTypes = await page.locator('.body-card-name').evaluateAll((names) =>
       names.every((name) => {
@@ -234,7 +234,7 @@ test('小红书正文计数与话题标签输入', async ({ page }) => {
     const chips = page.locator('.topic-chip')
     await topicInput.fill('开口练习')
     await topicInput.press('Enter')
-    await expect(chips.filter({ hasText: '#开口练习' })).toBeVisible()
+    await expect(chips.filter({ hasText: '开口练习' })).toBeVisible()
     await expect(topicCount).toHaveText('2 / 5')
     // 退格删签，回到原话题数；不落盘，不触发状态回退
     await topicInput.press('Backspace')
@@ -277,8 +277,8 @@ test('小红书标题、正文和话题的复制按钮悬浮出现并复制字�
         expected: '一段可核对的小红书正文。',
       },
       {
-        hover: page.locator('.publish-setting-topics'),
-        actions: page.locator('.publish-setting-topics .publish-setting-actions'),
+        hover: page.locator('.publish-info-row-topics'),
+        actions: page.locator('.publish-info-row-topics .publish-info-row-actions'),
         button: '复制话题',
         expected: '#职场沟通 #怎么回领导',
       },
@@ -382,7 +382,7 @@ test('公众号贴图和视频号能打开并返回', async ({ page }) => {
   await expect(page).toHaveURL(/\/wechat-pic/)
 })
 
-test('视频稿编辑发布标题和说明，复制发布内容并切换阶段', async ({ page }) => {
+test('视频稿编辑发布标题和说明，复制全文并切换阶段', async ({ page }) => {
   await page.goto('/douyin/films/01', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('textbox', { name: '标题' })).toHaveValue('被催进度时，把「怎么样了」换成对齐节点')
   const title = page.getByRole('textbox', { name: '标题' })
@@ -395,7 +395,7 @@ test('视频稿编辑发布标题和说明，复制发布内容并切换阶段',
   const caption = page.getByRole('textbox', { name: '发布说明', exact: true })
   await caption.fill('用于核对复制内容的发布说明')
   await caption.blur()
-  await expect(page.getByRole('button', { name: '复制发布内容' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '复制全文' })).toBeDisabled()
   await caption.fill('')
   await caption.blur()
 

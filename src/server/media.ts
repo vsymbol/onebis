@@ -214,12 +214,22 @@ function handleRead(
   res.setHeader('content-type', assetMime(asset.file))
   res.setHeader('cache-control', 'no-cache')
   res.setHeader('accept-ranges', 'bytes')
+  const etag = `W/"${size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`
+  res.setHeader('etag', etag)
+  res.setHeader('last-modified', info.mtime.toUTCString())
 
   const range = parseRange(req.headers.range ?? '', size)
   if (range === 'invalid') {
     res.statusCode = 416
     res.setHeader('content-range', `bytes */${size}`)
     res.setHeader('content-length', '0')
+    res.end()
+    return
+  }
+
+  const noneMatch = req.headers['if-none-match']
+  if (!range && typeof noneMatch === 'string' && noneMatch.split(',').some((tag) => tag.trim() === etag)) {
+    res.statusCode = 304
     res.end()
     return
   }

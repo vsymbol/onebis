@@ -64,7 +64,7 @@ test('技能检视台展示态势盘点、产线覆盖、行内开关与外部�
   await expect(page.locator('.skills-doc .skills-hero__title')).toHaveText('wechat-article-demo')
   await page.getByRole('button', { name: /^全部 1$/ }).click()
   await expect(row).toBeVisible()
-  await expect(row).toContainText('v1.0.1')
+  await expect(row).toContainText('v1.0.2')
   await expect(row).toContainText('wechat/**')
   await expect(row).toContainText('本刊声音')
 

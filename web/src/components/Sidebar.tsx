@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useLocation } from 'react-router'
-import { ArrowUpRight, Keyboard, PanelLeft, Settings } from 'lucide-react'
+import { ArrowUpRight, Keyboard, Settings } from 'lucide-react'
 import { ChannelMark } from './channelMark.tsx'
+import { Wordmark } from './Wordmark.tsx'
+import { DESK_MARK } from './deskMarks.tsx'
 import type { QueuePayload } from '../lib/http.ts'
 import { AiChip } from './AiChip.tsx'
 import { LocaleChip } from './LocaleChip.tsx'
@@ -12,6 +14,14 @@ import { queueCountFor, railNavGroups, visibleRailItems, type RailGroup } from '
 import { useCopy, useLocale } from '../lib/locale.tsx'
 import { cssEasing, cssTimeMs, prefersReducedMotion } from '../lib/motion.ts'
 import { settingsQuery } from '../lib/query.ts'
+import {
+  getPendingDeskNav,
+  pathOnly,
+  resolveDeskTarget,
+  setPendingDeskNav,
+  subscribePendingDeskNav,
+} from '../lib/deskRouteTarget.ts'
+import { useRunningAiDraftChannels } from '../lib/aiDraft.ts'
 import { cn } from '../ui/cn'
 
 const fallbackRail = defaultPlatformRail()
@@ -23,6 +33,17 @@ function NavGroups({
   groups: RailGroup[]
   queue: QueuePayload | null
 }) {
+  const runningChannels = useRunningAiDraftChannels()
+  const prefetchTimer = useRef<number | undefined>(undefined)
+  const cancelPrefetch = () => window.clearTimeout(prefetchTimer.current)
+  // 鼠标停靠或键盘聚焦平台入口时先取好列表和首篇，点击后直接进过渡，不再等网络。
+  const schedulePrefetch = (to: string) => {
+    cancelPrefetch()
+    prefetchTimer.current = window.setTimeout(() => {
+      void resolveDeskTarget(to)
+    }, 60)
+  }
+  useEffect(() => () => window.clearTimeout(prefetchTimer.current), [])
   return groups.map((group) => {
     const kind = (MANUSCRIPT_KINDS as readonly string[]).includes(group.id)
     return (
@@ -33,7 +54,18 @@ function NavGroups({
         {group.items.map((item) => {
           const count = queueCountFor(queue, item.to)
           return (
-            <NavLink key={item.to} to={item.to} end={item.to === '/'} className="desk-sidebar-link">
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={cn('desk-sidebar-link', runningChannels.includes(item.channel) && 'is-ai-drafting')}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== 'touch') schedulePrefetch(item.to)
+              }}
+              onPointerLeave={cancelPrefetch}
+              onFocus={() => schedulePrefetch(item.to)}
+              onBlur={cancelPrefetch}
+            >
               <span className="desk-rail-slot">
                 <ChannelMark channel={item.channel} size="rail" />
               </span>
@@ -76,11 +108,13 @@ export function Sidebar({
   const nav = railNavGroups(visibleRailItems(locale, platformRail), copy.manuscript)
   const sidebarLabel = collapsed ? copy.expandSidebar : copy.collapseSidebar
   const { pathname } = useLocation()
+  const pendingNav = useSyncExternalStore(subscribePendingDeskNav, getPendingDeskNav)
   const navRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
-  const lastPath = useRef(pathname)
+  const pillTarget = useRef<HTMLElement | null>(null)
+  const pillSeen = useRef(false)
   const spot = useRef<{ x: number; y: number; hit: HTMLElement | null; raf: number }>({ x: 0, y: 0, hit: null, raf: 0 })
   const flip = useRef<{ rail: boolean; dock: number; boxes: Map<Element, DOMRect> } | null>(null)
   const flipAnims = useRef<Animation[]>([])
@@ -181,14 +215,32 @@ export function Sidebar({
     }
   }, [railCollapsed, locale, platformRail])
 
+  // 新页面落地后收起提前点亮的选中态；导航没发生时 2 秒后自动收回，不把胶囊留在错误的一行。
+  useEffect(() => {
+    if (!pendingNav) return
+    const target = pathOnly(pendingNav)
+    if (pathname === target || pathname.startsWith(`${target}/`)) {
+      setPendingDeskNav(null)
+      return
+    }
+    const timer = window.setTimeout(() => setPendingDeskNav(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [pathname, pendingNav])
+
   // 当前项的选中底是一块独立填充，只上下移动，导航行本身不动；换到新的一项时让它的图标轻弹一下。
   useLayoutEffect(() => {
     const scroll = scrollRef.current
     const pill = pillRef.current
     if (!scroll || !pill) return
-    const current = scroll.querySelector<HTMLElement>('.desk-sidebar-link[aria-current="page"]')
+    const pendingChannel = pendingNav.split('/').filter(Boolean)[0]
+    const pendingLink = pendingChannel
+      ? scroll.querySelector<HTMLElement>(`.desk-sidebar-link[href="/${pendingChannel}"]`)
+      : null
+    const current = pendingLink ?? scroll.querySelector<HTMLElement>('.desk-sidebar-link[aria-current="page"]')
     if (!current) {
       pill.dataset.visible = 'false'
+      pillTarget.current = null
+      pillSeen.current = true
       return
     }
     if (pill.dataset.ready !== 'true') pill.style.transition = 'none'
@@ -201,16 +253,15 @@ export function Sidebar({
         pill.dataset.ready = 'true'
       })
     }
-    if (lastPath.current !== pathname) {
-      lastPath.current = pathname
-      if (!prefersReducedMotion()) {
-        current.querySelector('.desk-rail-slot')?.animate(
-          [{ transform: 'scale(1.04)' }, { transform: 'scale(1.13)', offset: 0.4 }, { transform: 'scale(1)' }],
-          { duration: cssTimeMs('--duration-exp-fast', 350), easing: cssEasing('--ease-effect', 'cubic-bezier(0.22, 1, 0.36, 1)') },
-        )
-      }
+    if (pillSeen.current && pillTarget.current !== current && !prefersReducedMotion()) {
+      current.querySelector('.desk-rail-slot')?.animate(
+        [{ transform: 'scale(1.04)' }, { transform: 'scale(1.13)', offset: 0.4 }, { transform: 'scale(1)' }],
+        { duration: cssTimeMs('--duration-exp-fast', 350), easing: cssEasing('--ease-effect', 'cubic-bezier(0.22, 1, 0.36, 1)') },
+      )
     }
-  }, [pathname, railCollapsed, locale, platformRail])
+    pillSeen.current = true
+    pillTarget.current = current
+  }, [pathname, pendingNav, railCollapsed, locale, platformRail])
 
   return (
     <nav
@@ -264,11 +315,9 @@ export function Sidebar({
       }}
     >
       <div className="desk-sidebar-brand">
-        <NavLink to="/" end className="desk-sidebar-link desk-sidebar-brand-link">
+        <NavLink to="/" end className="desk-sidebar-link desk-sidebar-brand-link" aria-label={copy.appTitle}>
           <img className="desk-sidebar-logo" src="/app-icon.png" width={24} height={24} alt="" />
-          <span className="desk-sidebar-link__label" data-label={copy.appTitle}>
-            <span className="truncate">{copy.appTitle}</span>
-          </span>
+          <Wordmark className="desk-sidebar-wordmark" />
         </NavLink>
         {canToggle ? (
           <button
@@ -279,7 +328,7 @@ export function Sidebar({
             title={sidebarLabel}
             onClick={toggle}
           >
-            <PanelLeft className="size-4" aria-hidden />
+            <DESK_MARK.panelPlatform className="size-4" aria-hidden />
           </button>
         ) : null}
       </div>

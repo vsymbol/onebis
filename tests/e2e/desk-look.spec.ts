@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 import { assumeNormalTransparency } from './media.ts'
+import { settleBox, settleLaunch, settleLayout } from './motion.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
-import { settleBox } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 // 这个文件验证过渡、高光和开合编排，按默认动效偏好运行；减弱动态分支在各用例里显式切换。
@@ -38,12 +38,12 @@ test('侧栏按稿件形态列出渠道', async ({ page }) => {
   await page.goto('/wechat-pic/notes', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('navigation', { name: '公众号贴图' })).toBeVisible()
   await page.getByRole('button', { name: '平台资料' }).click()
-  await expect(page.getByRole('button', { name: /^成稿标准/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '平台规则' })).toBeVisible()
 
   await page.goto('/wechat-channels/films', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('navigation', { name: '视频号' })).toBeVisible()
   await page.getByRole('button', { name: '平台资料' }).click()
-  await expect(page.getByRole('heading', { name: '定位' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '平台定位', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '视频号定位' })).toHaveCount(0)
 })
 
@@ -71,21 +71,50 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
   expect(open[0]?.background).toBe('rgba(0, 0, 0, 0)')
   // 首屏落位完成后再测过渡，否则 is-inset-snap 会关掉侧栏动画。
   await expect(page.locator('.desk')).not.toHaveClass(/is-inset-snap/)
+  await expect(nav.locator('.desk-sidebar-brand-link .desk-sidebar-logo')).toBeHidden()
+  await expect(nav.locator('.desk-sidebar-brand-link .desk-sidebar-wordmark')).toBeVisible()
+  const centeredWordmark = () =>
+    nav.evaluate((root) => {
+      const wordmark = root.querySelector<HTMLElement>('.desk-sidebar-wordmark')
+      if (!wordmark) return null
+      const mark = wordmark.getBoundingClientRect()
+      const link = root.querySelector<HTMLElement>('.desk-sidebar-brand-link')
+      if (!link) return null
+      const area = link.getBoundingClientRect()
+      return Math.abs(mark.left + mark.width / 2 - (area.left + area.width / 2))
+    })
+  expect(await centeredWordmark()).not.toBeNull()
+  expect((await centeredWordmark())!).toBeLessThan(1)
+  const brandHitArea = await nav.evaluate((root) => {
+    const brand = root.querySelector('.desk-sidebar-brand')
+    const link = root.querySelector('.desk-sidebar-brand-link')
+    const toggle = root.querySelector('.desk-sidebar-toggle')
+    if (!brand || !link || !toggle) return null
+    const brandRect = brand.getBoundingClientRect()
+    const linkRect = link.getBoundingClientRect()
+    const toggleRect = toggle.getBoundingClientRect()
+    const hit = document.elementFromPoint(linkRect.left + 4, linkRect.top + linkRect.height / 2)
+    return {
+      leftGap: Math.abs(linkRect.left - brandRect.left),
+      rightGap: Math.abs(toggleRect.left - linkRect.right),
+      leftClickable: hit?.closest('.desk-sidebar-brand-link') === link,
+    }
+  })
+  expect(brandHitArea).not.toBeNull()
+  expect(brandHitArea!.leftGap).toBeLessThan(1)
+  expect(brandHitArea!.rightGap).toBeLessThan(1)
+  expect(brandHitArea!.leftClickable).toBe(true)
   const toggleBox = () =>
     nav.evaluate((root) => {
-      const logo = root.querySelector('.desk-sidebar-logo')
       const toggle = root.querySelector('.desk-sidebar-toggle')
-      if (!(logo instanceof HTMLElement) || !(toggle instanceof HTMLElement)) return null
-      const box = (element: HTMLElement) => {
-        const rect = element.getBoundingClientRect()
-        return { width: rect.width, height: rect.height }
-      }
-      return { logo: box(logo), toggle: box(toggle) }
+      if (!(toggle instanceof HTMLElement)) return null
+      const rect = toggle.getBoundingClientRect()
+      return { width: rect.width, height: rect.height }
     })
-  const sameCell = (metrics: { logo: { width: number; height: number }; toggle: { width: number; height: number } } | null) => {
+  const expectToggleCell = (metrics: { width: number; height: number } | null) => {
     expect(metrics).not.toBeNull()
-    expect(Math.abs(metrics!.toggle.width - metrics!.logo.width)).toBeLessThan(1)
-    expect(Math.abs(metrics!.toggle.height - metrics!.logo.height)).toBeLessThan(1)
+    expect(Math.abs(metrics!.width - 24)).toBeLessThan(1)
+    expect(Math.abs(metrics!.height - 24)).toBeLessThan(1)
   }
   const mainPadding = () => page.locator('.desk-main').evaluate((element) => getComputedStyle(element).paddingLeft)
   const settled = () =>
@@ -109,15 +138,15 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
         const rect = root.querySelector(selector)!.getBoundingClientRect()
         return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
       }
-      const logo = box('.desk-sidebar-logo')
+      const wordmark = box('.desk-sidebar-wordmark')
       const toggle = box('.desk-sidebar-toggle')
-      const overlap = Math.min(logo.right, toggle.right) - Math.max(logo.left, toggle.left) > 0 &&
-        Math.min(logo.bottom, toggle.bottom) - Math.max(logo.top, toggle.top) > 0
+      const overlap = Math.min(wordmark.right, toggle.right) - Math.max(wordmark.left, toggle.left) > 0 &&
+        Math.min(wordmark.bottom, toggle.bottom) - Math.max(wordmark.top, toggle.top) > 0
       const sidebarWidth = root.getBoundingClientRect().width
       animations.forEach((animation) => animation.play())
-      return { overlap, sidebarWidth, logo, toggle }
+      return { overlap, sidebarWidth, wordmark, toggle }
     }, time)
-  sameCell(await toggleBox())
+  expectToggleCell(await toggleBox())
   expect(await mainPadding()).toBe('216px')
 
   await nav.getByRole('button', { name: '收起侧栏' }).click()
@@ -126,6 +155,8 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
   await expect.poll(mainPadding).toBe('72px')
   await settled()
   expect(await paint()).toEqual(open)
+  await expect(nav.locator('.desk-sidebar-wordmark')).toBeHidden()
+  await expect(nav.locator('.desk-sidebar-logo')).toBeVisible()
   const logoAligned = await nav.evaluate((root) => {
     const logo = root.querySelector('.desk-sidebar-logo')
     const marks = [...root.querySelectorAll('.desk-nav-kind .desk-rail-slot')]
@@ -149,14 +180,17 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
   const widths: number[] = []
   for (const time of [0, 80, 160]) {
     const frame = await geometryAt(time)
-    expect(frame.overlap, `展开第 ${time}ms 的 Logo 与开关几何：${JSON.stringify(frame)}`).toBe(false)
+    expect(frame.overlap, `展开第 ${time}ms 的文字标与开关几何：${JSON.stringify(frame)}`).toBe(false)
     widths.push(frame.sidebarWidth)
   }
   expect(widths[0]).toBeLessThan(80)
   expect(widths[2]).toBeGreaterThan(widths[0])
   await settled()
   expect(await nav.evaluate((root) => root.getBoundingClientRect().width)).toBeCloseTo(200, 0)
-  sameCell(await toggleBox())
+  expectToggleCell(await toggleBox())
+  await expect(nav.locator('.desk-sidebar-logo')).toBeHidden()
+  await expect(nav.locator('.desk-sidebar-wordmark')).toBeVisible()
+  expect((await centeredWordmark())!).toBeLessThan(1)
   expect(await mainPadding()).toBe('72px')
 
   await page.mouse.move(700, 500)
@@ -164,6 +198,8 @@ test('收起侧栏后隐藏开关，悬停临时展开且不推动正文', async
   await settleBox(nav)
   await expect(expand).toHaveCount(0)
   await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  await expect(nav.locator('.desk-sidebar-logo')).toBeVisible()
+  await expect(nav.locator('.desk-sidebar-wordmark')).toBeHidden()
   expect(await mainPadding()).toBe('72px')
 
   await nav.hover()
@@ -217,6 +253,8 @@ test.describe('触屏侧栏', () => {
     await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
     const expand = nav.getByRole('button', { name: '展开侧栏' })
     await expect(expand).toBeVisible()
+    await expect(nav.locator('.desk-sidebar-logo')).toBeVisible()
+    await expect(nav.locator('.desk-sidebar-wordmark')).toBeHidden()
     await expand.click()
     await expect(page.locator('.desk')).not.toHaveClass(/is-collapsed/)
   })
@@ -225,7 +263,7 @@ test.describe('触屏侧栏', () => {
 test('底栏工具展开时合成一行图标，收起后竖排，并与渠道图标同轴', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('.home-filter').first()).toBeVisible()
+  await expect(page.locator('.home-dashboard')).toBeVisible()
   const nav = page.getByRole('navigation', { name: '导航' })
   const geometry = () =>
     page.evaluate(() => {
@@ -306,30 +344,15 @@ test('底栏工具展开时合成一行图标，收起后竖排，并与渠道�
   await expect(nav).not.toHaveAttribute('data-preview-open', '')
 })
 
-test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一张稿纸', async ({ page }) => {
+test('侧栏用磨砂玻璃，稿单、正文栏与预览共用整窗画布', async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.pane-doc')).toBeVisible()
   await expect(page.locator('.pane-list')).toBeVisible()
   await expect(page.locator('.pane-preview')).toBeVisible()
+  await settleLaunch(page)
 
   const layers = await page.evaluate(() => {
-    const lum = (cssColor: string) => {
-      const probe = document.createElement('canvas')
-      probe.width = 1
-      probe.height = 1
-      const ctx = probe.getContext('2d', { colorSpace: 'srgb' })!
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, 1, 1)
-      ctx.fillStyle = cssColor
-      ctx.fillRect(0, 0, 1, 1)
-      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
-      const lin = (v: number) => {
-        const s = v / 255
-        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!)
-    }
     const painted = (el: Element | null) => {
       let node = el
       while (node instanceof HTMLElement) {
@@ -342,12 +365,12 @@ test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一�
       return 'transparent'
     }
     const panes = document.querySelector('.panes')!
+    const desk = document.querySelector('.desk') as HTMLElement
     const doc = document.querySelector('.pane-doc')!
     const column = document.querySelector('.ship-column')!
     const head = document.querySelector('.ship-head')!
     const preview = document.querySelector('.pane-preview')!
     const grip = document.querySelector('.preview-grip')!
-    const ground = getComputedStyle(panes, '::before')
     const docBox = doc.getBoundingClientRect()
     const columnBox = column.getBoundingClientRect()
     const headBox = head.getBoundingClientRect()
@@ -356,17 +379,33 @@ test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一�
     const title = document.querySelector('.ship-title')
     const titleBox = title?.getBoundingClientRect()
     const titleHit = titleBox ? document.elementFromPoint(titleBox.left + 12, titleBox.top + titleBox.height / 2) : null
+    const deskStyle = getComputedStyle(desk)
+    const washStyle = getComputedStyle(desk, '::before')
+    const row = document.querySelector('.pick-list > li:not(.pick-create)')
+    const currentRow = document.querySelector('.pick-list > li:has(a[aria-current="page"])')
+    const currentLink = currentRow?.querySelector('a')
+    const badge = document.querySelector('.status-badge')
     return {
-      canvasL: lum(painted(document.querySelector('.desk'))),
-      docL: lum(painted(doc)),
-      ground: ground.content,
-      groundColor: ground.backgroundColor,
+      canvasBg: deskStyle.backgroundColor,
+      rowBorder: row ? getComputedStyle(row).boxShadow : '',
+      rowBg: row ? getComputedStyle(row).backgroundColor : '',
+      currentBorder: currentRow ? getComputedStyle(currentRow).boxShadow : '',
+      currentLinkBg: currentLink ? getComputedStyle(currentLink).backgroundColor : '',
+      statusDot: badge ? getComputedStyle(badge, '::before').content : '',
+      canvasWash: deskStyle.backgroundImage,
+      washImage: washStyle.backgroundImage,
+      washWidth: parseFloat(washStyle.width),
+      washTop: washStyle.top,
+      docLeft: docBox.left,
+      headPainted: painted(head),
+      docPainted: painted(doc),
+      previewPainted: painted(preview),
+      listPainted: painted(document.querySelector('.pane-list')),
+      headBg: getComputedStyle(head).backgroundColor,
+      ground: getComputedStyle(panes, '::before').content,
       docColor: getComputedStyle(doc).backgroundColor,
       previewBg: getComputedStyle(preview).backgroundColor,
       gripBg: getComputedStyle(grip).backgroundColor,
-      groundWidth: parseFloat(ground.width),
-      groundHeight: parseFloat(ground.height),
-      docHeight: docBox.height,
       span: columnBox.width + gripBox.width + previewBox.width,
       seam: Math.abs(gripBox.left - columnBox.right) < 1 && Math.abs(previewBox.left - gripBox.right) < 1,
       headSpan: Math.abs(headBox.left - columnBox.left) <= 1 && Math.abs(headBox.right - previewBox.right) <= 1,
@@ -376,18 +415,39 @@ test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一�
     }
   })
 
-  expect(layers.docL).toBeGreaterThan(layers.canvasL)
-  expect(layers.ground).toBe('""')
-  expect(layers.groundColor).toBe(layers.docColor)
+  // 整窗底色是干净的平面画布；晕染只铺在平台栏一列，并在稿单、正文栏之前收住。
+  expect(layers.canvasWash).toBe('none')
+  expect(layers.washImage.match(/radial-gradient/g) ?? []).toHaveLength(2)
+  expect(layers.washTop).toBe('0px')
+  expect(layers.washWidth).toBeLessThan(300)
+  expect(layers.washWidth).toBeLessThan(layers.docLeft)
+  expect(layers.docColor).toBe('rgba(0, 0, 0, 0)')
   expect(layers.previewBg).toBe('rgba(0, 0, 0, 0)')
   expect(layers.gripBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.docPainted).toBe(layers.canvasBg)
+  expect(layers.previewPainted).toBe(layers.canvasBg)
+  expect(layers.listPainted).toBe(layers.canvasBg)
+  expect(layers.headPainted).toBe(layers.canvasBg)
+  expect(layers.ground).toBe('none')
+  // 页头直接落在同一张画布上，不再铺一条独立的表面色横带。
+  expect(layers.headBg).toBe('rgba(0, 0, 0, 0)')
   expect(layers.seam).toBe(true)
   expect(layers.headSpan).toBe(true)
   expect(layers.headAbove).toBe(true)
   expect(layers.folded).toBe(false)
-  expect(Math.abs(layers.groundWidth - layers.span)).toBeLessThan(2)
-  expect(Math.abs(layers.groundHeight - layers.docHeight)).toBeLessThan(2)
   expect(layers.titleHit).toBe(true)
+  // 目录未选中条目保留可读的浅内线；状态只用阶段图标表示，不再加装饰圆点。
+  expect(layers.rowBg).not.toBe('rgba(0, 0, 0, 0)')
+  expect(layers.rowBorder).toContain('inset')
+  expect(layers.rowBorder).not.toBe('none')
+  expect(layers.currentBorder).toContain('inset')
+  // 当前稿件用略强的灰色整体边框，不把内部标题行铺成选中底色。
+  expect(layers.currentLinkBg).toBe('rgba(0, 0, 0, 0)')
+  expect(layers.currentBorder).toContain('inset')
+  expect(layers.statusDot).toBe('none')
+  // 状态图标悬停后由全局气泡给出阶段名。
+  await page.locator('.pane-list .status-badge').first().hover()
+  await expect(page.getByRole('tooltip')).toHaveText('起草')
 
   await page.goto('/wechat-pic/notes', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '平台资料' }).click()
@@ -406,24 +466,205 @@ test('侧栏用磨砂玻璃，稿纸比画布亮，编辑区与预览是同一�
     }
     return {
       ground: getComputedStyle(document.querySelector('.panes')!, '::before').content,
+      doc: painted(document.querySelector('.pane-doc')),
       demo: painted(document.querySelector('.pane-preview.pane-stage')),
       canvas: painted(document.querySelector('.desk')),
     }
   })
   expect(stage.ground).toBe('none')
+  expect(stage.doc).toBe(stage.canvas)
   expect(stage.demo).toBe(stage.canvas)
 })
 
-test('画布光晕在亮色和暗色下都实际绘制三团', async ({ page }) => {
+test('平台栏晕染在亮色和暗色下都只落在平台栏一列', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.desk')).toBeVisible()
-    const count = await page.locator('.desk').evaluate((element) =>
-      (getComputedStyle(element).backgroundImage.match(/radial-gradient/g) ?? []).length,
+    const wash = await page.locator('.desk').evaluate((element) => {
+      const before = getComputedStyle(element, '::before')
+      return {
+        desk: getComputedStyle(element).backgroundImage,
+        count: (before.backgroundImage.match(/radial-gradient/g) ?? []).length,
+        width: parseFloat(before.width),
+      }
+    })
+    expect(wash.desk, colorScheme).toBe('none')
+    expect(wash.count, colorScheme).toBe(2)
+    expect(wash.width, colorScheme).toBeLessThan(300)
+  }
+
+  // 超宽视口把工作区居中后，晕染仍向左渐隐带出，不在工作区起点形成硬切。
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.desk')).toBeVisible()
+  const wide = await page.locator('.desk').evaluate((element) => {
+    const desk = element.getBoundingClientRect()
+    const sidebar = document.querySelector('.desk-sidebar')!.getBoundingClientRect()
+    const before = getComputedStyle(element, '::before')
+    return {
+      viewport: window.innerWidth,
+      deskWidth: desk.width,
+      washLeft: desk.left + parseFloat(before.left),
+      washRight: desk.left + parseFloat(before.left) + parseFloat(before.width),
+      sidebarLeft: sidebar.left,
+      sidebarRight: sidebar.right,
+      mask: before.maskImage,
+    }
+  })
+  expect(wide.deskWidth).toBe(wide.viewport)
+  expect(wide.washLeft).toBeCloseTo(wide.sidebarLeft - 64, 0)
+  expect(wide.washRight).toBeCloseTo(wide.sidebarRight + 64, 0)
+  expect(wide.mask).toContain('rgba(0, 0, 0, 0) 0px')
+
+  // 收起平台栏后，晕染宽度与右侧渐隐跟着窄栏收放，左侧外扩渐隐带不变。
+  await page.locator('.desk-sidebar-toggle').click()
+  await expect(page.locator('.desk')).toHaveClass(/is-collapsed/)
+  await expect
+    .poll(() => page.locator('.desk').evaluate((element) => parseFloat(getComputedStyle(element, '::before').width)))
+    .toBeCloseTo(184, 0)
+  const collapsed = await page.locator('.desk').evaluate((element) => {
+    const desk = element.getBoundingClientRect()
+    const sidebar = document.querySelector('.desk-sidebar')!.getBoundingClientRect()
+    const before = getComputedStyle(element, '::before')
+    return {
+      washLeft: desk.left + parseFloat(before.left),
+      washRight: desk.left + parseFloat(before.left) + parseFloat(before.width),
+      sidebarLeft: sidebar.left,
+      sidebarRight: sidebar.right,
+    }
+  })
+  expect(collapsed.washLeft).toBeCloseTo(collapsed.sidebarLeft - 64, 0)
+  expect(collapsed.washRight).toBeCloseTo(collapsed.sidebarRight + 64, 0)
+})
+
+test('长稿窗口化时轨道只显示全部章节刻度，悬浮显示内容，底栏靠右收紧', async ({ page }) => {
+  const fixture = createStagedArticle('_studio-outline-rail-e2e')
+  const numbers = Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
+  const blocks = numbers.flatMap((no, index) => [
+    { type: 'section', no, title: `第 ${index + 1} 节` },
+    { type: 'paragraph', text: `第${index + 1}段正文。`.repeat(160) },
+  ])
+  writeFileSync(
+    fixture.sourcePath,
+    `${JSON.stringify({
+      id: fixture.id,
+      title: '滚动轨道测试稿',
+      status: 'draft',
+      cover: { art: 'cover.png' },
+      blocks,
+    })}\n`,
+  )
+  try {
+    await page.setViewportSize(THREE_PANE_VIEWPORT)
+    await page.goto(`/wechat/articles/${fixture.id}`, { waitUntil: 'domcontentloaded' })
+    await settleLaunch(page)
+    await expect(page.locator('.ship-title')).toHaveValue('滚动轨道测试稿')
+    const scroll = page.locator('.ship-scroll')
+    await expect(scroll).toHaveClass(/scroll-fade-y/)
+    const status = await page.locator('.ship-statusbar').evaluate((element) => {
+      const bar = element.getBoundingClientRect()
+      const text = element.querySelector('.manuscript-status')!.getBoundingClientRect()
+      return { height: bar.height, rightGap: Math.round(bar.right - text.right) }
+    })
+    expect(status.height).toBeLessThanOrEqual(21)
+    expect(status.rightGap).toBe(16)
+
+    const rail = page.locator('.ship-outline-rail')
+    const firstMark = rail.locator('.ship-outline-mark').first()
+    const thumb = () => scroll.evaluate((element) => getComputedStyle(element, '::-webkit-scrollbar-thumb').backgroundColor)
+    const hiddenThumb = 'rgba(0, 0, 0, 0)'
+    await expect(rail).toHaveAttribute('data-visible', 'false')
+    await expect(firstMark).toHaveCount(1)
+    await expect(firstMark).toBeHidden()
+    expect(await thumb()).toBe(hiddenThumb)
+    // 仅悬停正文栏不唤出滚动条与刻度。
+    await scroll.hover()
+    await settleLayout(page)
+    await expect(rail).toHaveAttribute('data-visible', 'false')
+    expect(await thumb()).toBe(hiddenThumb)
+    await scroll.evaluate((element) => { element.scrollTop = 360 })
+    await expect(rail).toHaveAttribute('data-visible', 'true')
+    await expect(firstMark).toBeVisible()
+    await expect(scroll).toHaveAttribute('data-scrolling', 'true')
+    await expect.poll(thumb).not.toBe(hiddenThumb)
+    const labels = await rail.locator('.ship-outline-mark-label').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''))
+    for (const no of numbers) expect(labels.some((text) => text.startsWith(`${no} `))).toBe(true)
+    const positions = await rail.locator('.ship-outline-mark').evaluateAll((nodes) =>
+      nodes.map((node) => parseFloat((node as HTMLElement).style.getPropertyValue('--mark-y'))),
     )
-    expect(count, colorScheme).toBe(3)
+    expect(positions.every((value, index) => Number.isFinite(value) && (index === 0 || value > positions[index - 1]!))).toBe(true)
+    const railAlign = await page.evaluate(() => {
+      const scrollBox = document.querySelector('.ship-scroll')!.getBoundingClientRect()
+      const railBox = document.querySelector('.ship-outline-rail')!.getBoundingClientRect()
+      const tickBox = document.querySelector('.ship-outline-mark-tick')!.getBoundingClientRect()
+      return {
+        scrollRight: scrollBox.right,
+        railRight: railBox.right,
+        tickRight: tickBox.right,
+      }
+    })
+    // 刻度与 4 像素滚动条共用右缘轨道，不再挤在滚动条左侧。
+    expect(Math.abs(railAlign.railRight - railAlign.scrollRight)).toBeLessThanOrEqual(1)
+    expect(Math.abs(railAlign.tickRight - railAlign.scrollRight)).toBeLessThanOrEqual(1)
+
+    const mark10 = rail.getByRole('button', { name: '跳到章节：10 第 10 节' })
+    const label10 = mark10.locator('.ship-outline-mark-label')
+    const tick10 = mark10.locator('.ship-outline-mark-tick')
+    await expect(label10).toBeHidden()
+    expect((await tick10.boundingBox())?.width ?? 0).toBeCloseTo(4, 0)
+    await mark10.hover()
+    await expect(label10).toBeVisible()
+    await expect(label10).toHaveText('10 第 10 节')
+    await expect.poll(async () => (await tick10.boundingBox())?.width ?? 0).toBeCloseTo(8, 0)
+    const labelStyle = await label10.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        background: style.backgroundColor,
+        color: style.color,
+        shadow: style.boxShadow,
+        radius: style.borderRadius,
+        padding: style.padding,
+      }
+    })
+    // 悬浮标签沿用全局 tooltip 的墨色实底与表面文字，单层无描边阴影，避免与正文混读。
+    expect(labelStyle.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(labelStyle.color).not.toBe('rgba(0, 0, 0, 0)')
+    expect(labelStyle.background).not.toBe(labelStyle.color)
+    expect(labelStyle.shadow).toBe('none')
+    expect(labelStyle.radius).not.toBe('0px')
+    expect(labelStyle.padding).not.toBe('0px')
+    await mark10.click()
+    await expect.poll(async () => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(600)
+    const activeOutline = page.getByRole('list', { name: '目录' }).locator('.is-current')
+    await expect(activeOutline).toContainText('10')
+    const outlineSelection = await activeOutline.evaluate((el) => {
+      const no = el.querySelector('.pick-outline-no')!
+      const title = el.querySelector('.pick-outline-title')!
+      return {
+        background: getComputedStyle(el).backgroundColor,
+        noColor: getComputedStyle(no).color,
+        titleColor: getComputedStyle(title).color,
+        titleWeight: getComputedStyle(title).fontWeight,
+      }
+    })
+    // 当前节整行用浅强调底色和强调色文字，章节号继承同一强调色。
+    expect(outlineSelection.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(outlineSelection.noColor).toBe(outlineSelection.titleColor)
+    expect(outlineSelection.titleWeight).toBe('600')
+
+    await page.mouse.move(20, 20)
+    await expect(scroll).not.toHaveAttribute('data-scrolling', 'true', { timeout: 2500 })
+    await expect.poll(thumb).toBe(hiddenThumb)
+    await expect(firstMark).toBeHidden({ timeout: 2500 })
+    // 停手后再次只悬停，滚动条与刻度仍保持收起。
+    await scroll.hover()
+    await settleLayout(page)
+    await expect(rail).toHaveAttribute('data-visible', 'false')
+    expect(await thumb()).toBe(hiddenThumb)
+  } finally {
+    await cleanupStagedArticle(page, fixture)
   }
 })
 
@@ -667,8 +908,11 @@ test('侧栏顶栏与底栏固定夹住滚动列表，上下边缘模糊带随�
     })
   })
   expect(gutters).toEqual([])
-  const mainWidth = await page.locator('.desk-main .overflow-auto').first().evaluate((element) => getComputedStyle(element).scrollbarWidth)
-  expect(mainWidth).toBe('thin')
+  const mainScroll = await page.locator('.desk-main .overflow-auto').first().evaluate((element) => ({
+    standard: getComputedStyle(element).scrollbarWidth,
+    custom: getComputedStyle(element, '::-webkit-scrollbar').width,
+  }))
+  expect(mainScroll).toEqual({ standard: 'auto', custom: '4px' })
 })
 
 test('侧栏收起为窄栏后上下模糊带仍是同样的固定带', async ({ page }) => {
@@ -778,6 +1022,7 @@ test('平台栏悬停高光跟随光标，按下保留选中底，收起时底�
     ;(window as Window & { takeDockAnimation?: typeof takeDockAnimation }).takeDockAnimation = takeDockAnimation
   })
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  await settleLaunch(page)
   const nav = page.getByRole('navigation', { name: '导航' })
   const row = nav.locator('.desk-sidebar-scroll .desk-sidebar-link:not([aria-current="page"]):visible').first()
   await expect(row).toBeVisible()
@@ -1003,7 +1248,7 @@ test('左栏顶行固定无横线，列表随滚动在顶底两端渐隐', async
   })
   await expect.poll(async () => (await kitFade()).fadeStart).toBe(0)
   const kitTop = await kitFade()
-  if (kitTop.room > kitTop.sentinel) {
+  if (kitTop.room > 0) {
     await expect.poll(async () => (await kitFade()).fadeEnd).toBeGreaterThan(0)
     await kit.evaluate((el) => {
       el.scrollTop = el.scrollHeight
@@ -1036,11 +1281,20 @@ test('窄到两栏放不下时列表是抽屉，预览默认关闭、点开为�
   const overlay = await page.locator('.pane-preview').evaluate((el) => {
     const preview = getComputedStyle(el)
     const doc = getComputedStyle(document.querySelector('.pane-doc')!)
+    const canvas = getComputedStyle(document.querySelector('.desk') as HTMLElement)
     const ground = getComputedStyle(document.querySelector('.panes')!, '::before')
-    return { position: preview.position, background: preview.backgroundColor, doc: doc.backgroundColor, ground: ground.content }
+    return {
+      position: preview.position,
+      background: preview.backgroundColor,
+      canvas: canvas.backgroundColor,
+      doc: doc.backgroundColor,
+      ground: ground.content,
+    }
   })
   expect(overlay.position).toBe('absolute')
-  expect(overlay.background).toBe(overlay.doc)
+  // 窄屏预览浮层仍与整窗共用同一基色；中栏保持透明，继续透出画布。
+  expect(overlay.background).toBe(overlay.canvas)
+  expect(overlay.doc).toBe('rgba(0, 0, 0, 0)')
   expect(overlay.ground).toBe('none')
   const headerProbe = () =>
     page.evaluate(() => {
@@ -1268,4 +1522,24 @@ test('减弱动态下滚动边缘渐隐照常保留', async ({ page }) => {
   })
   await expect.poll(async () => (await fade()).start).toBeGreaterThan(24)
   expect((await fade()).end).toBeGreaterThan(24)
+})
+
+test('工作室按钮、导航行与菜单浮层按 8/12 像素渲染', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
+  const radius = async (selector: string) => {
+    const element = page.locator(selector).first()
+    await expect(element).toBeVisible()
+    return element.evaluate((node) => getComputedStyle(node).borderRadius)
+  }
+
+  expect(await radius('.desk-sidebar-link[aria-current="page"]')).toBe('8px')
+  expect(await radius('.desk-sidebar-toggle')).toBe('8px')
+  expect(await radius('.ship-head-more .icon-btn')).toBe('8px')
+  expect(await radius('.status-picker-trigger')).toBe('8px')
+
+  await page.locator('.ship-head-more').getByRole('button', { name: '更多' }).click()
+  await expect(page.locator('.menu-popup')).toBeVisible()
+  expect(await radius('.menu-popup')).toBe('12px')
+  expect(await radius('.menu-popup .menu-hit')).toBe('8px')
 })

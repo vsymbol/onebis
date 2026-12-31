@@ -19,7 +19,7 @@ import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Menu } from '@base-ui/react/menu'
-import { hasFigureImage, type Block, type FigureRecord } from '../../../src/core/blocks.ts'
+import { diffBlockChanges, hasFigureImage, type Block, type FigureRecord } from '../../../src/core/blocks.ts'
 import type { ImagePixelSize } from '../../../src/core/imageSize.ts'
 import {
   BODY_CONVERT_OPTIONS,
@@ -38,6 +38,7 @@ import {
 } from '../../../src/core/bodyList.ts'
 import { BRICK_LABEL } from '../../../src/core/preview.ts'
 import { isOverlayBlur } from '../components/LeaveDirty.tsx'
+import { useAiDraftSession } from '../lib/aiDraft.ts'
 import { isStudioModalOpen } from '../lib/modalOpen.ts'
 import { useFindBarOpen } from '../lib/findBar.ts'
 import { moveBlockKeyDirection } from '../lib/listKeys.ts'
@@ -90,8 +91,8 @@ type BodyCardGroup = {
 export type BodyIssue = { anchor?: string; message: string }
 
 /** 窗口化只覆盖正文卡片，行距与章节额外上间距跟 `.body-edit` 的排版保持同值。 */
-const ROW_GAP = 14
-const EXTRA_TOP: Record<string, number> = { section: 26, heading: 8 }
+const ROW_GAP = 16
+const EXTRA_TOP: Record<string, number> = { section: 24, heading: 8 }
 /** 单行正文卡片初始估算高度（px），实际高度由虚拟列表测量校正；行距另算。 */
 const ESTIMATED_ROW = 57
 /** 拖动时多留几行，落点能落进已挂载的卡片。 */
@@ -222,6 +223,14 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
   const listRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const [arriving, setArriving] = useState<ReadonlySet<number>>(() => new Set())
+  const [updated, setUpdated] = useState<Readonly<Record<number, number>>>({})
+  const arrivingRef = useRef<Set<number>>(new Set())
+  const arrivingTimersRef = useRef<Map<number, number>>(new Map())
+  const previousBlocksRef = useRef<{ key: string; blocks: Block[] } | null>(null)
+  const updateTokenRef = useRef(0)
+  const followTailRef = useRef(true)
+  const aiRunning = useAiDraftSession(line, articleId)?.phase === 'running'
   const cardsRef = useRef(cards)
   cardsRef.current = cards
   const onSeekRef = useRef(onSeek)
@@ -395,6 +404,81 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
   const virtualizerRef = useRef(virtualizer)
   virtualizerRef.current = virtualizer
 
+  useEffect(() => () => {
+    for (const timer of arrivingTimersRef.current.values()) window.clearTimeout(timer)
+    arrivingTimersRef.current.clear()
+  }, [])
+
+  // 流式写回时默认跟随最新内容；用户向上滚动离开底部后停止跟随，回到底部再恢复。
+  useEffect(() => {
+    const scroller = findScroller()
+    if (!scroller) return
+    const sync = () => {
+      followTailRef.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+    }
+    sync()
+    scroller.addEventListener('scroll', sync, { passive: true })
+    return () => scroller.removeEventListener('scroll', sync)
+  }, [findScroller, virtualized, articleId])
+
+  // 远端追加段落时新卡片淡入上移；改写已有段落时只闪一次更新提示；窗口化滚出不重播。
+  useLayoutEffect(() => {
+    const key = `${line}:${articleId}`
+    const previous = previousBlocksRef.current
+    previousBlocksRef.current = { key, blocks }
+    const clearArriving = () => {
+      for (const timer of arrivingTimersRef.current.values()) window.clearTimeout(timer)
+      arrivingTimersRef.current.clear()
+      if (arrivingRef.current.size === 0) return
+      arrivingRef.current.clear()
+      setArriving(new Set<number>())
+    }
+    if (!aiRunning || !previous || previous.key !== key) {
+      if (!previous || previous.key !== key) followTailRef.current = true
+      clearArriving()
+      setUpdated((current) => (Object.keys(current).length ? {} : current))
+      return
+    }
+    const changes = diffBlockChanges(previous.blocks, blocks)
+    if (changes.arrived.length === 0 && changes.updated.length === 0) return
+    let changed = false
+    for (const index of changes.arrived) {
+      if (arrivingRef.current.has(index)) continue
+      arrivingRef.current.add(index)
+      changed = true
+      const timer = window.setTimeout(() => {
+        arrivingTimersRef.current.delete(index)
+        arrivingRef.current.delete(index)
+        setArriving(new Set(arrivingRef.current))
+      }, 1000)
+      arrivingTimersRef.current.set(index, timer)
+    }
+    if (changed) setArriving(new Set(arrivingRef.current))
+    if (changes.updated.length > 0) {
+      updateTokenRef.current += 1
+      const token = updateTokenRef.current
+      setUpdated((current) => {
+        const next = { ...current }
+        for (const index of changes.updated) next[index] = token
+        return next
+      })
+    }
+    if (!followTailRef.current || changes.arrived.length === 0) return
+    const targetIndex = blocks.length - 1
+    const cardIndex = cards.findIndex((card) => card.rows[0]?.index === targetIndex)
+    if (cardIndex < 0) return
+    if (virtualized) {
+      requestAnimationFrame(() => virtualizer.scrollToIndex(cardIndex, { align: 'end', behavior: 'smooth' }))
+      return
+    }
+    const scroller = findScroller()
+    const keep = keeps[cardIndex]
+    const target = keep && scroller
+      ? scroller.querySelector<HTMLElement>(`[data-keep="${CSS.escape(keep)}"]`)
+      : null
+    target?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [line, articleId, blocks, cards, keeps, virtualized, virtualizer, findScroller, aiRunning])
+
   // 量一次正文列表相对滚动区内容起点的偏移；滚动与上方内容尺寸变化后再校。
   useLayoutEffect(() => {
     if (!virtualized) return
@@ -521,13 +605,31 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
     [virtualized, findScroller, indexOfAnchor, virtualizer],
   )
 
+  const anchorTop = useCallback(
+    (anchor: string): number | null => {
+      if (!virtualized) return null
+      const index = indexOfAnchor(anchor)
+      const list = listRef.current
+      const scroller = findScroller()
+      const virtual = virtualizerRef.current
+      if (index < 0 || !list || !scroller) return null
+      const item = virtual.measurementsCache[index]
+      if (!item) return null
+      // 与滚动位置记忆同一套基准：卡片槽顶 + 滚动区到列表的偏移；章节卡的额外上间距在槽内。
+      const base = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      const extra = index > 0 ? (EXTRA_TOP[cardsRef.current[index]?.kind ?? ''] ?? 0) : 0
+      return item.start - virtual.options.scrollMargin + base + extra
+    },
+    [virtualized, indexOfAnchor, findScroller],
+  )
+
   useLayoutEffect(() => {
     if (!bodyApiRef) return
-    bodyApiRef.current = { reveal }
+    bodyApiRef.current = { reveal, anchorTop }
     return () => {
       bodyApiRef.current = null
     }
-  }, [bodyApiRef, reveal])
+  }, [bodyApiRef, reveal, anchorTop])
 
   useEffect(
     () => () => {
@@ -569,6 +671,8 @@ export const ArticleBodyFields = memo(function ArticleBodyFields({
         kind={card.kind}
         tone={card.tone}
         keep={virtualized ? undefined : keeps[cardIndex]}
+        arriving={arriving.has(card.rows[0]?.index ?? -1)}
+        updated={Math.max(0, ...card.rows.map((row) => updated[row.index] ?? 0))}
         sortableId={header && !locked ? `g${header.groupIndex}` : undefined}
         staticId={card.key}
       >
@@ -719,6 +823,8 @@ export function BodyCard({
   sortableId,
   staticId,
   keep,
+  arriving,
+  updated = 0,
   count,
   countOver,
   children,
@@ -732,6 +838,10 @@ export function BodyCard({
   staticId?: string
   /** 块对象的稳定身份。下标变了之后，滚动锚点仍能找到这一张卡。 */
   keep?: string
+  /** 流式写回刚追加的卡片，首次落位时淡入上移。 */
+  arriving?: boolean
+  /** 流式写回改写已有字段时递增的令牌，重放一次更新提示。 */
+  updated?: number
   /** 跟在卡片类型名下面的计数，例如 185 / 1000。 */
   count?: string
   /** 计数超出上限时标红加粗。 */
@@ -791,8 +901,9 @@ export function BodyCard({
       style={sortableActive ? { transform, transition: sortable.transition } : undefined}
       data-kind={kind}
       data-keep={keep || undefined}
-      className={`body-card body-card-${tone}${sortable.isDragging ? ' is-dragging' : ''}`}
+      className={`body-card body-card-${tone}${sortable.isDragging ? ' is-dragging' : ''}${arriving ? ' is-arriving' : ''}`}
     >
+      {updated > 0 ? <span key={updated} className="body-card-updated" aria-hidden /> : null}
       {hosted.hostIndex < 0 && nameRow ? <div className="body-card-toolbar">{nameRow}</div> : null}
       {hosted.children}
     </div>

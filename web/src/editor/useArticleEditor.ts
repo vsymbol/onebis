@@ -55,10 +55,11 @@ export function useArticleEditor({
     restore: false,
   })
   const scrollSaveKey = studioScrollKey('wechat-article', article.id)
-  const coverArt = article.cover?.art ?? ''
+  const coverArt = doc.cover?.art ?? ''
   const coverSrc = coverArt
     ? `/wechat-article-images/${encodeURIComponent(article.id)}/${encodeURIComponent(coverArt)}`
     : ''
+  const coverSize = article.cover?.art === coverArt ? article.cover : null
   const file = article.file
 
   const articleReady = !busy && !doc.saving && !doc.dirty && article.readiness.exportReady
@@ -136,6 +137,8 @@ export function useArticleEditor({
     canRedo: doc.canRedo,
     coverArt,
     coverSrc,
+    coverWidth: coverSize?.width,
+    coverHeight: coverSize?.height,
     file,
     saving: doc.saving,
     savedAt: doc.savedAt,
@@ -152,13 +155,13 @@ export function useArticleEditor({
     remote: doc.remote,
     acceptRemote: doc.acceptRemote,
     keepMine: doc.keepMine,
-    saveMeta: doc.saveMeta,
     applyStage: doc.applyStage,
     saveNow: doc.saveNow,
     retry: doc.retry,
     generated: doc.generated,
     meta: doc.meta,
     applyMeta: doc.applyMeta,
+    ship: doc.ship,
     noteGenerated: doc.noteGenerated,
     copyFullArticle,
     dirty: doc.dirty,

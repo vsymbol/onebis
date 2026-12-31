@@ -7,16 +7,12 @@ import { e2eOrigin } from './origin.ts'
 test.describe.configure({ mode: 'serial' })
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
-test('打开 Onebis，一次点击进入今日稿件', { tag: '@smoke' }, async ({ page }) => {
+test('打开 onebis，一次点击进入今日稿件', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: '今日', exact: true })).toBeVisible()
-  // 结构断言而非内容快照：稿件标题与数量随作者日常更新，快照会持续漂移
-  await expect(page.getByRole('heading', { name: /^(起草|审校|发布) \d+/ }).first()).toBeVisible()
-  await expect(page.getByRole('list').first().getByRole('link').first()).toBeVisible()
-  const group = page.getByRole('heading', { name: /^(起草|审校|发布) \d+/ }).first()
-  await expect(group).toBeVisible()
-  const link = page.locator('section').filter({ has: group }).getByRole('link').first()
-  await link.click()
+  const firstCard = page.locator('.home-platform-card').first()
+  await expect(firstCard).toBeVisible()
+  await firstCard.click()
   await expect(page).not.toHaveURL(/\/$/)
   await expect(page.locator('.pane-doc')).toBeVisible()
 
@@ -90,9 +86,9 @@ test('看清检查项并跳到缺失封面，主操作不能复制', { tag: '@sm
     const cover = page.locator('.pane-doc [data-edit="head.cover"]')
     await expect(cover).toBeVisible()
     await expect(cover).toBeInViewport()
-    const copy = page.getByRole('button', { name: '复制图文' })
+    const copy = page.getByRole('button', { name: '复制全文' })
     await expect(copy).toBeDisabled()
-    await page.locator('.ship-head-primary').hover()
+    await copy.locator('..').hover()
     await expect(page.getByRole('tooltip')).toHaveText('还有缺项，请补齐后再复制')
   } finally {
     await cleanupStagedArticle(page, article)
@@ -112,7 +108,7 @@ test('发布后在发布记录显示日期', { tag: '@smoke' }, async ({ page })
     await expect(combo).toHaveAttribute('aria-label', '阶段 发布')
 
     await expect(page.getByRole('heading', { name: '发布记录' })).toBeVisible()
-    await expect(page.locator('.ship-panel-date')).toHaveText(/^已发布 · \d{4}-\d{2}-\d{2}$/)
+    await expect(page.locator('.ship-panel-date')).toHaveText(/^\d{4}-\d{2}-\d{2}$/)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.locator('.ship-panel-date')).toBeVisible()
   } finally {
@@ -145,7 +141,9 @@ test('各平台缺项时，主操作都写同一句', { tag: '@smoke' }, async (
       await page.goto(path, { waitUntil: 'domcontentloaded' })
       await expect(page.locator('.pane-doc textarea').first(), path).toBeVisible()
       await expect(page.getByRole('button', { name: /^缺少 \d+ 项$/ }), path).toBeVisible()
-      await page.locator('.ship-head-primary').hover()
+      const copy = page.getByRole('button', { name: '复制全文' })
+      await expect(copy, path).toBeDisabled()
+      await copy.locator('..').hover()
       await expect(page.getByRole('tooltip'), path).toHaveText('还有缺项，请补齐后再复制')
     }
   } finally {
@@ -155,9 +153,9 @@ test('各平台缺项时，主操作都写同一句', { tag: '@smoke' }, async (
   }
 })
 
-test('复制图文，并在封面直接复制图', { tag: '@smoke' }, async ({ page }) => {
+test('复制全文，并在封面直接复制图', { tag: '@smoke' }, async ({ page }) => {
   await page.goto('/wechat/articles/01', { waitUntil: 'domcontentloaded' })
-  const copy = page.getByRole('button', { name: '复制图文' })
+  const copy = page.getByRole('button', { name: '复制全文' })
   await expect(copy).toBeVisible()
   if (await copy.isEnabled()) {
     await copy.click()

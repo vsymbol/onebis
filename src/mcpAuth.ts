@@ -9,7 +9,7 @@ export function mcpToken(createIfMissing = true): string {
   const stored = readToken('mcp')
   if (stored) return stored
   if (!createIfMissing) {
-    throw new Error('MCP 访问令牌尚不存在，请先启动 Onebis MCP 服务，或通过 ONEBIS_MCP_TOKEN 提供令牌')
+    throw new Error('MCP 访问令牌尚不存在，请先启动 onebis MCP 服务，或通过 ONEBIS_MCP_TOKEN 提供令牌')
   }
   return newSecret('mcp')
 }

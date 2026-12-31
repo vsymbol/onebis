@@ -4,7 +4,7 @@ import { CopyMark } from './toolMarks.tsx'
 
 /**
  * 稿件台界面外壳的线图标集：顶栏、正文卡片页边、查找栏、版本列表、预览控件和发布记录共用。
- * 与模块菜单、悬浮工具条同一套页面几何：24 网格、1.6 描边、圆头圆角，图形收在 4 到 20 的方框里；尺寸按位置取 12、14、16 像素，空态大图标取 24 像素。
+ * 与模块菜单、悬浮工具条同一套页面几何：24 网格、1.6 描边、圆头圆角，图形收在 4 到 20 的方框里；尺寸按位置取 12、14、16 像素。
  * Lucide 留在平台手机预览里模拟第三方界面，不再和稿件台自己的图标混排。
  */
 
@@ -47,6 +47,17 @@ function HistoryMark(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+function RepeatMark(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Mark {...props}>
+      <path d="m17 3 4 4-4 4" />
+      <path d="M3 11V9a2 2 0 0 1 2-2h16" />
+      <path d="m7 21-4-4 4-4" />
+      <path d="M21 13v2a2 2 0 0 1-2 2H3" />
+    </Mark>
+  )
+}
+
 function FocusMark(props: SVGProps<SVGSVGElement>) {
   return (
     <Mark {...props}>
@@ -55,6 +66,17 @@ function FocusMark(props: SVGProps<SVGSVGElement>) {
       <path d="M20 15v3a2 2 0 0 1-2 2h-3" />
       <path d="M9 20H6a2 2 0 0 1-2-2v-3" />
       <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+    </Mark>
+  )
+}
+
+/** 选帧：一格胶片画面，左右两根片边和普通图片框分开。 */
+function FrameMark(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Mark {...props}>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M8.5 5v14" />
+      <path d="M15.5 5v14" />
     </Mark>
   )
 }
@@ -69,11 +91,12 @@ function MoreMark(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+/** 预览栏：眼睛轮廓加瞳孔。和左右侧栏的面板剪影完全分开，打开预览时不会和收栏图标认混。 */
 function PreviewMark(props: SVGProps<SVGSVGElement>) {
   return (
     <Mark {...props}>
-      <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
-      <path d="M14.5 4v16" />
+      <path d="M3.2 12c2.4-4.6 5.4-7 8.8-7s6.4 2.4 8.8 7c-2.4 4.6-5.4 7-8.8 7s-6.4-2.4-8.8-7Z" />
+      <circle cx="12" cy="12" r="3" />
     </Mark>
   )
 }
@@ -203,6 +226,17 @@ function LinkMark(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+function PasteMark(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Mark {...props}>
+      <rect x="5.5" y="4.5" width="13" height="15.5" rx="2.2" />
+      <path d="M9 4.5V4a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 4v.5" />
+      <path d="M9 11h6" />
+      <path d="M9 14.5h4" />
+    </Mark>
+  )
+}
+
 function ChartMark(props: SVGProps<SVGSVGElement>) {
   return (
     <Mark {...props}>
@@ -262,21 +296,27 @@ function BookOpenMark(props: SVGProps<SVGSVGElement>) {
   )
 }
 
-function FileTextMark(props: SVGProps<SVGSVGElement>) {
+/** 平台栏：圆角侧栏的左轨放三枚渠道圆点，表示跨平台导航；不再和目录栏共用同一条左侧分栏线。 */
+function PanelPlatformMark(props: SVGProps<SVGSVGElement>) {
   return (
     <Mark {...props}>
-      <path d="M13.5 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5Z" />
-      <path d="M13.5 4v3.5a2 2 0 0 0 2 2H19.5" />
-      <path d="M8.5 13h7M8.5 16.5h5" />
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2.6" />
+      <path d="M9.5 3.5v17" />
+      <circle cx="6.5" cy="8" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="6.5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="6.5" cy="16" r="1.3" fill="currentColor" stroke="none" />
     </Mark>
   )
 }
 
-function PanelLeftMark(props: SVGProps<SVGSVGElement>) {
+/** 目录栏：一条目录导引线配三行长短不一的条目，对应稿单里的稿件与稿内目录。 */
+function PanelListMark(props: SVGProps<SVGSVGElement>) {
   return (
     <Mark {...props}>
-      <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
-      <path d="M9.5 4v16" />
+      <path d="M4.5 4v16" />
+      <path d="M8.5 7h12" />
+      <path d="M8.5 12h8.5" />
+      <path d="M8.5 17h10.5" />
     </Mark>
   )
 }
@@ -306,13 +346,15 @@ function ShrinkMark(props: SVGProps<SVGSVGElement>) {
 export const DESK_MARK = {
   undo: UndoMark,
   redo: RedoMark,
+  repeat: RepeatMark,
   history: HistoryMark,
   focus: FocusMark,
+  frame: FrameMark,
   more: MoreMark,
   preview: PreviewMark,
-  panelLeft: PanelLeftMark,
+  panelPlatform: PanelPlatformMark,
+  panelList: PanelListMark,
   bookOpen: BookOpenMark,
-  fileText: FileTextMark,
   grip: GripMark,
   lock: LockMark,
   check: CheckMark,
@@ -327,6 +369,7 @@ export const DESK_MARK = {
   spinner: SpinnerMark,
   upload: UploadMark,
   link: LinkMark,
+  paste: PasteMark,
   chart: ChartMark,
   alert: AlertMark,
   hash: HashMark,

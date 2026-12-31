@@ -9,7 +9,7 @@ function same(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 
-/** 标量、数组和嵌套元数据都按整个字段判断，不把话题或发布设置拆成隐式集合合并。 */
+/** 标量、数组和嵌套元数据都按整个字段判断，不把话题或发布信息拆成隐式集合合并。 */
 export function mergeFields<T extends object>(
   base: T,
   local: T,

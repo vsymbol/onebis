@@ -4,18 +4,23 @@ const shiftAnim = new WeakMap<HTMLElement, Animation>()
 let shiftFrame = 0
 const shiftQueue: HTMLElement[] = []
 let shiftHold: Promise<void> | null = null
+let shiftHolds = 0
 let releaseHold: (() => void) | null = null
 
 /** 文档视图过渡在捕获之后若再改位移，会中止整次过渡。过渡结束前只先摆到旧位置。 */
-export function beginShiftHold(): boolean {
-  if (shiftHold) return false
-  shiftHold = new Promise((resolve) => {
-    releaseHold = resolve
-  })
-  return true
+export function beginShiftHold(): void {
+  shiftHolds += 1
+  if (!shiftHold) {
+    shiftHold = new Promise((resolve) => {
+      releaseHold = resolve
+    })
+  }
 }
 
 export function releaseShiftHold(): void {
+  if (shiftHolds === 0) return
+  shiftHolds -= 1
+  if (shiftHolds > 0) return
   const release = releaseHold
   releaseHold = null
   shiftHold = null

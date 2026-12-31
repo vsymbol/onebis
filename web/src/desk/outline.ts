@@ -65,14 +65,14 @@ export function postOutline(copy: StudioCopy, { ship = true }: { ship?: boolean 
   return withShip([{ anchor: FIELD_ANCHOR.body, title: copy.field.body }], copy, ship)
 }
 
-/** 视频稿：成片、标题、发布说明和发布元数据。 */
+/** 视频稿：视频、标题、发布说明和发布元数据。 */
 export function filmOutline(copy: StudioCopy, { ship = true }: { ship?: boolean } = {}): OutlineSection[] {
   return withShip(
     [
-      { anchor: FIELD_ANCHOR.cut, title: copy.douyin.videoFile },
+      { anchor: FIELD_ANCHOR.cut, title: copy.douyin.video },
+      { anchor: `${FIELD_ANCHOR.meta}.cover`, title: copy.platformField.label.cover },
       { anchor: HEAD_TITLE, title: copy.field.title },
       { anchor: FIELD_ANCHOR.caption, title: copy.douyin.caption },
-      { anchor: `${FIELD_ANCHOR.meta}.cover`, title: copy.platformField.label.cover },
       { anchor: FIELD_ANCHOR.topics, title: copy.field.topics },
       { anchor: `${FIELD_ANCHOR.meta}.location`, title: copy.platformField.label.location },
     ],

@@ -1,10 +1,16 @@
 <div align="center">
-  <img src="./web/public/app-icon.png" alt="Onebis" width="128">
-  <h1>Onebis</h1>
+  <img src="./web/public/app-icon.png" alt="" width="128">
+  <h1>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./docs/media/onebis-wordmark-dark.png">
+      <img src="./docs/media/onebis-wordmark.png" alt="onebis" width="220">
+    </picture>
+  </h1>
   <p><strong>Multi-platform manuscript management and marketing workspace</strong><br><sub>WeChat Official Accounts · RedNote · Zhihu · X · Douyin and 16 platforms</sub></p>
   <p>
     <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 license"></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="FSL-1.1-ALv2 license"></a>
+    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: contributions welcome, open an Issue or PR"></a>
     <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
     <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="Unit and integration test coverage"></a>
     <a href="#download-and-install"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="Supported platforms: macOS, Windows, Linux"></a>
@@ -14,19 +20,27 @@
 </div>
 
 <p align="center">
-  <img src="./docs/今日.png" width="900" alt="Onebis Today page, with manuscripts in three columns: Draft, Review and Published.">
+  <img src="./docs/media/今日.png" width="900" alt="onebis Today, with four key tiles for Total manuscripts, In progress, Awaiting publish and Published above a white panel showing format, update and publishing metrics with the platform list.">
 </p>
 
-Onebis is an open-source, self-hosted multi-platform manuscript management and marketing workspace.
+onebis is a source-available (Fair Source), self-hosted multi-platform manuscript management and marketing workspace.
 
 It is built for creators, operations teams and marketers: manage manuscripts for multiple platforms in one workspace, check content against each platform's fields and preview, then record the publishing link and one-week stats back into the same manuscript. Planning, manuscripts and publishing records no longer live in separate dashboards.
+
+<p align="center">
+  <a href="https://github.com/vsymbol/onebis/releases/latest/download/launch-film.mp4">
+    <img src="./docs/media/launch-film-cover.jpg" width="900" alt="onebis launch film cover, 54.9 seconds; click to open the release attachment">
+  </a>
+  <br>
+  <sub>onebis launch film (54.9 s) · Click the cover to open the release attachment · Music: <a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022">Inspired</a> by Kevin MacLeod, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></sub>
+</p>
 
 ## Core capabilities
 
 1. **Unified manuscript management**<br>Store manuscripts for multiple platforms in one place, with version history and platform-specific adaptation.
 2. **Multi-platform adaptation**<br>Covers 16 platforms including WeChat Official Accounts, RedNote, Zhihu, X and Douyin, checking each manuscript against that platform's fields and format.
 3. **Publishing workflow**<br>Prepare body text and assets per platform, record publishing links and fill in one-week stats; direct publishing / scheduling and platform account sign-in are on the roadmap.
-4. **Open source and self-hosted**<br>Apache-2.0; the full code can be deployed on your own, and manuscripts are stored as plain files with no database.
+4. **Source-available and self-hosted**<br>FSL-1.1-ALv2 (Fair Source): you can deploy and modify the full source on your own; redistribution as a competing product or service is not permitted; each release converts to Apache-2.0 two years after publication. Manuscripts are stored as plain files with no database server.
 5. **AI content collaboration**<br>Connect Cursor, Claude Code, Codex and more through MCP, or use DeepSeek, Zhipu GLM, OpenRouter or a local model inside the app.
 6. **Marketing workflow support**<br>Planning, manuscripts, publishing records and stats live in one directory, so individuals and teams share the same workflow.
 
@@ -35,7 +49,7 @@ It is built for creators, operations teams and marketers: manage manuscripts for
 - **Independent content creators**: manage multi-platform manuscripts and versions in one place.
 - **Social media operators**: coordinate multi-platform manuscripts and publishing records.
 - **Marketing and growth teams**: keep planning, manuscripts and publishing data together.
-- **Developers**: build on the open-source code to connect your own models, internal systems or automation.
+- **Developers**: build on the source code to connect your own models, internal systems or automation.
 
 > **First public release status:** 0.1.0 is published on npm and GitHub Releases; the latest version is 0.2.0. macOS builds are Developer ID signed and notarized; Windows and Linux builds are unsigned. The installer links below and `npx onebis` are available; you can also start from [source](#run-from-source).
 
@@ -66,7 +80,7 @@ The desktop app and `npx onebis` use a random port by default; source developmen
 npx onebis --port 8800 --content-root "$HOME/Documents/onebis"
 ```
 
-In Windows PowerShell, replace `$HOME/Documents/onebis` with your own absolute path. An explicitly provided content directory must already exist. Without `--content-root` and a saved directory, Onebis uses `~/Onebis`: it creates the directory if missing, copies the example manuscripts only when the directory is empty, and then saves that content directory.
+In Windows PowerShell, replace `$HOME/Documents/onebis` with your own absolute path. An explicitly provided content directory must already exist. Without `--content-root` and a saved directory, onebis uses `~/onebis`: it creates the directory if missing, copies the example manuscripts only when the directory is empty, and then saves that content directory.
 
 After startup, the terminal prints the complete local URL with an `#access_token=…` fragment and opens the unlocked workspace in your default browser. The page exchanges the fragment for a one-year HttpOnly, `SameSite=Strict` cookie and then clears the fragment from the address bar.
 
@@ -98,12 +112,12 @@ For a first try, pick X or Weibo — short posts like these only need body text.
 1. Pick a platform on the left, click "New manuscript", and fill in the management title and body.
 2. Pause for about a second to auto-save, or press `Cmd+S` (`Ctrl+S` on Windows/Linux) to save immediately.
 3. Switch the stage from "Draft" to "Review". Drafts can be previewed, but only Review or Published manuscripts can be copied and exported.
-4. Click "Copy body" or the platform's copy button, paste into the platform's editor, and publish yourself.
+4. Click "Copy full text" or the platform's copy button, paste into the platform's editor, and publish yourself.
 5. After publishing, switch the stage to "Published" and fill in the link under "Publishing record" at the end of the manuscript; after seven days you can add one-week stats.
 
 When the title, body, cover, images or video are missing, a check mark appears next to the field. See [handling missing assets](./docs/常见问题.md#提示图片封面或视频缺失) for where files belong, and the [manuscript desk](./docs/稿件台.md) for version restore and the full UI.
 
-In Review, "Copy body" contains only the body text — no management title, stage, revision or publishing record. WeChat Official Accounts keep the title, cover and body formatting; Zhihu and Markdown platforms generate their own structures; video manuscripts generate a publishing brief instead of a spoken script or storyboard.
+In Review, "Copy full text" copies only the manuscript content — no management title, stage, revision or publishing record. WeChat Official Accounts keep the title, cover and body formatting; Zhihu and Markdown platforms generate their own structures; video manuscripts generate a publishing brief instead of a spoken script or storyboard.
 
 ## Supported platforms
 
@@ -122,7 +136,7 @@ In Review, "Copy body" contains only the body text — no management title, stag
 The editor and the specification returned by `get_pipeline` are authoritative for each platform's required fields, asset limits and export format. The full [platform capabilities and data boundaries](./docs/平台能力.md) doc lists the differences between export, publishing records and direct publishing.
 
 <p align="center">
-  <img src="./docs/稿件台.png" width="900" alt="WeChat Official Accounts manuscript desk: title, summary, cover and body in the middle, with a mobile preview on the right.">
+  <img src="./docs/media/稿件台.png" width="900" alt="WeChat Official Accounts manuscript desk: title, summary, cover and body in the middle, with a mobile preview on the right.">
 </p>
 
 ## Status and roadmap
@@ -151,7 +165,7 @@ Image generation, video editing, tracking and analytics are out of scope for now
 
 ## Write with your AI
 
-Keep Onebis running and connect MCP to Cursor, Claude Code, Codex, Trae, VS Code or any client that supports Streamable HTTP. The default address in development mode is:
+Keep onebis running and connect MCP to Cursor, Claude Code, Codex, Trae, VS Code or any client that supports Streamable HTTP. The default address in development mode is:
 
 ```text
 http://127.0.0.1:8790/mcp
@@ -173,7 +187,7 @@ The desktop app, `npx onebis` and development mode share the same default MCP ad
 }
 ```
 
-For Codex, run `codex mcp add onebis --url http://127.0.0.1:8790/mcp`, add `bearer_token_env_var = "ONEBIS_MCP_TOKEN"` to the Onebis entry in `~/.codex/config.toml`, and make sure the Codex process has the same environment variable.
+For Codex, run `codex mcp add onebis --url http://127.0.0.1:8790/mcp`, add `bearer_token_env_var = "ONEBIS_MCP_TOKEN"` to the onebis entry in `~/.codex/config.toml`, and make sure the Codex process has the same environment variable.
 
 Other HTTP clients can copy the `headers` snippet generated on the MCP page.
 
@@ -191,8 +205,8 @@ your content directory
 └── platforms/<platform>/                per-platform account profiles
 ```
 
-- **You choose where data lives.** One directory is the whole workspace; there is no database. Copy the directory to back it up, or sync it with Git, cloud storage or Syncthing.
-- **No telemetry.** Onebis has no usage analytics, crash reporting or ad tracking.
+- **You choose where data lives.** One directory is the whole workspace; manuscripts are stored as plain files, and caches such as the search index rebuild automatically when removed. Copy the directory to back it up, or sync it with Git, cloud storage or Syncthing.
+- **No telemetry.** onebis has no usage analytics, crash reporting or ad tracking.
 - **Cloud models are separate.** When you use DeepSeek, Zhipu GLM, OpenRouter or similar services, the material needed for the current task is sent to that provider; API keys are kept in the system keychain.
 - **External MCP clients are authorized separately.** Which manuscripts a connected AI can read or change depends on the tools, connection configuration and permissions you grant.
 - **The local service only listens on loopback.** The full workspace URL contains a local access token — do not share it. Web writes also verify the request origin. Do not expose the service to the public internet.
@@ -218,4 +232,4 @@ Please file questions and suggestions under [Issues](https://github.com/vsymbol/
 
 ## License
 
-Code is released under [Apache-2.0](./LICENSE) and example content under [CC0](./examples/LICENSE). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for third-party components and icons and [NOTICE](./NOTICE) for copyright attribution. Platform marks belong to their respective owners.
+Code is released under [FSL-1.1-ALv2](./LICENSE) (Fair Source, source-available; each release converts to Apache-2.0 two years after publication) and example content under [CC0](./examples/LICENSE). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for third-party components and icons and [NOTICE](./NOTICE) for copyright attribution. Platform marks belong to their respective owners.

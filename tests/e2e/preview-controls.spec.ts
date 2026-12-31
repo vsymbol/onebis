@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { e2eOrigin } from './origin.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
-import { settleLayout, settleScroll } from './motion.ts'
+import { settleLaunch, settleLayout, settleScroll } from './motion.ts'
 
 // 场景切换断言元素级视图过渡，按默认动效偏好运行；减弱动态分支在用例里显式切换。
 test.use({ viewport: THREE_PANE_VIEWPORT, reducedMotion: 'no-preference' })
@@ -55,32 +55,44 @@ test('小红书：设备状态栏、关注、点赞和评论均有可见反馈',
   expect(Math.abs(geometry.barBottom - geometry.contentTop)).toBeLessThanOrEqual(1)
   expect(Math.abs(geometry.barWidth - geometry.contentWidth)).toBeLessThanOrEqual(1)
 
+  // 互动区只保留结构：按钮只有图标与无障碍名称，不显示点赞、收藏或评论数；点亮时只切强调色与图标填充。
   const like = page.getByRole('button', { name: '赞', exact: true }).first()
   await expect(like).toHaveAttribute('aria-pressed', 'false')
-  await expect(like).toContainText('点赞')
+  await expect(like).toHaveText('')
+  await expect(like.locator('svg')).toBeVisible()
   await like.hover()
   expect(await like.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'true')
   await expect(like).toHaveClass(/is-active/)
-  await expect(like).toContainText('1')
+  await expect(like).toHaveText('')
   await expect(like).toHaveCSS('color', 'rgb(255, 36, 66)')
+  await expect(like.locator('svg')).toHaveCSS('fill', 'rgb(255, 36, 66)')
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'false')
-  await expect(like).toContainText('点赞')
+  await expect(like).not.toHaveClass(/is-active/)
+  await expect(like).toHaveText('')
 
   const save = page.locator('[data-preview-action="xhs-save"]').first()
-  await expect(save).toContainText('收藏')
+  await expect(save).toHaveAttribute('aria-label', '收藏')
+  await expect(save).toHaveText('')
   await save.click()
-  await expect(save).toContainText('1')
+  await expect(save).toHaveAttribute('aria-pressed', 'true')
+  await expect(save).toHaveClass(/is-active/)
+  await expect(save).toHaveText('')
   await expect(save).toHaveCSS('color', 'rgb(253, 188, 95)')
+  await expect(save.locator('svg')).toHaveCSS('fill', 'rgb(253, 188, 95)')
   await save.click()
-  await expect(save).toContainText('收藏')
+  await expect(save).toHaveAttribute('aria-pressed', 'false')
+  await expect(save).not.toHaveClass(/is-active/)
+  await expect(save).toHaveText('')
 
-  await expect(page.locator('.note-comment-input')).toContainText('说点什么...')
-  await expect(page.locator('.note-detail-actions')).toContainText('点赞')
-  await expect(page.locator('.note-detail-actions')).toContainText('收藏')
-  await expect(page.locator('.note-detail-actions')).toContainText('评论')
+  const actions = page.locator('.note-detail-actions')
+  await expect(actions.locator('.note-comment-input')).toContainText('说点什么...')
+  await expect(actions.getByRole('button', { name: '赞', exact: true })).toBeVisible()
+  await expect(actions.getByRole('button', { name: '收藏', exact: true })).toBeVisible()
+  await expect(actions.getByRole('button', { name: '评论', exact: true })).toBeVisible()
+  await expect(actions).toHaveText('说点什么...')
 
   const follow = page.locator('.note-detail-bar .preview-follow-button').first()
   await expect(follow).toHaveText('关注')
@@ -277,7 +289,7 @@ test('短帖：评论和转发只给轻反馈，不打开输入层，也不写�
   await expect(page.locator('.preview-composer-sheet')).toHaveCount(0)
 
   const like = page.locator('[data-preview-action="weibo-赞"]')
-  await expect(like.locator('svg.lucide-thumbs-up')).toBeVisible()
+  await expect(like.locator('[data-preview-icon="weibo-like"]')).toBeVisible()
   await like.hover()
   expect(await like.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   await like.click()
@@ -326,8 +338,8 @@ test('其它平台：互动按钮点亮用各自官方色，关注按钮跟着�
   await agree.click()
   await expect(agree).toHaveCSS('color', 'rgb(23, 114, 246)')
   const zhihuFollow = page.locator('.zhihu-author-row .preview-follow-button:visible').first()
-  await expect(zhihuFollow).toHaveCSS('background-color', 'rgb(23, 114, 246)')
-  await expect(zhihuFollow).toHaveText('关注')
+  await expect(zhihuFollow).toHaveCSS('color', 'rgb(23, 114, 246)')
+  await expect(zhihuFollow).toHaveText('+ 关注')
   await zhihuFollow.click()
   await expect(zhihuFollow).toHaveText('已关注')
 })
@@ -645,8 +657,8 @@ test('场景切换：所有平台预览共用一轮柔和过渡，具名部位�
   expect(wechat[1]).toMatchObject({ dir: 'forward', enter: null, exit: null, morph: true })
   expect(wechat[1].before).toEqual(expect.arrayContaining(['preview-avatar:span', 'preview-author:span', 'preview-cover:img', 'preview-title:button', 'preview-surface:span']))
   expect(wechat[1].after).toEqual(expect.arrayContaining(['preview-avatar:span', 'preview-author:span', 'preview-cover:img', 'preview-title:button', 'preview-surface:span']))
-  // 主页 → 正文：容器、封面、标题连续；账号名和日期不硬连，避免反向横穿。
-  expect(wechat[2]).toMatchObject({ dir: 'forward', enter: null, exit: null, tier: 'near', morph: true })
+  // 主页 → 正文：容器、封面、标题连续；账号名和日期不硬连，避免反向横穿。主页资料区把卡片标题推到较远处，走远距档。
+  expect(wechat[2]).toMatchObject({ dir: 'forward', enter: null, exit: null, tier: 'far', morph: true })
   expect(wechat[2].before).toEqual(expect.arrayContaining(['preview-cover:img', 'preview-title:button', 'preview-surface:span']))
   expect(wechat[2].after).toEqual(expect.arrayContaining(['preview-cover:img', 'preview-title:h1', 'preview-surface:span']))
   await expect.poll(() => page.locator('[style*="view-transition-name"]').count()).toBe(0)
@@ -858,6 +870,124 @@ test('预览过渡：设备外框缩小时，过渡快照抵消二次缩放且�
   expect(Number.parseFloat(check.inlineVar ?? '')).toBeCloseTo(1 / phoneZoom, 3)
   expect(Number.parseFloat(check.vtZoom ?? '')).toBeCloseTo(1 / phoneZoom, 2)
   expect(check.restored).toBe('')
+})
+
+test('宽屏预览：展开与收起沿真实窗口平滑过渡，保留顶栏与浏览器圆角', async ({ page }) => {
+  await openDraft(page, 'sspai')
+  await settleLaunch(page)
+  const pane = page.locator('#desk-preview')
+  const head = page.locator('.ship-head')
+  const browser = pane.locator('.device-browser')
+  const toggle = pane.locator('.preview-wide-toggle')
+  const readPane = () => pane.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    return {
+      left: Math.round(box.left),
+      top: Math.round(box.top),
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+      animations: node.getAnimations().length,
+      motion: node.classList.contains('pane-preview-wide-motion'),
+      wide: node.classList.contains('pane-preview-wide'),
+    }
+  })
+  const readHead = () => head.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    return {
+      left: Math.round(box.left),
+      top: Math.round(box.top),
+      bottom: Math.round(box.bottom),
+      width: Math.round(box.width),
+      hittable: !!hit?.closest('.ship-head'),
+    }
+  })
+  const readBrowser = () => browser.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const style = getComputedStyle(node)
+    return {
+      left: Math.round(box.left),
+      top: Math.round(box.top),
+      right: Math.round(box.right),
+      bottom: Math.round(box.bottom),
+      width: Math.round(box.width),
+      radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
+        .map((value) => Math.round(Number.parseFloat(value))),
+      shadow: style.boxShadow,
+    }
+  })
+
+  const normal = await readPane()
+  const headBefore = await readHead()
+  const browserBefore = await readBrowser()
+  const panesBox = (await page.locator('.panes').boundingBox())!
+  const panesLeft = Math.round(panesBox.x)
+  const panesWidth = Math.round(panesBox.width)
+  expect(headBefore.hittable).toBe(true)
+  expect(browserBefore.radii).toEqual([20, 20, 20, 20])
+
+  // 几何过渡停在半程取样，不依赖固定等待时长；脚本读同一个时长 token，恢复后自行落定。
+  const pauseAt = async (time: number) => {
+    await expect.poll(async () => (await readPane()).animations).toBeGreaterThan(0)
+    await pane.evaluate(async (node, at) => {
+      const animation = node.getAnimations()[0]
+      animation.pause()
+      await animation.ready
+      animation.currentTime = at
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
+    }, time)
+    return readPane()
+  }
+  const resume = () => pane.evaluate((node) => {
+    node.getAnimations().forEach((animation) => animation.play())
+  })
+  const slow = await page.addStyleTag({ content: ':root { --duration-exp-fast: 1600ms !important; }' })
+
+  await toggle.click()
+  await expect(pane).toHaveAttribute('data-wide', 'true')
+  await expect(pane).toHaveClass(/\bpane-preview-wide\b/)
+  const expanding = await pauseAt(400)
+  expect(expanding).toMatchObject({ top: normal.top, height: normal.height })
+  expect(expanding.width).toBeGreaterThan(normal.width + 40)
+  expect(expanding.width).toBeLessThan(panesWidth - 40)
+  await resume()
+  await expect.poll(async () => (await readPane()).animations, { timeout: 6000 }).toBe(0)
+  const wide = await readPane()
+  expect(wide).toMatchObject({ left: panesLeft, top: headBefore.bottom, width: panesWidth, wide: true, motion: false })
+
+  // 顶栏原位保留、仍可命中；浏览器窗口在顶栏下沿用同一组圆角、描边和投影。
+  expect(await readHead()).toEqual(headBefore)
+  const browserWide = await readBrowser()
+  expect(browserWide.top).toBe(headBefore.bottom + 8)
+  expect(browserWide.left).toBe(wide.left + 8)
+  expect(browserWide.right).toBe(wide.left + wide.width - 8)
+  expect(browserWide.bottom).toBe(wide.top + wide.height - 8)
+  expect(browserWide.radii).toEqual(browserBefore.radii)
+  expect(browserWide.shadow).not.toBe('none')
+
+  // 收起：立即回到非宽屏状态，由预览栏暂留展开层收拢回右栏矩形。
+  await toggle.click()
+  await expect(pane).not.toHaveAttribute('data-wide', 'true')
+  await expect(pane).toHaveClass(/\bpane-preview-wide-motion\b/)
+  const shrinking = await pauseAt(400)
+  expect(shrinking).toMatchObject({ top: normal.top, height: normal.height, motion: true })
+  expect(shrinking.width).toBeLessThan(wide.width - 40)
+  expect(shrinking.width).toBeGreaterThan(normal.width + 40)
+  await resume()
+  await expect.poll(async () => {
+    const state = await readPane()
+    return state.animations === 0 && !state.motion
+  }, { timeout: 6000 }).toBe(true)
+  expect(await readPane()).toMatchObject({ left: normal.left, top: normal.top, width: normal.width, height: normal.height, wide: false })
+  await slow.evaluate((el) => el.remove())
+
+  // 开启“减少动态效果”时直接落位，不启动几何过渡动画。
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await toggle.click()
+  await expect(pane).toHaveAttribute('data-wide', 'true')
+  await expect(pane).toHaveClass(/\bpane-preview-wide\b/)
+  expect(await readPane()).toMatchObject({ width: wide.width, wide: true, motion: false })
+  await expect.poll(async () => (await readPane()).animations).toBe(0)
 })
 
 function testImage(): Buffer {

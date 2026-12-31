@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { settleLayout } from './motion.ts'
+import { settleLaunch, settleLayout } from './motion.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
 
@@ -31,6 +31,7 @@ function median(values: number[]): number {
 
 async function setupSample(page: Page, fixtureId: string, position: 'top' | 'middle') {
   await page.goto(`/wechat/articles/${fixtureId}`)
+  await settleLaunch(page)
   const field = page.locator('[data-edit="3"]').last()
   await expect(field).toBeVisible()
   if (position === 'middle') {

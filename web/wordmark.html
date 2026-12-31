@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>onebis wordmark asset</title>
+    <style>
+      html,
+      body {
+        background: transparent;
+      }
+
+      #root {
+        display: inline-block;
+      }
+
+      /* README 顶部文字标：复用真实 Wordmark 组件与启动幕大字节令牌，只加透明留边。 */
+      .wordmark-export {
+        display: inline-block;
+        padding: 8px;
+      }
+
+      .wordmark-export .wordmark {
+        font-size: var(--text-launch);
+        letter-spacing: var(--text-launch--letter-spacing);
+        line-height: var(--text-launch--line-height);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { createElement } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { Wordmark } from '/src/components/Wordmark.tsx'
+      import '/src/styles/theme.css'
+
+      createRoot(document.getElementById('root')).render(
+        createElement('div', { className: 'wordmark-export' }, createElement(Wordmark)),
+      )
+    </script>
+  </body>
+</html>

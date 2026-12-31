@@ -8,6 +8,7 @@ import { CONTENT_ROOT } from '../paths.ts'
 import type { ArtifactInfo } from '../core/artifacts.ts'
 import { readinessFor, type Readiness } from '../core/exportGate.ts'
 import { skillsHintFor } from '../core/skills.ts'
+import { SHIP_METRICS, type ShipOutlet } from '../core/ship.ts'
 import { STAGES, isPublishedBehind, type Stage } from '../core/status.ts'
 import type { AssetRef, ChannelRequirements, ContentTypeSpec, ExportBundle, FieldSpec, ItemDetail, ItemSummary } from './types.ts'
 
@@ -75,12 +76,16 @@ export function requirementsOf(specs: readonly FieldSpec[]): ChannelRequirements
 
 /** 发布记录不属于正文，结构随当前平台出口返回，避免调用方猜 ship 的键和值。 */
 function shipSpec(outlets: readonly string[]): FieldSpec {
-  const outlet = outlets[0] ?? 'channel'
+  const outlet = (outlets[0] ?? 'channel') as ShipOutlet
+  const specs = SHIP_METRICS[outlet] ?? []
+  const metrics: Record<string, number | boolean> = {}
+  for (const spec of specs) metrics[spec.key] = spec.kind === 'flag' ? true : spec.kind === 'percent' ? 32.5 : 100
+  const keys = specs.map((spec) => spec.key).join('、')
   return {
     name: 'ship',
     type: 'object',
-    example: { [outlet]: { url: 'https://example.com/post/123', stats: '' } },
-    note: `发布记录，以出口为键；当前可用出口：${outlets.join('、')}。每项包含 url（已发布链接，可为空字符串）和 stats（一周数据，可为空字符串）。只登记发布链接和数据，不是正文，不改变 revision，也不会产生“发布后有改动”。`,
+    example: { [outlet]: { url: 'https://example.com/post/123', stats: { capturedAt: '2026-12-31', metrics } } },
+    note: `发布记录，以出口为键；当前可用出口：${outlets.join('、')}。每项包含 url（已发布链接，可为空字符串）和 stats（一周数据，可为 null 或 { capturedAt, metrics }；capturedAt 是 YYYY-MM-DD 采集日期，metrics 只接受当前出口声明的指标，留空的指标不要传，传 null 清除）。当前出口可用指标：${outlet} → ${keys}。只登记发布链接和数据，不是正文，不改变 revision，也不会产生“发布后有改动”。`,
   }
 }
 

@@ -43,7 +43,8 @@ export function useChannelDesk({
   const wasOpen = useRef(false)
   const [pick, setPick] = useState('')
   const [pickKey, setPickKey] = useState('')
-  const kitDocument = useQuery(platformKitQuery(line))
+  const open = kit.open
+  const kitDocument = useQuery({ ...platformKitQuery(line), enabled: open })
   const retry = () => void kitDocument.refetch()
   const cards: KitCard[] = kitDocument.isPending
     ? CHANNEL_KIT_MODULE_ORDER.map((kind) => ({ kind, status: 'loading' }))
@@ -57,7 +58,6 @@ export function useChannelDesk({
     setPickKey(nextPickKey)
     setPick(defaultPick(shown))
   }
-  const open = kit.open
 
   useEffect(() => {
     if (wasOpen.current && !open) kitRef.current?.focus()
@@ -109,7 +109,7 @@ export function useChannelDesk({
     open && shown ? (
       {
         doc: <ChannelKitDoc spec={spec} card={shown} pick={pick} onPick={setPick} />,
-        preview: <ChannelKitDemo card={shown} pick={pick} />,
+        preview: <ChannelKitDemo spec={spec} card={shown} pick={pick} />,
       }
     ) : null
   return { spine, kitList, kitStage }

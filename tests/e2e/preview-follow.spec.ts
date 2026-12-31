@@ -3,8 +3,9 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { contentRevision, itemDir } from '../../src/core/itemStore.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
 import { cleanupStagedArticle } from './stagedArticlePage.ts'
-import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
-import { settleBox, settleLayout, settleScroll } from './motion.ts'
+import { LAPTOP_VIEWPORT, THREE_PANE_VIEWPORT } from './deskViewport.ts'
+import { e2eOrigin } from './origin.ts'
+import { settleBox, settleLaunch, settleLayout, settleScroll } from './motion.ts'
 
 // 这个文件验证预览平滑跟随和聚焦外框的光学节奏，按默认动效偏好运行。
 test.use({ reducedMotion: 'no-preference' })
@@ -184,7 +185,7 @@ test('窄预览缩放后，短帖正文滚动仍与预览对齐，预览滚动�
     {
       title,
       body: Array.from({ length: 40 }, () => sentence).join('\n'),
-      ship: { x: { publishedAt: null, url: '', stats: '' } },
+      ship: { x: { publishedAt: null, url: '', stats: null } },
     } as { title: string },
     { contentKind: 'text', contentType: 'post' },
   )
@@ -252,6 +253,11 @@ test('视频稿只显示真实成片和发布字段，不再出现口播与分�
     await page.goto(`/douyin/films/${id}`)
     const previewPane = page.getByRole('region', { name: '预览' })
     await expect(previewPane.getByText('真实发布说明。')).toBeVisible()
+    await expect(previewPane).not.toContainText('视频发布信息')
+    await page.getByRole('textbox', { name: '标题' }).click()
+    await expect(previewPane.locator('[data-focused]')).toHaveCount(0)
+    await previewPane.locator('.film-phone-meta').click()
+    await expect(previewPane.locator('[data-focused][data-preview="field.caption"]')).toHaveCount(1)
     await expect(previewPane.getByRole('button', { name: '分镜' })).toHaveCount(0)
     await expect(page.locator('.storyboard')).toHaveCount(0)
     await expect(page.getByText('不应出现在编辑页的口播。')).toHaveCount(0)
@@ -451,10 +457,18 @@ test('列表卡顶边滚出中栏后聚焦一项，右栏外框围住该项并�
   try {
     await page.goto(`/wechat/articles/${fixture.id}`)
     await expect(page.locator('.ship-title')).toHaveValue('列表项外框')
+    await settleLaunch(page)
+    await expect(page.locator('.ship-scroll [data-edit$=".i7"]').first()).toBeAttached()
     await page.evaluate(() => {
-      const item = document.querySelector('.ship-scroll [data-edit$=".i7"]')
-      item?.scrollIntoView({ block: 'end' })
+      // 让步骤卡顶边滚出中栏上沿；目标项本身仍留在可视区里可点。
+      const scroller = document.querySelector('.ship-scroll')
+      const item = scroller?.querySelector('[data-edit$=".i7"]')
+      const card = item?.closest('.body-card')
+      if (!(scroller instanceof HTMLElement) || !(card instanceof HTMLElement)) return
+      const delta = card.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 40
+      if (delta > 0) scroller.scrollTop += delta
     })
+    await settleScroll(page.locator('.ship-scroll'))
     await expect.poll(() => page.evaluate(() => {
       const view = document.querySelector('.ship-scroll')?.getBoundingClientRect()
       const card = document.querySelector('.ship-scroll .body-card')?.getBoundingClientRect()
@@ -541,6 +555,7 @@ test('聚焦字段滚出中栏后，右栏改按上沿继续跟随，外框仍�
   try {
     await page.goto(`/wechat/articles/${fixture.id}`)
     await expect(page.locator('.ship-title')).toHaveValue('聚焦后滚动跟随')
+    await settleLaunch(page)
     const field = page.locator('.ship-scroll textarea[data-edit="0"]')
     await expect(field).toBeVisible()
     await field.focus()
@@ -824,6 +839,7 @@ test('浏览器预览里中栏滚动时右栏持续跟随，聚焦字段滚出�
   try {
     await page.goto(`/sspai/articles/${id}`)
     await expect(page.locator('.ship-title')).toHaveValue('浏览器预览跟随')
+    await settleLaunch(page)
     const previewScroll = () => page.locator('.device-screen-content').evaluate((el) => el.scrollTop)
     const box = await page.locator('.ship-scroll').boundingBox()
     if (!box) throw new Error('没有中栏滚动区')
@@ -1066,8 +1082,89 @@ test('标题和引用块的外框按可见内容四边等距，不把平台的 p
     expect(Math.abs(quoteGaps.right - 10)).toBeLessThanOrEqual(1.5)
     expect(quoteGaps.bottom).toBeGreaterThanOrEqual(8)
     expect(quoteGaps.bottom).toBeLessThanOrEqual(16)
-    expect(quote!.frame.bottom - quote!.frame.top).toBeLessThan(quote!.brickHeight - 20)
+    // 窄预览按少数派移动端令牌：引号和竖线从块内 16px 起，外框跟着可见装饰收在上、下留白里，不占满整块 44+16 的 padding。
+    expect(quote!.frame.bottom - quote!.frame.top).toBeLessThanOrEqual(quote!.brickHeight - 12)
   } finally {
     cleanup()
+  }
+})
+
+test('视频号预览的话题跨行时由聚焦层分片描边，点击标题不绘制预览焦点', async ({ page }) => {
+  await page.setViewportSize(LAPTOP_VIEWPORT)
+  const origin = e2eOrigin()
+  const response = await page.request.post(`${origin}/api/wechat-channels`, { data: {}, headers: { origin } })
+  expect(response.ok()).toBe(true)
+  const draft = await response.json()
+  try {
+    const patch = await page.request.patch(`${origin}/api/wechat-channels/${draft.id}`, {
+      data: {
+        title: '我的第一个安卓 App，上架应用宝了！',
+        caption: '我的第一个安卓 App，上架应用宝了！',
+        topics: ['App推荐', '帷幄锦囊'],
+        expectedRevision: draft.revision,
+      },
+      headers: { origin },
+    })
+    expect(patch.ok()).toBe(true)
+    await page.goto(`/wechat-channels/films/${draft.id}`)
+    await expect(page.locator('.pane-preview .film-phone-desc')).toContainText('#App推荐#帷幄锦囊')
+
+    await page.locator('.ship-scroll [data-edit="field.topics"]').first().click()
+    const topics = page.locator('.pane-preview [data-focused][data-preview="field.topics"]')
+    await expect(topics).toHaveCount(1)
+    await expect(page.locator('.pane-preview [data-focused-brick]')).toHaveAttribute('data-preview', 'field.topics')
+    await expect(page.locator('.pane-preview .scope-frame-host')).toHaveCount(0)
+    const geometry = await topics.evaluate((el) => {
+      const rects = (node: Element) => [...node.getClientRects()].map((rect) => rect.toJSON())
+      const layer = document.querySelector('.pane-preview .preview-focus-layer')
+      const fragments = [...document.querySelectorAll('.pane-preview .scope-frame-fragment')]
+      return {
+        topicRects: rects(el),
+        fragmentRects: fragments.map((node) => node.getBoundingClientRect().toJSON()),
+        fragmentShadows: fragments.map((node) => getComputedStyle(node).boxShadow),
+        layerParent: layer?.parentElement?.className ?? '',
+        fragmentsInsideClip: fragments.some((node) => node.closest('.film-phone-desc') !== null),
+      }
+    })
+    // 话题在同一段里跨行，聚焦层按实际文字行分片描边；描边不放在会截断段落的元素里，四边不会被裁掉。
+    expect(geometry.topicRects.length).toBeGreaterThan(1)
+    expect(geometry.fragmentRects).toHaveLength(geometry.topicRects.length)
+    expect(geometry.fragmentShadows.every((shadow) => /0px 0px 0px 2(?:\.\d+)?px/.test(shadow))).toBe(true)
+    expect(geometry.layerParent).toContain('device-screen-content')
+    expect(geometry.fragmentsInsideClip).toBe(false)
+    geometry.topicRects.forEach((topic, index) => {
+      const fragment = geometry.fragmentRects[index]
+      expect(Math.abs(fragment.left - topic.left)).toBeLessThanOrEqual(1)
+      expect(Math.abs(fragment.top - topic.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(fragment.width - topic.width)).toBeLessThanOrEqual(1)
+      expect(Math.abs(fragment.height - topic.height)).toBeLessThanOrEqual(1)
+    })
+
+    // 发布说明与短标题同文时预览只显示一份文字，但这一份是发布说明，点击发布说明能直接聚焦。
+    await page.locator('.ship-scroll [data-edit="field.caption"]').click()
+    const caption = page.locator('.pane-preview [data-focused][data-preview="field.caption"]')
+    await expect(caption).toHaveCount(1)
+    const captionGeometry = await caption.evaluate((el) => ({
+      rects: [...el.getClientRects()].length,
+      fragments: document.querySelectorAll('.pane-preview .scope-frame-fragment').length,
+    }))
+    expect(captionGeometry.fragments).toBe(captionGeometry.rects)
+    await expect(page.locator('.pane-preview .scope-frame-fragment')).not.toHaveCount(0)
+    await expect(page.locator('.pane-preview [data-focused][data-preview="field.topics"]')).toHaveCount(0)
+
+    // 短标题只在搜索等入口使用，不出现在视频下方描述里；聚焦标题不会在描述里画错框。
+    await page.locator('.ship-scroll [data-edit="head.title"]').click()
+    await expect(page.locator('.pane-preview [data-focused]')).toHaveCount(0)
+    await expect(page.locator('.pane-preview .scope-frame-fragment')).toHaveCount(0)
+
+    await page.locator('.ship-scroll [data-edit="field.topics"]').first().click()
+    await expect(page.locator('.pane-preview .scope-frame-fragment')).not.toHaveCount(0)
+    const head = await page.locator('.ship-head').boundingBox()
+    if (!head) throw new Error('没有中栏页头')
+    await page.mouse.click(head.x + 8, head.y + 8)
+    await expect(page.locator('.pane-preview .scope-frame-fragment')).toHaveCount(0)
+    await expect(page.locator('.pane-preview [data-focused]')).toHaveCount(0)
+  } finally {
+    await page.request.delete(`${origin}/api/wechat-channels/${draft.id}`, { headers: { origin } }).catch(() => undefined)
   }
 })

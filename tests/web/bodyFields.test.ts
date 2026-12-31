@@ -64,6 +64,18 @@ test('字段控件统一走 FieldCard 槽位，不靠控件类名白名单撑满
   expect(css.includes('cover-image-field')).toBe(false)
 })
 
+test('字段更新令牌渲染更新提示覆盖层', () => {
+  const render = (updated?: number) => renderToStaticMarkup(
+    createElement(
+      LocaleProvider,
+      null,
+      createElement(BodyCard, { name: '正文', tone: 'paragraph', updated, children: '格子' }),
+    ),
+  )
+  expect(render(3)).toContain('class="body-card-updated"')
+  expect(render()).not.toContain('body-card-updated')
+})
+
 test('固定栏把不能增删的原因放在字段名旁', () => {
   const html = renderToStaticMarkup(
     createElement(
@@ -83,6 +95,9 @@ test('固定栏把不能增删的原因放在字段名旁', () => {
   const source = readFileSync(path.join(root, 'pages/ArticleBodyFields.tsx'), 'utf8')
   expect(source.includes('label: lockReason')).toBe(false)
   expect(source).toMatch(/function FieldLock/)
+  const css = readFileSync(path.join(root, 'styles/components.css'), 'utf8')
+  expect(css).toMatch(/\.body-card-name-line\s*\{[^}]*position:\s*relative;/)
+  expect(css).toMatch(/\.body-card-lock\s*\{[^}]*position:\s*absolute;[^}]*right:\s*calc\(100% \+ --spacing\(0\.5\)\);/)
   const body = htmlOf([{ type: 'paragraph', text: '甲。' }])
   expect(body.includes('body-card-lock')).toBe(false)
 })

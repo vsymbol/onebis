@@ -234,8 +234,8 @@ try {
   const settingsResponse = await fetch(`${studioOrigin}/api/settings`, { headers: deskHeaders })
   assert(settingsResponse.ok, '生产工作台设置接口不可用')
   const settings = await settingsResponse.json()
-  const firstRunRoot = path.join(firstRunHome, 'Onebis')
-  assert(realpathSync(settings.contentRoot.path) === realpathSync(firstRunRoot), `首次启动没有使用 ~/Onebis：${JSON.stringify(settings.contentRoot)}`)
+  const firstRunRoot = path.join(firstRunHome, 'onebis')
+  assert(realpathSync(settings.contentRoot.path) === realpathSync(firstRunRoot), `首次启动没有使用 ~/onebis：${JSON.stringify(settings.contentRoot)}`)
   assert(existsSync(path.join(firstRunRoot, 'x')), '首次启动没有复制完整示例目录')
   assert(existsSync(path.join(firstRunConfig, 'settings.json')), '首次启动没有保存默认稿件目录')
 

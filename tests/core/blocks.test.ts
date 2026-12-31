@@ -3,6 +3,7 @@ import {
   articleSections,
   articleTextLength,
   blocksText,
+  diffBlockChanges,
   embedArticleImages,
   figureCornerRadius,
   isBitmapFigure,
@@ -121,7 +122,7 @@ test('多行引用逐段输出，不再压成一段连贯文本', () => {
   expect(html).not.toContain('第一段。第二段。')
 })
 
-test('Onebis 预览的配图延后解码，导出正文不带加载属性', () => {
+test('onebis 预览的配图延后解码，导出正文不带加载属性', () => {
   const figure = { type: 'figure' as const, file: 'a.png', script: '', caption: '示意图' }
   const studio = renderStudioBlocks([figure], '19', undefined, { 'a.png': { width: 1152, height: 864 } })
   expect(studio).toContain('loading="lazy"')
@@ -272,7 +273,7 @@ test('无图注时不渲染图注栏', () => {
   expect(paste.includes('figcaption')).toBe(false)
 })
 
-test('位图配图圆角收边，SVG 铺在纸面上', () => {
+test('位图配图圆角收边，SVG 铺在底色上', () => {
   expect(isBitmapFigure('01-scene-1.jpg')).toBe(true)
   expect(isBitmapFigure('01-roles.png')).toBe(true)
   expect(isBitmapFigure('01-cover.webp')).toBe(true)
@@ -646,4 +647,16 @@ test('工作室首张可用配图可按需标记共享封面角色', () => {
   expect(html).toContain('<img loading="lazy" decoding="async" data-preview-role="cover" src="/wechat-article-images/01/first.png"')
   expect(html).toContain('<img loading="lazy" decoding="async" src="/wechat-article-images/01/second.png"')
   expect(renderZhihuStudioBlocks(input, '01')).not.toContain('data-preview-role')
+})
+
+
+test('正文差异把新增、改写和中间插入分开，不把后文误标成改写', () => {
+  const p1 = { type: 'paragraph' as const, text: '第一段。' }
+  const p2 = { type: 'paragraph' as const, text: '第二段。' }
+  const p3 = { type: 'paragraph' as const, text: '第三段。' }
+  expect(diffBlockChanges([], [p1])).toEqual({ arrived: [0], updated: [] })
+  expect(diffBlockChanges([p1], [p1, p2])).toEqual({ arrived: [1], updated: [] })
+  expect(diffBlockChanges([p1, p2], [{ ...p1, text: '改写后的第一段。' }, p2])).toEqual({ arrived: [], updated: [0] })
+  expect(diffBlockChanges([p1, p3], [p1, p2, p3])).toEqual({ arrived: [1], updated: [] })
+  expect(diffBlockChanges([p1, p2], [{ ...p1, text: '改写。' }, p2, p3])).toEqual({ arrived: [2], updated: [0] })
 })

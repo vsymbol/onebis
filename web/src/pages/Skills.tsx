@@ -12,6 +12,7 @@ import { linkSkillAgent, toggleSkill, type SkillAgentId } from '../lib/http.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { skillFileQuery, skillsQuery } from '../lib/query.ts'
 import { Button } from '../ui/Button.tsx'
+import { Switch } from '../ui/Switch.tsx'
 import { Check, Puzzle, X } from 'lucide-react'
 import { notify } from '../ui/Toast.tsx'
 
@@ -103,17 +104,13 @@ export function SkillsPage() {
       leading: <i className={cn('skills-dot', `is-${state}`)} aria-hidden="true" />,
       headingAccessory: skill.version ? <span className="skills-item__ver">v{skill.version}</span> : null,
       trailing: (
-        <button
-          type="button"
-          role="switch"
-          className={cn('toggle-switch skills-switch', state === 'active' && 'is-on')}
-          aria-checked={state === 'active'}
+        <Switch
+          checked={state === 'active'}
+          className="skills-switch"
           aria-label={copy.skills.toggleAria(skill.name)}
           disabled={state === 'broken' || toggleMut.isPending}
           onClick={() => toggleMut.mutate({ dir: skill.dir, enabled: !skill.enabled })}
-        >
-          <span className="toggle-switch__thumb" aria-hidden="true" />
-        </button>
+        />
       ),
     }
   })
@@ -385,7 +382,7 @@ export function SkillsPage() {
                   <section className="skills-block">
                     <div className="skills-block__head">
                       <h3 className="skills-block__title">
-                        {copy.skills.insideOnebisTitle(selectedScope)}
+                        {copy.skills.insideScopeTitle(selectedScope)}
                       </h3>
                       <span className="skills-block__sub">{copy.skills.updatedAt(updatedDay)}</span>
                     </div>

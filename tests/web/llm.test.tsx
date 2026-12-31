@@ -301,7 +301,7 @@ test('外部接口可新增、测试、编辑清除密钥并确认删除，删�
   await user.click(within(connection).getByRole('button', { name: '编辑连接' }))
   const edit = await screen.findByRole('dialog', { name: '编辑 DeepSeek 写作' })
   expect((within(edit).getByLabelText('连接名称') as HTMLInputElement).value).toBe('DeepSeek 写作')
-  await user.click(within(edit).getByLabelText('清除已保存的密钥'))
+  await user.click(within(edit).getByRole('checkbox', { name: '清除已保存的密钥' }))
   await user.click(within(edit).getByRole('button', { name: '保存' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(api.requests).toContainEqual({

@@ -8,7 +8,7 @@
    直接写中文字体名会连西文字母一起换掉；这里按 MDN 的单字符 @font-face + unicode-range 用法，
    让这个别名只覆盖四个弯口号位，再由 HTML 的 lang 标记决定是否启用。 */
 @font-face {
-  font-family: "Onebis CJK Punctuation";
+  font-family: "onebis CJK Punctuation";
   src: local("Hiragino Sans GB W3"), local("Hiragino Sans GB W6"), local("HiraginoSansGB-W3"), local("HiraginoSansGB-W6"),
     local("Microsoft YaHei"), local("SimSun");
   unicode-range: U+2018-2019, U+201C-201D;
@@ -55,7 +55,7 @@
 }
 
 /* 四栏并排时预览栏实际分到的轨道宽：容器不足 1500 时先压预览和稿单，
-   稿纸保持 722 直到侧栏压到下限；脚本在预览过渡期间读这个已解析的像素值。 */
+   正文栏保持轨道下限直到侧栏压到下限；脚本在预览过渡期间读这个已解析的像素值。 */
 @property --pane-preview-target {
   syntax: "<length>";
   inherits: false;
@@ -76,6 +76,13 @@
   initial-value: 0px;
 }
 
+/* 今日页四块数字递增：登记整数属性，让 CSS counter 从 0 插值到真实值。 */
+@property --home-count {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
 @theme {
   /* 所有字体栈只在这里定义；base.css 按 HTML 的 lang 标记选用对应令牌，不在别处复制字体列表。
      默认栈西文优先；中文标记启用只覆盖 U+2018–U+2019、U+201C–U+201D 的引号字体别名，
@@ -84,8 +91,8 @@
   --font-latin-serif: "Songti SC", "STSong", "Noto Serif SC", serif;
   --font-sans: var(--font-latin-sans);
   --font-serif: var(--font-latin-serif);
-  --font-sans-zh: "Onebis CJK Punctuation", var(--font-latin-sans);
-  --font-serif-zh: "Onebis CJK Punctuation", var(--font-latin-serif);
+  --font-sans-zh: "onebis CJK Punctuation", var(--font-latin-sans);
+  --font-serif-zh: "onebis CJK Punctuation", var(--font-latin-serif);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Hiragino Sans GB", "PingFang SC", monospace;
   /* 公众号正文与社交短稿共用同一组预览字体，按语言标记在中文栈和英文栈之间切换。 */
   --font-preview-title-zh: "Hiragino Sans GB", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Microsoft YaHei UI", sans-serif;
@@ -96,22 +103,16 @@
   /* MCP 能力拓扑三列需要 860 像素；低于此宽度改为能力、服务、客户端纵排。 */
   --breakpoint-flow: 53.75rem;
 
-  /* 表面层级沿用 Material 3：画布是 surface（tone 6），稿纸是 surface-container-low（tone 10），
-     普通卡片是 surface-container-high（tone 17），聚焦卡片和实底工具条是 surface-container-highest（tone 22）。
-     菜单和说明气泡仍用 container-high 的玻璃强层。
-     玻璃使用 surface-container（tone 12）。正文是 on-surface（tone 90），中性近白。
+  /* 表面层级沿用 Material 3 的单一中性色阶，不再给编辑区另铺一套暖色底：
+     整窗画布是 grouped（整格只由 .desk 铺一次），面板和页头是 card，卡片与弹层是 surface，
+     聚焦卡片和最高容器层是 card-focus。浅色和深色都落在同一冷中性色相，书封蓝只留给强调与选区。
      outline-variant 只画分隔线，outline 用于输入框等需要识别的边界。
      会随外观变的颜色只写这一处，light-dark() 跟着 color-scheme 选。 */
-  --color-surface: light-dark(oklch(99.2% 0.005 75), oklch(22.7% 0.008 256));
-  --color-grouped: light-dark(oklch(95.6% 0.010 252), oklch(18.7% 0.008 256));
-  /* 浅色字段卡采用静止纸和聚焦纸。深色聚焦时升到最高容器层。 */
-  --color-card: light-dark(oklch(97.7% 0.006 252), oklch(28.6% 0.009 256));
-  --color-card-focus: light-dark(oklch(99.9% 0.001 75), oklch(33% 0.009 256));
-  /* 编辑区纸面上的卡面和分隔线沿用稿纸的暖中性色相：浅色卡面比稿纸亮一档，用最亮的白面托住文字，
-     不再压暗稿纸；深色卡面比稿纸亮一档。书封蓝留给聚焦外框、选区和链接。 */
-  --color-paper-card: light-dark(oklch(100% 0 0), oklch(28.4% 0.005 80));
-  --color-paper-line: light-dark(oklch(92.5% 0.006 80), oklch(39.8% 0.006 80));
-  --color-paper-line-strong: light-dark(oklch(86.5% 0.010 80), oklch(66% 0.006 80));
+  --color-surface: light-dark(oklch(99.6% 0.001 252), oklch(22.7% 0.008 256));
+  --color-grouped: light-dark(oklch(98.8% 0.002 252), oklch(18.7% 0.008 256));
+  /* 浅色字段卡采用静止卡和聚焦卡。深色聚焦时升到最高容器层。 */
+  --color-card: light-dark(oklch(99.2% 0.002 252), oklch(28.6% 0.009 256));
+  --color-card-focus: light-dark(oklch(99.9% 0.001 252), oklch(33% 0.009 256));
 
   --color-ink: light-dark(oklch(24% 0.022 256), oklch(91.4% 0.008 256));
   /* 停用沿用 Material 3：内容是正文色的 38%，实底容器是正文色的 12%。不另取灰色，主色不进入停用态。 */
@@ -123,19 +124,34 @@
   --color-line: light-dark(oklch(91% 0.010 256), oklch(39.8% 0.008 256));
   --color-line-strong: light-dark(oklch(86% 0.012 256), oklch(66% 0.008 256));
 
-  --color-accent: light-dark(oklch(52% 0.14 256), oklch(82.9% 0.085 261));
-  --color-accent-ink: light-dark(oklch(45% 0.11 256), oklch(80% 0.09 256));
-  --color-on-accent: light-dark(#fff, oklch(31.2% 0.101 254));
+  /* 2026.12 流蓝（TONAL）：主操作、选中态与开关共用书封蓝；悬浮与按下沿同色相提亮 / 压暗。 */
+  --color-accent: light-dark(#3558c8, #a9beff);
+  --color-accent-ink: light-dark(#2744a6, #c8d5ff);
+  --color-on-accent: light-dark(#ffffff, #13204a);
+  --color-accent-hover: light-dark(#4667d1, #bfd0ff);
+  --color-accent-press: light-dark(#5270d1, #d1ddff);
+  --color-accent-soft: light-dark(#e2eaff, #1f2b4d);
+  --color-accent-soft-hover: light-dark(#d4e0ff, #273764);
   --color-link: var(--color-accent);
   --color-black: #000;
   --color-white: #fff;
   --color-selected: color-mix(in oklch, var(--color-accent) 12%, transparent);
+  /* 控件语义：填充式字段、分段轨道、开关与复选。预览层会把选中色重设为白色滑块，不跟随编辑台。 */
+  --color-control-field: light-dark(#eff3fa, #1a2131);
+  --color-control-field-hover: light-dark(#e9eef8, #1f283b);
+  --color-control-track: light-dark(#e7edf8, #161c2a);
+  --color-control-selected: var(--color-accent);
+  --color-control-selected-fg: var(--color-on-accent);
+  --color-switch-off: light-dark(#c7d2e4, #303b53);
+  --color-switch-off-hover: light-dark(#b7c4da, #3d4a66);
+  --color-switch-thumb: light-dark(#ffffff, #f4f7ff);
+  --color-switch-thumb-on: light-dark(#ffffff, #13204a);
   /* 拖选文字单独一档 accent；聚焦外框只用 1px accent 外框，不铺底。 */
   --color-text-selection: color-mix(in oklch, var(--color-accent) 32%, transparent);
   --color-hover: color-mix(in oklch, var(--color-ink) 5%, transparent);
   --color-fill: color-mix(in oklch, var(--color-ink) 6%, transparent);
   --color-fill-active: color-mix(in oklch, var(--color-ink) 10%, transparent);
-  --color-thumb: light-dark(oklch(99.2% 0.005 75), oklch(48% 0.008 256));
+  --color-thumb: light-dark(oklch(99.6% 0.001 252), oklch(48% 0.008 256));
   --color-mark: light-dark(color-mix(in oklch, var(--color-ink) 8%, transparent), rgb(255 255 255 / 10%));
   /* iPhone 18 Pro 正面金属圈。预览图样用，不随深色改。 */
   --color-bezel: oklch(24% 0.004 270);
@@ -171,6 +187,11 @@
     color-mix(in srgb, var(--color-danger) 16%, var(--color-surface)),
     color-mix(in oklch, var(--color-danger) 18%, var(--color-surface))
   );
+  /* 今日页 03 单色大块：同一蓝色阶的深蓝主块、浅蓝次块、平台条与空平台底色。 */
+  --color-home-deep: light-dark(oklch(25% 0.065 260), oklch(34% 0.075 258));
+  --color-home-tint: light-dark(oklch(94.5% 0.028 258), oklch(30% 0.035 258));
+  --color-home-tint-2: light-dark(oklch(96.8% 0.014 258), oklch(27.5% 0.018 258));
+  --color-home-empty: light-dark(oklch(98.4% 0.005 258), oklch(24.5% 0.01 258));
 
   /* 引用底、小红书空封面和话题色。深色只改明度，色相不动。 */
   --color-xhs-paper: light-dark(#f4f0e8, oklch(28% 0.014 85));
@@ -182,8 +203,12 @@
   /* 抖音收藏星标点亮后的黄色。 */
   --color-douyin-save: #ffc300;
   --color-wechat-follow: #07c160;
+  /* 视频号信息流底栏“+关注”胶囊：按微信 8.0.81 实机取色。 */
+  --color-channels-follow: #58be6a;
   /* 微信品牌色板里的红，公众号/视频号/贴图点亮态都用它。 */
   --color-wechat-like: #fa5151;
+  /* 微信浅色界面里的可点击账号名与链接色。 */
+  --color-wechat-link: #576b95;
   /* 平台模拟稿沿用各平台自己的配色，不随编辑台的深色外观改变。 */
   --color-preview-jike: #6364ff;
   --color-preview-jike-publish: #ffe411;
@@ -194,6 +219,7 @@
   --color-preview-zhihu-muted: #8590a6;
   --color-preview-zhihu-line: #ebeef2;
   --color-preview-zhihu-author: #444;
+  --color-preview-zhihu-soft: #edf3ff;
   --color-preview-v2ex: #333;
   --color-preview-v2ex-muted: #999;
   --color-preview-v2ex-line: #e3e3e3;
@@ -217,7 +243,7 @@
   --color-quote-tint: light-dark(oklch(95.2% 0.038 86), oklch(41% 0.042 85));
   --color-quote-line: light-dark(oklch(86% 0.068 84), oklch(47% 0.065 84));
   /* 工具条实底。深色与聚焦卡片同为最高容器层。 */
-  --color-pop: light-dark(oklch(99.7% 0.002 75), var(--color-card-focus));
+  --color-pop: light-dark(oklch(99.7% 0.001 252), var(--color-card-focus));
 
   --text-2xs: 11px;
   --text-2xs--line-height: 1.45;
@@ -245,13 +271,29 @@
   --text-2xl: 32px;
   --text-2xl--line-height: 1.25;
   --text-2xl--letter-spacing: -0.015em;
-  /* 摘要和侧栏产品名不进字阶。平台预览锁住改字阶之前的尺寸。 */
+  /* 今日页四块状态卡的大数字：稿件总数最大，已发布次之，待发布与正在撰写逐级收小。 */
+  --text-home-count: 68px;
+  --text-home-count-strong: 56px;
+  --text-home-count-secondary: 42px;
+  --text-home-count-neutral: 40px;
+  --text-home-count--line-height: 0.88;
+  --text-home-count--letter-spacing: -0.055em;
+  /* 摘要不进字阶。平台预览锁住改字阶之前的尺寸。 */
   --mark-line: 1.5px;
   --mark-offset: 5px;
   --text-digest: 15px;
   --text-digest--line-height: 1.75;
-  --text-brand: 15px;
-  --text-brand--line-height: 1.4;
+  /* 品牌文字标：平台栏 16 像素、预览空态 32 像素、启动幕 72 像素共用字重 700 与 -0.055em 字距。 */
+  --text-wordmark: 16px;
+  --text-wordmark--line-height: 1;
+  --text-wordmark--letter-spacing: -0.055em;
+  --text-wordmark-lg: 32px;
+  --text-wordmark-lg--line-height: 1;
+  --text-wordmark-lg--letter-spacing: -0.055em;
+  /* 启动欢迎层的品牌大字：只在启幕时出现一次，不进正文字阶。 */
+  --text-launch: 72px;
+  --text-launch--line-height: 1;
+  --text-launch--letter-spacing: -0.055em;
   --text-platform-title: 24px;
   --text-platform-title--line-height: 1.25;
   --text-platform-body: 15px;
@@ -280,8 +322,13 @@
   --radius-preview-thumb: 2px;
   --radius-sm: 0.375rem;
   --radius-track: 0.5rem;
+  --radius-card: 0.75rem;
   --radius-md: 0.625rem;
   --radius-lg: 0.875rem;
+  --radius-home-secondary: 1.875rem;
+  --radius-home-primary: 2.375rem;
+  --radius-home-panel: 2rem;
+  --radius-home-item: 1.0625rem;
   --radius-xl: 1.25rem;
   --radius-logo: 0.4375rem;
   --radius-mark: 0.3125rem;
@@ -299,26 +346,24 @@
   --backdrop-side: blur(24px) saturate(2);
   --glass-sheen: linear-gradient(116deg, transparent 24%, rgb(255 255 255 / 8%) 35%, rgb(255 255 255 / 2%) 43%, transparent 55%);
   --backdrop-edge: blur(6px) saturate(1.4);
+  --backdrop-veil: blur(2px);
   --backdrop-bar: blur(20px) saturate(1.6);
   --backdrop-panel: blur(18px) saturate(1.5);
   --shadow-glass: 0 10px 30px -8px rgb(25 32 42 / 18%);
-  --canvas-wash-color: light-dark(oklch(80.8% 0.042 251), oklch(36% 0.05 251));
-  --canvas-wash-rail: light-dark(
-    color-mix(in oklch, var(--canvas-wash-color) 82%, transparent),
-    color-mix(in oklch, var(--canvas-wash-color) 58%, transparent)
-  );
-  --canvas-wash-list: light-dark(
-    color-mix(in oklch, var(--canvas-wash-color) 52%, transparent),
-    color-mix(in oklch, var(--canvas-wash-color) 40%, transparent)
+  /* 整窗底色保持干净平面，只在平台栏所在的左侧一列铺一点低饱和冷色晕染；
+     晕染由 .desk::before 承担，宽度跟着平台栏收放并在右缘渐隐，不进入稿单、正文栏和预览。 */
+  --canvas-wash-color: light-dark(oklch(86% 0.022 251), oklch(36% 0.032 251));
+  --canvas-wash-top: light-dark(
+    color-mix(in oklch, var(--canvas-wash-color) 34%, transparent),
+    color-mix(in oklch, var(--canvas-wash-color) 44%, transparent)
   );
   --canvas-wash-bottom: light-dark(
-    color-mix(in oklch, var(--canvas-wash-color) 60%, transparent),
-    color-mix(in oklch, var(--canvas-wash-color) 58%, transparent)
+    color-mix(in oklch, var(--canvas-wash-color) 20%, transparent),
+    color-mix(in oklch, var(--canvas-wash-color) 28%, transparent)
   );
   --canvas-wash:
-    radial-gradient(18rem 26rem at calc(var(--desk-origin) + 2.5rem) 16%, var(--canvas-wash-rail), transparent 72%),
-    radial-gradient(22rem 28rem at calc(var(--desk-origin) + var(--desk-inset) + 9rem) 10%, var(--canvas-wash-list), transparent 72%),
-    radial-gradient(20rem 26rem at calc(var(--desk-origin) + var(--desk-inset) + 0.75rem) 62%, var(--canvas-wash-bottom), transparent 72%);
+    radial-gradient(16rem 22rem at 42% 14%, var(--canvas-wash-top), transparent 72%),
+    radial-gradient(15rem 21rem at 46% 84%, var(--canvas-wash-bottom), transparent 74%);
 
   /* 投影与描边环分开，复合效果在用处用逗号拼接。投影只放偏移、模糊、颜色；环与顶光各自成令牌。 */
   --color-highlight: light-dark(rgb(255 255 255 / 85%), rgb(255 255 255 / 10%));
@@ -332,6 +377,7 @@
   --ring-pill: inset 0 0 0 1px color-mix(in oklch, var(--color-accent) 28%, transparent);
   --highlight-accent: inset 0 -2px 0 var(--color-accent);
   --color-surface-inverse: var(--color-ink);
+  --color-ink-inverse: var(--color-surface);
   --color-surface-tint: color-mix(in oklch, var(--color-ink) 3.2%, var(--color-surface));
   --color-overlay-ink: color-mix(in oklch, var(--color-ink) 16%, transparent);
   --color-overlay-ink-soft: color-mix(in oklch, var(--color-ink) 9%, transparent);
@@ -340,6 +386,7 @@
     color-mix(in oklch, var(--color-surface) 62%, transparent)
   );
   --shadow-row: 0 1px 3px rgb(25 32 42 / 6%);
+  --shadow-thumb: 0 1px 3px rgb(25 32 42 / 22%);
   /* 平台栏悬停：整行亮底 + 跟随光标的高光在行内 ::before 淡入，亮色是白瓷提亮，深色是提亮一档。
      浮起投影保留 2 像素外描线框，再叠柔和投影（深色换成冷色光晕）。 */
   --gradient-hover: linear-gradient(90deg, rgb(255 255 255 / 94%), rgb(255 255 255 / 60%) 78%);
@@ -354,6 +401,12 @@
   --shadow-pop: 0 1px 3px rgb(25 32 42 / 8%), 0 14px 36px -8px rgb(25 32 42 / 16%);
   --shadow-dialog: 0 1px 3px rgb(25 32 42 / 8%), 0 24px 64px -16px rgb(25 32 42 / 22%);
   --shadow-toast: 0 8px 24px -4px rgb(25 32 42 / 14%);
+  --shadow-media-play: 0 0.125rem 0.75rem color-mix(in oklch, var(--color-black) 30%, transparent);
+  --shadow-ai-popover: 0 0.75rem 2.5rem color-mix(in oklch, var(--color-accent) 16%, transparent);
+  --shadow-ai-node: 0 0.125rem 0.375rem color-mix(in oklch, var(--color-ink) 8%, transparent);
+  --shadow-ai-glow: 0 0.5rem 1.125rem color-mix(in oklch, var(--color-accent) 16%, transparent);
+  --shadow-ai-halo: 0 0 1rem color-mix(in oklch, var(--color-accent) 30%, transparent);
+  --shadow-ai-button: 0 0.25rem 0.5rem color-mix(in oklch, var(--color-accent-ink) 18%, transparent);
 
   --color-scrollbar: light-dark(rgb(25 32 42 / 32%), rgb(255 255 255 / 30%));
   /* 遮罩不跟正文色走。深色里正文接近白，遮罩若再用正文色，会铺成一层亮雾。 */
@@ -399,6 +452,16 @@
   --duration-celebration-ring: 520ms;
   --duration-celebration-flake: 700ms;
   --duration-confetti-rain: 1700ms;
+  /* 启动欢迎层：字标逐字起落、双幕从中央滑开；幕布延迟加时长是整层总时长，脚本兜底计时读同一组值。 */
+  --duration-launch-word: 520ms;
+  --duration-launch-word-step: 22ms;
+  --delay-launch-curtain: 220ms;
+  --duration-launch-curtain: 560ms;
+  /* 今日页四块数字从 0 递增：按正在撰写、待发布、已发布到稿件总数依次收停，稿件总数最晚停。 */
+  --duration-home-count-writing: 550ms;
+  --duration-home-count-awaiting: 720ms;
+  --duration-home-count-published: 900ms;
+  --duration-home-count-total: var(--duration-progress);
   /* 专注模式淡化非当前卡片时的景深模糊；像素值只留在主题层。 */
   --blur-dim: blur(4px) saturate(0.7);
   /* 呼吸与流动：进行中的等待状态共用一个 1.2s 呼吸节拍；拓扑连线流动略慢。 */  --duration-pulse: 1.2s;
@@ -423,30 +486,55 @@
 
   --spacing-sidebar: 13.5rem;
   --spacing-sidebar-collapsed: 4.5rem;
+  /* 无边框桌面壳的窗口标题带：macOS 放红绿灯、Windows/Linux 放窗口控制按钮，整条可拖动窗口；网页预览为 0。 */
+  --spacing-titlebar: 0px;
   --spacing-control: calc(var(--spacing) * 10);
+  --spacing-control-sm: calc(var(--spacing) * 7.5);
+  /* 正文栏页头统一 52 像素高：抽屉开关、预览浮层起点和页头自身都按这一条带子定位。 */
+  --spacing-head: calc(var(--spacing) * 13);
+  --spacing-head-inset: calc(var(--spacing) * 4);
+  /* 页头前导给抽屉开关留出的起笔线：页头内边距 + 紧凑按钮 + 2 像素间隙。 */
+  --spacing-head-lead: calc(var(--spacing-head-inset) + var(--spacing-control-sm) + var(--spacing) * 0.5);
   --spacing-phone: 24.375rem;
   --spacing-list: 17.5rem;
   --spacing-list-min: 12.5rem;
+  /* 稿单拉宽到 216 以上时栏头左右留白回到 12，与筛选条和能力栏对齐；最窄 200 档收为 10 才放得下两颗按钮。 */
+  --container-list-comfort: 13.5rem;
   --spacing-preview: calc(var(--spacing-phone) + var(--spacing) * 8);
   --spacing-preview-min: 17.5rem;
   --spacing-pack-label: 5.5em;
   --container-dialog: 44rem;
-  --container-sheet: 45.125rem;
+  /* 正文栏内容宽度 744 = 块名槽 70（60+10；英文 72+10）+ 正文卡片 674，一行约 40 个 16px 汉字；
+     整窗共用同一张画布后，内容宽度只保留卡片可读上限。 */
+  --container-sheet: 46.5rem;
   /* 四栏完整宽度 1500（稿单 280 + 手柄 6 + 中栏 786 + 手柄 6 + 预览 422），
      工作区封顶 1716 = 侧栏 216 + 1500。 */
   --container-workspace: 93.75rem;
   --container-desk: calc(var(--spacing-sidebar) + var(--container-workspace));
-  /* 非分栏的收拢档：主栏窄于 600 收侧栏、宽于 744 再展开；渠道资料 stage 仍按这一档上下分。 */
-  --container-ship-fold: 600px;
-  --container-ship-unfold: 744px;
+  /* 页头内容宽窄于 720 时撤销、重做和版本收进「更多」，给保存状态和右列动作让出完整宽度。 */
+  --container-ship-fold: 720px;
   --container-compact: 56.75rem;
+  --container-home-grid: 44rem;
   /* 稿单常驻到普通笔记本：稿单 280 + 手柄 6 + 中栏约 754 = 1040，1280 宽窗口扣掉滚动条也在网格内。 */
   --container-list: 65rem;
   /* 四栏并排的最低容器宽度：1184（1400 视口展开侧栏）。1440/1512 等标准笔记本四栏并排，
      不足 1500 的部分从预览和稿单里按比例压缩；再窄才让预览变右侧浮层。 */
   --container-panes: 74rem;
   --container-film-follow: 21rem;
+  /* 浏览器预览工具栏窄于 360 时放不下完整地址胶囊，收起地址只留窗口按钮和场景切换。 */
+  --container-browser-bar: 22.5rem;
   --container-ship-card: 30rem;
+  /* 图片字段和视频字段窄于「图框 + 两侧工具条」时，工具条退到图框上方。 */
+  --container-media-field: 29rem;
+  --container-video-skin-sm: 17rem;
+  --container-video-skin-md: 24rem;
+  --container-video-skin-lg: 32rem;
+}
+
+/* Electron 桌面壳（index.html 检测到 Electron 时写 data-shell）去掉系统标题栏后，
+   用 36 像素高的标题带承载窗口按钮，与 electron/main.mjs 的 titleBarOverlay 高度一致。 */
+html[data-shell='desktop'] {
+  --spacing-titlebar: calc(var(--spacing) * 9);
 }
 
 /* 侧栏闲置图标用已经生成的黑白标。深色只反相，不再压彩色原件。
@@ -494,6 +582,7 @@
     --filter-channel-mono: invert(1);
     --shadow-glass: 0 12px 32px -8px rgb(0 0 0 / 60%);
     --shadow-row: 0 1px 3px rgb(0 0 0 / 24%);
+    --shadow-thumb: 0 1px 3px rgb(0 0 0 / 45%);
     --shadow-card-focus: 0 4px 14px -4px rgb(0 0 0 / 44%);
     --shadow-dock: 0 3px 10px -2px rgb(0 0 0 / 46%);
     --shadow-card: 0 16px 40px -12px rgb(0 0 0 / 60%);
@@ -524,6 +613,7 @@
     --backdrop-side: none;
     --glass-sheen: none;
     --backdrop-edge: none;
+    --backdrop-veil: none;
     --backdrop-bar: none;
     --backdrop-panel: none;
     --canvas-wash: none;
@@ -543,6 +633,9 @@
   color: var(--color-ink);
   color-scheme: light;
   --color-thumb: var(--color-surface);
+  /* 黑底渠道的场景开关保留白色滑块，不跟随编辑台流蓝选中色。 */
+  --color-control-selected: var(--color-surface);
+  --color-control-selected-fg: var(--color-ink);
   --color-mark: color-mix(in oklch, var(--color-ink) 8%, transparent);
   --shadow-row: 0 1px 3px rgb(25 32 42 / 6%);
   --color-ring: rgb(25 32 42 / 10%);
@@ -571,6 +664,16 @@
   --color-published-ink: #24466b;
   --color-danger: #b42318;
   --shadow-card: 0 12px 32px -12px rgb(32 28 24 / 22%);
+}
+
+/* 抖音、视频号和 X 的原生屏幕是纯黑底，品牌空态换用深色外观的字色：
+   one 用浅墨，bis 用深色版书封蓝，说明退到次要灰；不改设备令牌，避免影响黑底上的白色分段滑块。 */
+.device-channel-douyin .preview-empty,
+.device-channel-wechat-channels .preview-empty,
+.device-channel-x .preview-empty {
+  --color-ink: oklch(91.4% 0.008 256);
+  --color-muted: oklch(74% 0.010 256);
+  --color-accent: oklch(82.9% 0.085 261);
 }
 
 .film-phone {

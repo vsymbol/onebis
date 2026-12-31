@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { TOOL_MARK } from './toolMarks.tsx'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { normalizePyramidLayers, nextPyramidLayerName, pyramidLayerShape, PYRAMID_LAYER_MAX, type PyramidLayer } from '../../../src/core/pyramid.ts'
 import { patchJson } from '../lib/http.ts'
 import { getLocale, useCopy } from '../lib/locale.tsx'
-import { accountQuery, platformKitQuery, queryClient } from '../lib/query.ts'
+import { accountQuery, queryClient } from '../lib/query.ts'
 import { buttonClass } from '../ui/Button.tsx'
 import { SaveStatusLine, useSaveStatus } from './saveStatus.tsx'
 
@@ -26,7 +26,7 @@ function sameLayers(left: PyramidLayer[], right: PyramidLayer[]): boolean {
  * Enter 写入，Esc 撤销这一层还没保存的修改。
  * 去掉在每一层右侧，悬停、焦点或触屏时能点到。
  */
-export function PyramidEditor({ layers }: { layers: PyramidLayer[] }) {
+export function PyramidEditor({ layers, intro }: { layers: PyramidLayer[]; intro?: ReactNode }) {
   const copy = useCopy()
   const { saving, note, showNote, runSave, retry } = useSaveStatus()
   const [rows, setRows] = useState(layers)
@@ -98,7 +98,6 @@ export function PyramidEditor({ layers }: { layers: PyramidLayer[] }) {
       await patchJson('/api/account/wechat', { layers: normalized.layers })
       savedKey.current = JSON.stringify(normalized.layers)
       await queryClient.invalidateQueries({ queryKey: accountQuery('wechat').queryKey })
-      await queryClient.invalidateQueries({ queryKey: platformKitQuery('wechat').queryKey })
     })
   }
 
@@ -218,9 +217,8 @@ export function PyramidEditor({ layers }: { layers: PyramidLayer[] }) {
 
   return (
     <div className="pyramid-block">
-      <h3 id="kit-pyramid" className="kit-read-heading">
-        {copy.position.pyramid}
-      </h3>
+      <h2 id="kit-pyramid">{copy.position.pyramid}</h2>
+      {intro}
       {rows.length > 0 ? (
       <ol className="pyramid" aria-labelledby="kit-pyramid">
         {rows.map((layer, index) => {

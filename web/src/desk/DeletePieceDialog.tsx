@@ -75,10 +75,10 @@ export function DeletePieceDialog({
           title={copy.deletePiece.title(piece.title.trim())}
           footer={
             <>
-              <Button variant="ghost" size="sm" autoFocus disabled={pending} onClick={() => onOpenChange(false)}>
+              <Button variant="bare" size="sm" autoFocus disabled={pending} onClick={() => onOpenChange(false)}>
                 {copy.cancel}
               </Button>
-              <Button variant="danger" size="sm" disabled={pending} aria-busy={pending} onClick={() => void confirm()}>
+              <Button variant="bareDanger" size="sm" disabled={pending} aria-busy={pending} onClick={() => void confirm()}>
                 {pending ? copy.deletePiece.pending : copy.deletePiece.action}
               </Button>
             </>

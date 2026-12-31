@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * 等元素当前的 Web Animation 真正结束再继续。
@@ -58,4 +58,14 @@ export async function settleScroll(target: Locator): Promise<void> {
     }
     requestAnimationFrame(tick)
   }))
+}
+
+/**
+ * 等冷启动或刷新后的启动欢迎层自动收尾。
+ * 欢迎层是覆盖真实界面的全屏层，测量几何、做命中测试前先等它离开，页面此后不再重播。
+ * 先等应用壳挂载：欢迎层与 .desk 在同一次提交里出现，只查“当前有没有”会抢在挂载前误判已收尾。
+ */
+export async function settleLaunch(page: Page): Promise<void> {
+  await page.locator('.desk').waitFor({ state: 'attached' })
+  await expect(page.locator('.launch-welcome')).toHaveCount(0)
 }

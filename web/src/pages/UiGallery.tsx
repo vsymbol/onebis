@@ -4,6 +4,7 @@ import { statusLabel } from '../lib/labels.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { DialogPopup, DialogRoot } from '../ui/Dialog'
 import { SideDrawer } from '../ui/Drawer'
 import { EmptyState } from '../ui/EmptyState'
@@ -17,6 +18,7 @@ import { PopoverPanel } from '../ui/Popover'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { SelectMenu } from '../ui/Select'
 import { Skeleton } from '../ui/Skeleton'
+import { Switch } from '../ui/Switch'
 import { TextArea } from '../ui/TextArea'
 import { notify } from '../ui/Toast'
 import { Tip } from '../ui/Tooltip'
@@ -27,6 +29,8 @@ export function UiGallery() {
   const [status, setStatus] = useState('draft')
   const [dialog, setDialog] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  const [switchOn, setSwitchOn] = useState(true)
+  const [checked, setChecked] = useState(true)
 
   return (
     <div className="min-h-0 flex-1 overflow-auto bg-surface p-6">
@@ -47,6 +51,16 @@ export function UiGallery() {
         <StatusBadge status="published" />
         <Badge>12</Badge>
         <Kbd>⌘K</Kbd>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-ink-2">
+        <label className="inline-flex items-center gap-2">
+          <Switch checked={switchOn} onChange={() => setSwitchOn((on) => !on)} />
+          {copy.gallery.switch}
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <Checkbox checked={checked} onCheckedChange={setChecked} />
+          {copy.gallery.checkbox}
+        </label>
       </div>
       <div className="mt-4 grid max-w-xl gap-3">
         <FormField label={copy.field.title} description={copy.gallery.fieldHelp}>

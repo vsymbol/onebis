@@ -34,7 +34,7 @@ test('新用户从新建短帖到复制、发布登记，刷新后数据仍在',
     await page.getByRole('option', { name: '审校', exact: true }).click()
     await expect(stage).toHaveAttribute('aria-label', '阶段 审校')
 
-    const copy = page.getByRole('button', { name: '复制正文', exact: true })
+    const copy = page.getByRole('button', { name: '复制全文', exact: true })
     await expect(copy).toBeEnabled()
     await copy.click()
     await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(bodyText)
@@ -63,7 +63,7 @@ test('新用户从新建短帖到复制、发布登记，刷新后数据仍在',
     const detail = await response.json() as {
       body: string
       stage: string
-      ship: { x: { url: string; stats: string } }
+      ship: { x: { url: string; stats: null } }
       publishedBehind: boolean
     }
     expect(detail.body).toBe(bodyText)

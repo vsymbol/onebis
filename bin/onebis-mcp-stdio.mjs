@@ -22,7 +22,7 @@ try {
   const response = await fetch(health, { headers, signal: AbortSignal.timeout(2000) })
   if (!response.ok) throw new Error(String(response.status))
 } catch {
-  process.stderr.write('nextAction: 请先启动 Onebis Desk\n')
+  process.stderr.write('nextAction: 请先启动 onebis Desk\n')
   process.exit(1)
 }
 

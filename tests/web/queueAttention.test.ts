@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { copyZh } from '../../web/src/lib/copy/zh.ts'
 import { defaultPlatformRail } from '../../src/core/manuscript.ts'
-import type { QueuePayload } from '../../web/src/lib/http.ts'
+import { queuePayload as payload } from './helpers/queue.ts'
 import {
   attentionEmpty,
   attentionHref,
@@ -16,34 +16,9 @@ import {
   wechatArticleHref,
   firstWorkRow,
   todayGroups,
+  todaySummary,
+  railItems,
 } from '../../web/src/lib/queueAttention.ts'
-
-const payload: QueuePayload = {
-  draft: [
-    { collection: 'wechat.articles', id: '01', title: '在写稿', stage: 'draft', contentType: 'article', publishedBehind: false, href: '/wechat/articles/01', publishedAt: null, updatedAt: '2026-10-01T01:00:00.000Z', nextAction: 'write' },
-    { collection: 'douyin.films', id: 'f1', title: '片', stage: 'draft', contentType: 'film', publishedBehind: false, href: '/douyin/films/f1', publishedAt: null, updatedAt: '2026-09-30T00:00:00.000Z', nextAction: 'write' },
-  ],
-  review: [
-    { collection: 'xiaohongshu.notes', id: 'a', title: '审校笔记', stage: 'review', contentType: 'note', publishedBehind: false, href: '/xiaohongshu/notes/a', publishedAt: null, updatedAt: '2026-10-01T02:00:00.000Z', nextAction: 'copy' },
-  ],
-  published: [
-    {
-      collection: 'wechat.articles',
-      id: '02',
-      title: '已发',
-      stage: 'published',
-      contentType: 'article',
-      publishedBehind: false,
-      href: '/wechat/articles/02',
-      publishedAt: '2026-09-02',
-      updatedAt: '2026-09-02T00:00:00.000Z',
-      nextAction: 'stats',
-      outlets: [{ outlet: 'wechat', url: '', stats: '' }],
-      statsDue: ['wechat'],
-    },
-  ],
-  readErrors: [],
-}
 
 test('今日页分成起草、审校、发布', () => {
   const groups = todayGroups(payload)
@@ -123,4 +98,36 @@ test('解析与拼 URL', () => {
   customized.order = ['zhihu', 'wechat', 'sspai', 'v2ex', 'juejin', 'appinn', 'x', 'weibo', 'threads', 'bluesky', 'mastodon', 'jike', 'xiaohongshu', 'wechat-pic', 'douyin', 'wechat-channels']
   customized.hidden = ['zhihu']
   expect(visibleRailItems('zh', customized).slice(0, 2).map((item) => item.line)).toEqual(['wechat', 'sspai'])
+})
+
+test('今日全局看板按平台汇总三阶段，不泄露稿件标题', () => {
+  const now = new Date(2026, 9, 1, 12, 0, 0)
+  const summary = todaySummary(payload, railItems('zh'), now)
+  expect(summary.total).toBe(4)
+  expect(summary.stages).toEqual({ draft: 2, review: 1, published: 1 })
+  expect(summary.draftPlatforms).toBe(2)
+  expect(summary.reviewPlatforms).toBe(1)
+  expect(summary.platforms).toHaveLength(16)
+  expect(summary.platforms.slice(0, 3).map((row) => [row.item.channel, row.total, row.draft, row.review, row.published])).toEqual([
+    ['wechat', 2, 1, 0, 1],
+    ['xiaohongshu', 1, 0, 1, 0],
+    ['douyin', 1, 1, 0, 0],
+  ])
+  expect(summary.platforms.slice(3).every((row) => row.total === 0)).toBe(true)
+  expect(summary.formats).toEqual([
+    { id: 'text', count: 2 },
+    { id: 'image', count: 1 },
+    { id: 'video', count: 1 },
+  ])
+  const withoutWechat = todaySummary(payload, railItems('zh').filter((item) => item.line !== 'wechat'), now)
+  expect(withoutWechat.platforms).toHaveLength(15)
+  expect(withoutWechat.formats).toEqual(summary.formats)
+  expect(summary.updatedToday).toBe(2)
+  expect(summary.updatedWeek).toBe(3)
+  expect(summary.publishedWeek).toBe(0)
+  expect(summary.statsDue).toBe(1)
+  expect(todaySummary({ ...payload, published: [{ ...payload.published[0], publishedAt: '2026-09-30' }] }, railItems('zh'), now).publishedWeek).toBe(1)
+  expect(todaySummary(payload, railItems('zh'), new Date(2026, 9, 8, 12, 0, 0)).updatedWeek).toBe(0)
+  expect(JSON.stringify(summary)).not.toContain('在写稿')
+  expect(JSON.stringify(summary)).not.toContain('审校笔记')
 })

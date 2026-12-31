@@ -5,7 +5,7 @@ import { saveWechatArticle } from '../../src/core/wechatArticle.ts'
 import { saveItem } from '../../src/channels/service.ts'
 import { createStagedArticle } from '../stagedArticle.ts'
 
-test('采纳的新句子记在 item.json，作者原句和改过的句子不记', async () => {
+test('本地采纳的新句子记在 item.json；MCP 整篇写回不标虚线并清掉旧标记', async () => {
   const article = createStagedArticle('_generated-mark')
   try {
     const meta = readItemMeta('wechat', article.id)
@@ -35,15 +35,26 @@ test('采纳的新句子记在 item.json，作者原句和改过的句子不记'
     expect(edited.data.generated).toEqual([])
 
     const again = readItemMeta('wechat', article.id)
+    const beforeMcp = saveWechatArticle(
+      article.id,
+      {
+        blocks: [{ type: 'paragraph', text: `${kept}本地模型写的句子。` }],
+        generatedText: `${kept}本地模型写的句子。`,
+      },
+      again?.revision,
+    )
+    expect(beforeMcp.ok).toBe(true)
+    if (!beforeMcp.ok) return
+    expect(readItemMeta('wechat', article.id)?.generated).toEqual(['本地模型写的句子。'])
     const written = saveItem(
       'wechat',
       article.id,
       { blocks: [{ type: 'paragraph', text: `${kept}接口写入的句子。` }] },
-      again?.revision,
+      beforeMcp.data.revision,
     )
     const result = await written
     expect(result.ok).toBe(true)
-    expect(readItemMeta('wechat', article.id)?.generated).toEqual(['接口写入的句子。'])
+    expect(readItemMeta('wechat', article.id)?.generated).toEqual([])
   } finally {
     article.cleanup()
   }

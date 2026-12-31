@@ -27,7 +27,7 @@ export function postStatus(copy: StudioCopy, chars: number, images = 0): StatusS
   return segments
 }
 
-/** 稿纸底部状态栏：字数、阅读时长和图片张数，不混入顶栏的保存状态。 */
+/** 正文栏底部状态栏：字数、阅读时长和图片张数，不混入顶栏的保存状态。 */
 export function ManuscriptStatus({ segments }: { segments: readonly StatusSegment[] }) {
   if (segments.length === 0) return null
   return (

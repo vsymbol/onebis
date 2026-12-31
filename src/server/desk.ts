@@ -84,7 +84,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
   const url = deskLaunchUrl(bound)
-  console.log(`Onebis 已在本机打开：${url}`)
+  console.log(`onebis 已在本机打开：${url}`)
   console.log('只监听本机。模型按当前连接生成，本机模型默认不常驻。MCP 随本进程启动，退出时一并关闭。')
   // 端口 0 是测试入口；--no-open 留给自动化自行加载页面。
   if (port !== 0 && !argv.includes('--no-open')) openBrowser(url)

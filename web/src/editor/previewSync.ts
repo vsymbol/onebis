@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom'
 import { PREVIEW_FAR_DISTANCE, previewRolesFor, type PreviewRole } from '../../../src/core/preview.ts'
+import { scrollTargetToStart } from '../lib/anchorScroll.ts'
 
 const PREVIEW_HOST = '.phone-body, .outbox-block-body, .phone, .preview-stage, .pane-preview'
 
@@ -352,7 +353,8 @@ export function morphPreview(
 
 export function previewHits(root: ParentNode, anchor: string): HTMLElement[] {
   const hits: HTMLElement[] = []
-  root.querySelectorAll(`[data-preview="${CSS.escape(anchor)}"]`).forEach((el) => {
+  const name = CSS.escape(anchor)
+  root.querySelectorAll(`[data-preview="${name}"]`).forEach((el) => {
     if (el instanceof HTMLElement) hits.push(el)
   })
   return hits
@@ -441,6 +443,8 @@ let markedBrick: HTMLElement | null = null
 /** 预览里当前聚焦状态的纯状态属性，只供逻辑和测试定位，不参与样式。 */
 const FOCUSED_ATTR = 'data-focused'
 const FOCUSED_BRICK_ATTR = 'data-focused-brick'
+const FRAGMENT_LAYER_CLASS = 'preview-focus-layer'
+const FRAGMENT_CLASS = 'scope-frame-fragment'
 
 type PaintedSelection = {
   field: HTMLElement
@@ -477,7 +481,8 @@ function paints(color: string): boolean {
 }
 
 let frameHost: HTMLElement | null = null
-let frameWatched: { brick: HTMLElement; host: HTMLElement } | null = null
+let fragmentLayer: HTMLElement | null = null
+let frameWatched: { brick: HTMLElement; host: HTMLElement; hits: readonly HTMLElement[] } | null = null
 let frameRefresh = 0
 let frameSizes: ResizeObserver | null = null
 let frameMutations: MutationObserver | null = null
@@ -489,8 +494,14 @@ function clearFrameHost() {
   frameHost = null
 }
 
+function clearFrameFragments() {
+  fragmentLayer?.replaceChildren()
+  fragmentLayer = null
+}
+
 function clearFocusFrame() {
   clearFrameHost()
+  clearFrameFragments()
   frameSizes?.disconnect()
   frameMutations?.disconnect()
   frameWatched = null
@@ -502,13 +513,16 @@ function scheduleFrameFit() {
   if (frameRefresh) return
   frameRefresh = window.requestAnimationFrame(() => {
     frameRefresh = 0
-    if (frameWatched?.brick.isConnected) fitFocusFrame(frameWatched.brick)
+    if (frameWatched?.brick.isConnected && frameWatched.hits.every((hit) => hit.isConnected)) {
+      fitFocusFrame(frameWatched.brick, frameWatched.hits)
+    }
   })
 }
 
 /**
- * 外框不挂在砖自己身上：砖可能是在流里的文字片段（链接、加粗词），也可能自带平台装饰伪元素（少数派引用块的竖线和引号）。
+ * 块级砖的外框不挂在砖自己身上：砖可能自带平台装饰伪元素（少数派引用块的竖线和引号）。
  * 把外框画在砖的父容器上，按砖里真正看得见的内容（文字行、配图、边框与伪元素装饰）算出一个包围盒，四边等距外扩。
+ * 行内文字片段不走这里，由预览滚动容器里的聚焦层按实际文字行分片描边。
  */
 function focusFrameHost(brick: HTMLElement): HTMLElement | null {
   const scroller = brick.closest('.device-screen-content')
@@ -693,11 +707,11 @@ function visibleBounds(brick: HTMLElement): FrameBox | null {
   return box
 }
 
-function watchFrame(brick: HTMLElement, host: HTMLElement) {
-  if (frameWatched?.brick === brick && frameWatched.host === host) return
+function watchFrame(brick: HTMLElement, host: HTMLElement, hits: readonly HTMLElement[]) {
+  if (frameWatched?.brick === brick && frameWatched.host === host && sameElements(frameWatched.hits, hits)) return
   frameSizes?.disconnect()
   frameMutations?.disconnect()
-  frameWatched = { brick, host }
+  frameWatched = { brick, host, hits }
   if (typeof ResizeObserver !== 'undefined') {
     frameSizes ??= new ResizeObserver(scheduleFrameFit)
     frameSizes.observe(brick)
@@ -709,7 +723,74 @@ function watchFrame(brick: HTMLElement, host: HTMLElement) {
   }
 }
 
-function fitFocusFrame(brick: HTMLElement) {
+function inlineSelection(hits: readonly HTMLElement[]): boolean {
+  return hits.length > 0 && hits.every((hit) => getComputedStyle(hit).display === 'inline')
+}
+
+/** 行内片段可能处在按行截断的段落里；只描看得见的那几行，被截掉的行不画到下面的内容上。 */
+function inlineClipRect(hit: HTMLElement, host: HTMLElement, scale: number): FrameBox | null {
+  let clip: FrameBox | null = null
+  for (let node = hit.parentElement; node && node !== host; node = node.parentElement) {
+    const style = getComputedStyle(node)
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+    const rect = node.getBoundingClientRect()
+    const left = style.overflowX === 'visible' ? Number.NEGATIVE_INFINITY : rect.left + (parseFloat(style.borderLeftWidth) || 0) * scale
+    const right = style.overflowX === 'visible' ? Number.POSITIVE_INFINITY : rect.right - (parseFloat(style.borderRightWidth) || 0) * scale
+    const top = style.overflowY === 'visible' ? Number.NEGATIVE_INFINITY : rect.top + (parseFloat(style.borderTopWidth) || 0) * scale
+    const bottom = style.overflowY === 'visible' ? Number.POSITIVE_INFINITY : rect.bottom - (parseFloat(style.borderBottomWidth) || 0) * scale
+    clip = clip
+      ? { left: Math.max(clip.left, left), right: Math.min(clip.right, right), top: Math.max(clip.top, top), bottom: Math.min(clip.bottom, bottom) }
+      : { left, right, top, bottom }
+  }
+  return clip
+}
+
+/** 行内文字跨行时没有单一矩形：把每个行盒按屏幕坐标放进滚动容器的聚焦层，外描边不再被段落的截断容器裁掉。 */
+function drawInlineFragments(brick: HTMLElement, hits: readonly HTMLElement[]): boolean {
+  const host = brick.closest<HTMLElement>('.device-screen-content')
+  const layer = host?.querySelector<HTMLElement>(`:scope > .${FRAGMENT_LAYER_CLASS}`) ?? null
+  if (!host || !layer) return false
+  clearFrameHost()
+  clearFrameFragments()
+  fragmentLayer = layer
+  const scale = previewZoomOf(brick)
+  const layerRect = layer.getBoundingClientRect()
+  for (const hit of hits) {
+    const clip = inlineClipRect(hit, host, scale)
+    for (const rect of hit.getClientRects()) {
+      if (rect.width <= 0 || rect.height <= 0) continue
+      let left = rect.left
+      let top = rect.top
+      let right = rect.right
+      let bottom = rect.bottom
+      if (clip) {
+        left = Math.max(left, clip.left)
+        top = Math.max(top, clip.top)
+        right = Math.min(right, clip.right)
+        bottom = Math.min(bottom, clip.bottom)
+      }
+      if (right - left < 1 || bottom - top < 1) continue
+      const fragment = layer.ownerDocument.createElement('span')
+      fragment.className = FRAGMENT_CLASS
+      fragment.setAttribute('aria-hidden', 'true')
+      fragment.style.left = `${Math.round(((left - layerRect.left) / scale) * 100) / 100}px`
+      fragment.style.top = `${Math.round(((top - layerRect.top) / scale) * 100) / 100}px`
+      fragment.style.width = `${Math.round(((right - left) / scale) * 100) / 100}px`
+      fragment.style.height = `${Math.round(((bottom - top) / scale) * 100) / 100}px`
+      layer.append(fragment)
+    }
+  }
+  watchFrame(brick, host, hits)
+  return true
+}
+
+function fitFocusFrame(brick: HTMLElement, hits: readonly HTMLElement[] = [brick]) {
+  if (inlineSelection(hits)) {
+    if (drawInlineFragments(brick, hits)) return
+    clearFocusFrame()
+    return
+  }
+  clearFrameFragments()
   clearFrameHost()
   const host = focusFrameHost(brick)
   if (!host) {
@@ -742,7 +823,7 @@ function fitFocusFrame(brick: HTMLElement) {
   put('--scope-frame-right', (padRight - bounds.right - gap) / scale)
   put('--scope-frame-bottom', (padBottom - bounds.bottom - gap) / scale)
   put('--scope-frame-left', (bounds.left - gap - padLeft) / scale)
-  watchFrame(brick, host)
+  watchFrame(brick, host, [brick])
 }
 
 function markFocused(hits: HTMLElement[]) {
@@ -755,7 +836,7 @@ function markFocused(hits: HTMLElement[]) {
   if (markedBrick && markedBrick !== brick) markedBrick.removeAttribute(FOCUSED_BRICK_ATTR)
   if (brick) {
     brick.setAttribute(FOCUSED_BRICK_ATTR, '')
-    fitFocusFrame(brick)
+    fitFocusFrame(brick, hits)
   } else {
     clearFocusFrame()
   }
@@ -812,8 +893,9 @@ export function paintPreviewSelection(previewRoot: HTMLElement, editRoot: Parent
     return
   }
   // 连续改字不会替换预览节点。每次重新查询、排序和增删 class 会让一个输入任务
-  // 多出上百毫秒；字段、锚点和节点连接关系都没变时直接复用上一次的命中集合。
-  const canReuse = previous?.field === field && previous.anchor === anchor && previous.hits.every((el) => el.isConnected)
+  // 多出上百毫秒；字段、锚点和节点连接关系都没变，且节点仍承载当前锚点时直接复用上一次的命中集合。
+  const canReuse = previous?.field === field && previous.anchor === anchor &&
+    previous.hits.every((el) => el.isConnected && el.getAttribute('data-preview') === anchor)
   const hits = canReuse ? previous.hits : inDocumentOrder(selectionHits(previewRoot, field).filter((el) => el.isConnected))
   const unchanged = canReuse || (previous?.field === field && previous.anchor === anchor && sameElements(previous.hits, hits))
   if (unchanged) return
@@ -1158,7 +1240,7 @@ export function focusEdit(root: HTMLElement, anchor: string) {
   // 目录高亮按 25% 横线判定，顶到上沿才不会落到上一节。
   focus.focus({ preventScroll: true })
   const target = focus.closest<HTMLElement>('.body-card') ?? focus
-  target.scrollIntoView({ block: 'start' })
+  scrollTargetToStart(scroller, target, 'auto')
 }
 
 /** 窗口化正文对编辑器暴露的定位接口。行容器由正文自己管理，外部只给锚点。 */
@@ -1169,6 +1251,11 @@ export type BodyApi = {
    * false 表示这个锚点不在正文块里，或 align 时卡片已经挂上、由调用方自己对齐。
    */
   reveal: (anchor: string, mode?: 'start' | 'nearest' | 'align', hit?: HTMLElement | null) => boolean
+  /**
+   * 窗口化正文里锚点所在卡片相对滚动内容上沿的偏移，未挂载的卡片也能按虚拟列表的测量值给出；
+   * 非正文块或未启用窗口化时返回 null，由调用方回退到 DOM 锚点。
+   */
+  anchorTop: (anchor: string) => number | null
 }
 
 export function previewHitFromTarget(target: EventTarget | null): HTMLElement | null {

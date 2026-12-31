@@ -17,7 +17,6 @@ import { DeskMiddlePane, DeskPageFrame } from '../desk/DeskPage.tsx'
 import { useDeskPreview } from '../desk/useDeskPreview.ts'
 import { useDeskListNav, useOpenFirstRow } from '../desk/useDeskListNav.ts'
 import { useCreateManuscript } from '../desk/useCreateManuscript.ts'
-import { DeskEmptyCreate } from '../desk/DeskEmptyCreate.tsx'
 
 // 从其它栏目点回公众号时，先把列表和第一篇正文取好，过渡直接落到编辑态。
 registerDeskRoute('/wechat', async (href) => {
@@ -85,8 +84,6 @@ export function WechatArticles() {
   const opening =
     !listError && !docUnavailable && !showing && !emptyVisible && (Boolean(id) || rows === null || visible.length > 0)
   const busy = Boolean(id) && doc?.id !== id
-  // 整个列表都空时才写标题；只有当前阶段为空时，左栏和中栏都不再重复这句。
-  const emptyTitle = rows?.length ? undefined : copy.wechat.emptyList
 
   const frame = useChannelDesk({
     line: 'wechat',
@@ -126,7 +123,7 @@ export function WechatArticles() {
   )
 
   const noDocPane = (body: ReactNode) => (
-    <DeskMiddlePane label={copy.wechat.articles} previewOpen={preview.open} onTogglePreview={preview.toggle}>
+    <DeskMiddlePane previewOpen={preview.open} onTogglePreview={preview.toggle}>
       {body}
     </DeskMiddlePane>
   )
@@ -144,14 +141,7 @@ export function WechatArticles() {
           ? noDocPane(<PageError onRetry={() => void list.refetch()} />)
           : opening
             ? noDocPane(<PageLoading />)
-            : noDocPane(
-                <DeskEmptyCreate
-                  title={emptyTitle}
-                  onCreate={() => void created.create()}
-                  creating={created.creating}
-                  createError={created.createError}
-                />,
-              )
+            : noDocPane(null)
 
   if (showing && doc) {
     return (

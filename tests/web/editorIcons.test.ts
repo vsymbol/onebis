@@ -22,6 +22,7 @@ const EDITOR_SHELL_FILES = [
   'components/StatusBadge.tsx',
   'components/FindBar.tsx',
   'components/ImageField.tsx',
+  'components/VideoField.tsx',
   'components/ChipInput.tsx',
   'components/ShipPanel.tsx',
   'components/ChannelSpine.tsx',
@@ -30,7 +31,6 @@ const EDITOR_SHELL_FILES = [
   'components/PyramidEditor.tsx',
   'desk/DocHeader.tsx',
   'desk/DeskPanes.tsx',
-  'desk/DeskEmptyCreate.tsx',
   'ui/Menu.tsx',
   'editor/ReadinessPanel.tsx',
   'editor/PreviewControls.tsx',
@@ -101,4 +101,17 @@ test('稿件台编辑器外壳统一使用自绘线图标，不再引入 Lucide'
   for (const file of EDITOR_SHELL_FILES) {
     expect(readFileSync(path.join(root, file), 'utf8'), file).not.toContain('lucide-react')
   }
+})
+
+test('三栏开关各用一枚可区分的自绘图标：平台栏、目录栏、预览栏互不相同', () => {
+  const keys = ['panelPlatform', 'panelList', 'preview'] as const
+  const marks = keys.map((key) => renderToStaticMarkup(createElement(DESK_MARK[key], { className: 'size-4' })))
+  marks.forEach((html) => expectLineMark(html, 'size-4'))
+  expect(new Set(marks).size).toBe(keys.length)
+  expect(Object.keys(DESK_MARK)).not.toContain('panelLeft')
+  const sidebar = readFileSync(path.join(root, 'components/Sidebar.tsx'), 'utf8')
+  expect(sidebar).toContain('<DESK_MARK.panelPlatform')
+  expect(sidebar).not.toContain('PanelLeft')
+  expect(readFileSync(path.join(root, 'desk/DeskPanes.tsx'), 'utf8')).toContain('<DESK_MARK.panelList')
+  expect(readFileSync(path.join(root, 'components/PreviewToggle.tsx'), 'utf8')).toContain('<DESK_MARK.preview')
 })

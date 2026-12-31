@@ -17,6 +17,9 @@ import {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // 预取的数据刚进缓存就被页面挂载重取一遍，会把请求全挤在切换过渡里。
+      // 30 秒内直接复用；写回和外部改动走 SSE 的 invalidate，聚焦时也只重取过期数据。
+      staleTime: 30_000,
       refetchOnWindowFocus: true,
       retry: false,
     },
@@ -102,13 +105,6 @@ export function outboxCheckQuery<T>(api: string, id: string) {
   })
 }
 
-export function lineStandardsQuery(api: string) {
-  return queryOptions({
-    queryKey: ['line-standards', api],
-    queryFn: () => getJson<{ files: { name: string; text: string }[] }>(`${api}/standards`),
-  })
-}
-
 export function filmListQuery<T>(api: string) {
   return queryOptions({
     queryKey: ['film', api],
@@ -131,9 +127,3 @@ export function filmCheckQuery<T>(api: string, id: string) {
   })
 }
 
-export function productAccountQuery<T>(api: string) {
-  return queryOptions({
-    queryKey: ['product-account', api],
-    queryFn: () => getJson<T>(`${api}/account`),
-  })
-}

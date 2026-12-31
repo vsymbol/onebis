@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { isVideoLine } from '../../../src/core/kindBase.ts'
+import type { AiDraftRemoteSession } from '../../../src/core/aiDraft.ts'
+import { applyAiDraftEvent, hydrateAiDraftSessions } from './aiDraft.ts'
 import { deskClientId, getJson, postJson } from './http.ts'
 import { queryClient } from './query.ts'
 
@@ -17,6 +19,7 @@ type StudioEvent = {
     | 'artifact.saved'
     | 'copied'
     | 'progress'
+    | 'ai-draft'
   channel: string
   id: string
   revision?: string
@@ -29,6 +32,9 @@ type StudioEvent = {
   name?: string
   step?: string
   message?: string
+  aiDraft?: boolean
+  aiRevision?: number
+  session?: AiDraftRemoteSession | null
 }
 
 export type ActivityRow = StudioEvent
@@ -144,13 +150,21 @@ export function noteCopied(channel: string, id: string): void {
 }
 
 function remember(event: StudioEvent): void {
+  const consumedByDraft = applyAiDraftEvent(event)
   if (event.type === 'progress') {
-    progress = event.message ?? ''
+    // AI 成稿进度已显示在弹窗、外框和平台/稿单流光里，不再重复弹全局进度条。
+    progress = consumedByDraft ? '' : event.message ?? ''
+    emitChange()
+    return
+  }
+  if (event.type === 'ai-draft') {
+    // 会话快照只更新弹窗、外框和平台/稿单流光，不进入文末操作记录。
+    progress = ''
     emitChange()
     return
   }
   progress = ''
-  // 作者自己在稿纸上保存，页头已经写着已保存。这条不进文末操作记录，避免正文被顶开。
+  // 作者自己在正文栏上保存，页头已经写着已保存。这条不进文末操作记录，避免正文被顶开。
   if (event.type === 'item.updated' && event.source === 'desk') {
     emitChange()
     return
@@ -161,7 +175,7 @@ function remember(event: StudioEvent): void {
 
 /** 进度只改瞬时条文。自己刚保存的回声不重载正在编辑的稿。 */
 function refresh(client: QueryClient, event: StudioEvent): void {
-  if (event.type === 'progress') return
+  if (event.type === 'progress' || event.type === 'ai-draft') return
   if (event.type === 'item.deleted') {
     void client.invalidateQueries({ queryKey: ['queue'] })
     void client.invalidateQueries({ queryKey: ['templates', event.channel] })
@@ -193,12 +207,14 @@ function refresh(client: QueryClient, event: StudioEvent): void {
 
 export function StudioEvents() {
   useEffect(() => {
+    void hydrateAiDraftSessions()
     const source = new EventSource('/api/events')
     let needsRefresh = false
     source.onopen = () => {
       if (!needsRefresh) return
       needsRefresh = false
-      // 断线期间可能漏掉 MCP 或文件写入事件。重连后只重取当前活跃的稿件。
+      // 断线期间可能漏掉 MCP、AI 成稿进度或文件写入事件。重连后补拉会话并重取当前活跃的稿件。
+      void hydrateAiDraftSessions()
       for (const key of [['article'], ['outbox'], ['film']]) {
         void queryClient.invalidateQueries({ queryKey: key })
       }

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Generate and verify Onebis desktop icons from the web artwork."""
+"""Generate and verify onebis page and desktop icons from the 1536px master artwork."""
 
 import filecmp
 from pathlib import Path
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,12 @@ import tempfile
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "web/public/app-icon.png"
+ICONS_ROOT = "assets/icons"
+MASTER = ROOT / ICONS_ROOT / "app-icon-1536.png"
+SOURCE_RELATIVE = "web/public/app-icon.png"
+MASTER_SIZE = 1536
+SOURCE_CROP = 1216
+SOURCE_SIZE = 1024
 WINDOWS_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 ICONSET_SIZES = {
     "icon_16x16.png": 16,
@@ -26,10 +32,11 @@ ICONSET_SIZES = {
     "icon_512x512@2x.png": 1024,
 }
 GENERATED = [
+    SOURCE_RELATIVE,
     "electron/app-icon.ico",
     "electron/app-icon-linux.png",
-    "build/icons/macos/Icon.icon/Assets/book.png",
-    "build/icons/macos/Icon.icon/icon.json",
+    f"{ICONS_ROOT}/Icon.icon/Assets/mark.png",
+    f"{ICONS_ROOT}/Icon.icon/icon.json",
 ]
 
 
@@ -60,40 +67,72 @@ def same_generated_file(committed: Path, generated: Path) -> bool:
     return committed.is_file() and filecmp.cmp(committed, generated, shallow=False)
 
 
+def derive_source(master: Image.Image) -> Image.Image:
+    """居中裁掉母版四周留白，再缩成 1024 方图：网页图标从这里去底，桌面图标在这里补圆角底板。"""
+    if master.size != (MASTER_SIZE, MASTER_SIZE):
+        raise SystemExit(f"Expected a {MASTER_SIZE}x{MASTER_SIZE} master, got {master.size}")
+    offset = (MASTER_SIZE - SOURCE_CROP) // 2
+    cropped = master.crop((offset, offset, offset + SOURCE_CROP, offset + SOURCE_CROP))
+    return cropped.resize((SOURCE_SIZE, SOURCE_SIZE), Image.Resampling.LANCZOS)
+
+
+def make_transparent(source: Image.Image) -> Image.Image:
+    """按书封蓝与纸白底的色度差分离 ob，去掉纸白底并还原半透明边缘。"""
+    image = source.convert("RGB")
+    width, height = image.size
+    pixels = image.load()
+    background = pixels[8, 8]
+    chromas = [pixels[x, y][2] - pixels[x, y][0] for y in range(height) for x in range(width)]
+    core = statistics.median([chroma for chroma in chromas if chroma > 6])
+    if core <= 6:
+        raise SystemExit("No blue artwork found in the source icon")
+    out = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    out_pixels = out.load()
+    for y in range(height):
+        for x in range(width):
+            pixel = pixels[x, y]
+            alpha = (pixel[2] - pixel[0] - 6) / (core - 6)
+            if alpha <= 0.015:
+                continue
+            alpha = min(alpha, 1.0)
+            red, green, blue = (
+                max(0, min(255, round((pixel[channel] - (1 - alpha) * background[channel]) / alpha)))
+                for channel in range(3)
+            )
+            opacity = round(alpha * 255)
+            if opacity < 3:
+                continue
+            out_pixels[x, y] = (red, green, blue, opacity)
+    return out
+
+
 def main() -> int:
     check = "--check" in sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="onebis-icons-") as temporary_name:
         temporary = Path(temporary_name)
         output = temporary / "out" if check else ROOT
         output.mkdir(parents=True, exist_ok=True)
-        source = Image.open(SOURCE).convert("RGBA")
-        if source.size != (1024, 1024):
-            raise SystemExit(f"Expected a 1024x1024 source, got {source.size}")
 
-        def rounded_mask(box, radius):
-            mask = Image.new("L", source.size, 0)
-            ImageDraw.Draw(mask).rounded_rectangle(box, radius=radius, fill=255)
-            return mask
+        with Image.open(MASTER) as master:
+            source_rgb = derive_source(master.convert("RGB"))
+        source_path = output / SOURCE_RELATIVE
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        make_transparent(source_rgb).save(source_path, optimize=True)
 
-        def plated_icon(box, radius, artwork_size, artwork_position, outline_width):
-            canvas = Image.new("RGBA", source.size, (0, 0, 0, 0))
-            draw = ImageDraw.Draw(canvas)
-            draw.rounded_rectangle(
-                box,
-                radius=radius,
-                fill=(255, 255, 255, 255),
-                outline=(211, 218, 228, 255),
-                width=outline_width,
+        source = source_rgb.convert("RGBA")
+
+        def tile_icon(box, radius):
+            scale = 4
+            mask = Image.new("L", (source.width * scale, source.height * scale), 0)
+            ImageDraw.Draw(mask).rounded_rectangle(
+                tuple(value * scale for value in box),
+                radius=radius * scale,
+                fill=255,
             )
-            artwork = source.resize((artwork_size, artwork_size), Image.Resampling.LANCZOS)
-            layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            layer.alpha_composite(artwork, artwork_position)
+            mask = mask.resize(source.size, Image.Resampling.LANCZOS)
+            canvas = Image.new("RGBA", source.size, (0, 0, 0, 0))
             canvas.alpha_composite(
-                Image.composite(
-                    layer,
-                    Image.new("RGBA", canvas.size, (0, 0, 0, 0)),
-                    rounded_mask(box, radius),
-                )
+                Image.composite(source, Image.new("RGBA", source.size, (0, 0, 0, 0)), mask)
             )
             return canvas
 
@@ -102,7 +141,7 @@ def main() -> int:
             destination.parent.mkdir(parents=True, exist_ok=True)
             image.save(destination)
 
-        windows = plated_icon((64, 64, 960, 960), 204, 824, (100, 100), 4)
+        windows = tile_icon((64, 64, 960, 960), 204)
         (output / "electron").mkdir(parents=True, exist_ok=True)
         windows.save(
             output / "electron/app-icon.ico",
@@ -111,17 +150,14 @@ def main() -> int:
             bitmap_format="png",
         )
 
-        linux = plated_icon((80, 80, 944, 944), 196, 800, (112, 112), 4)
+        linux = tile_icon((80, 80, 944, 944), 196)
         save(
             linux.resize((512, 512), Image.Resampling.LANCZOS),
             "electron/app-icon-linux.png",
         )
 
-        foreground = Image.new("RGBA", source.size, (0, 0, 0, 0))
-        artwork = source.resize((860, 860), Image.Resampling.LANCZOS)
-        foreground.alpha_composite(artwork, (82, 82))
-        save(foreground, "build/icons/macos/Icon.icon/Assets/book.png")
-        manifest = "build/icons/macos/Icon.icon/icon.json"
+        save(source, f"{ICONS_ROOT}/Icon.icon/Assets/mark.png")
+        manifest = f"{ICONS_ROOT}/Icon.icon/icon.json"
         manifest_source = ROOT / manifest
         manifest_target = output / manifest
         if manifest_source.resolve() != manifest_target.resolve():
@@ -131,7 +167,7 @@ def main() -> int:
         if sys.platform == "darwin":
             iconset = temporary / "App.iconset"
             iconset.mkdir()
-            legacy_mac = plated_icon((96, 80, 928, 912), 190, 790, (117, 111), 3)
+            legacy_mac = tile_icon((96, 80, 928, 912), 190)
             for name, size in ICONSET_SIZES.items():
                 legacy_mac.resize((size, size), Image.Resampling.LANCZOS).save(iconset / name)
             icns = output / "electron/app-icon.icns"
@@ -150,13 +186,13 @@ def main() -> int:
                 if not same_generated_file(ROOT / relative, output / relative)
             ]
             if different:
-                print("桌面图标未与 web/public/app-icon.png 同步：", file=sys.stderr)
+                print(f"图标资源未与 {MASTER.relative_to(ROOT)} 同步：", file=sys.stderr)
                 print("\n".join(different), file=sys.stderr)
                 print("运行 npm run icons:desktop 后提交生成结果。", file=sys.stderr)
                 return 1
-            print("桌面图标与源图一致。")
+            print("图标资源与 1536 母版一致。")
         else:
-            print(f"已从 {SOURCE.relative_to(ROOT)} 生成桌面图标。")
+            print(f"已从 {MASTER.relative_to(ROOT)} 生成源图、透明版与桌面图标。")
         return 0
 
 

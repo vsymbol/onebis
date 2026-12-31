@@ -14,12 +14,13 @@ import { notify } from '../ui/Toast.tsx'
 import { PageError, PageLoading } from '../components/PageState.tsx'
 import { DirectoryPicker } from '../components/DirectoryPicker.tsx'
 import { queueCountFor, railItems } from '../lib/queueAttention.ts'
-import { PlatformRailSettings } from '../components/PlatformRailSettings.tsx'
+import { PlatformRailDialog } from '../components/PlatformRailDialog.tsx'
 import type { PlatformRail } from '../../../src/core/manuscript.ts'
 import { Badge } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Input } from '../ui/Input.tsx'
 import { SegmentedControl } from '../ui/SegmentedControl.tsx'
+import { Switch } from '../ui/Switch.tsx'
 
 function Notice({ tone = 'info', children }: { tone?: 'info' | 'warning' | 'danger'; children: ReactNode }) {
   const Icon = tone === 'info' ? Info : TriangleAlert
@@ -43,20 +44,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function SettingRow({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description: string
-  children: ReactNode
-}) {
+function SettingRow({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="settings-row">
       <div className="settings-row__text">
         <h3 className="settings-row__title">{title}</h3>
-        <p className="settings-row__desc">{description}</p>
       </div>
       <div className="settings-row__control">{children}</div>
     </div>
@@ -72,18 +64,7 @@ function SettingSwitch({
   checked: boolean
   onChange: (next: boolean) => void
 }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      className="setting-switch"
-      onClick={() => onChange(!checked)}
-    >
-      <span className="setting-switch-thumb" aria-hidden />
-    </button>
-  )
+  return <Switch checked={checked} aria-label={label} onClick={() => onChange(!checked)} />
 }
 
 export function SettingsPage() {
@@ -98,6 +79,7 @@ export function SettingsPage() {
   const [formError, setFormError] = useState('')
   const [railError, setRailError] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [platformPickerOpen, setPlatformPickerOpen] = useState(false)
 
   function apply(next: SettingsPayload) {
     queryClient.setQueryData(settingsQuery.queryKey, next)
@@ -154,7 +136,9 @@ export function SettingsPage() {
   const missing = pending === null && !root.exists
   const dirty = value.trim() !== configured
   const busy = save.isPending
-  const platformCounts = railItems(locale, data.platformRail.order)
+  const railSettingsItems = railItems(locale, data.platformRail.order)
+  const shownPlatforms = railSettingsItems.filter((item) => !data.platformRail.hidden.includes(item.line)).length
+  const platformCounts = railSettingsItems
     .map((item) => ({ ...item, count: queueCountFor(queue.data ?? null, item.to, true) }))
     .filter((item) => item.count > 0)
   const contentTotal = platformCounts.reduce((sum, item) => sum + item.count, 0)
@@ -177,7 +161,6 @@ export function SettingsPage() {
         <div className="settings-shell">
           <header className="settings-header">
             <h1>{copy.settings.title}</h1>
-            <p>{copy.settings.description}</p>
           </header>
 
           <div className="settings-stack">
@@ -276,27 +259,41 @@ export function SettingsPage() {
             </Section>
 
             <Section title={copy.settings.platforms.section}>
-              <PlatformRailSettings
-                items={railItems(locale, data.platformRail.order)}
-                rail={data.platformRail}
-                disabled={saveRail.isPending}
-                onChange={(platformRail) => {
-                  setRailError('')
-                  saveRail.mutate(platformRail)
-                }}
-              />
-              {railError ? (
-                <p className="settings-form-error platform-settings__error" role="alert">
+              <SettingRow title={copy.settings.platforms.label}>
+                <div className="platform-entry">
+                  <span className="platform-entry__count">
+                    {copy.settings.platforms.count(shownPlatforms, railSettingsItems.length)}
+                  </span>
+                  <Button variant="secondary" onClick={() => setPlatformPickerOpen(true)}>
+                    {copy.settings.platforms.choose}
+                  </Button>
+                </div>
+              </SettingRow>
+              {!platformPickerOpen && railError ? (
+                <p className="settings-form-error platform-entry__error" role="alert">
                   {railError}
                 </p>
               ) : null}
             </Section>
 
+            <PlatformRailDialog
+              open={platformPickerOpen}
+              onOpenChange={(open) => {
+                setPlatformPickerOpen(open)
+                if (open) setRailError('')
+              }}
+              items={railSettingsItems}
+              rail={data.platformRail}
+              disabled={saveRail.isPending}
+              error={railError}
+              onChange={(platformRail) => {
+                setRailError('')
+                saveRail.mutate(platformRail)
+              }}
+            />
+
             <Section title={copy.settings.appearance.section}>
-              <SettingRow
-                title={copy.settings.appearance.theme}
-                description={copy.settings.appearance.themeDescription}
-              >
+              <SettingRow title={copy.settings.appearance.theme}>
                 <SegmentedControl
                   label={copy.settings.appearance.theme}
                   value={themePreference}
@@ -308,10 +305,7 @@ export function SettingsPage() {
                   ]}
                 />
               </SettingRow>
-              <SettingRow
-                title={copy.settings.appearance.sound}
-                description={copy.settings.appearance.soundDescription}
-              >
+              <SettingRow title={copy.settings.appearance.sound}>
                 <div className="flex items-center gap-2">
                   <Button size="sm" variant="secondary" onClick={() => playSound('allclear')}>
                     {copy.settings.appearance.soundTest}
@@ -326,10 +320,7 @@ export function SettingsPage() {
                   />
                 </div>
               </SettingRow>
-              <SettingRow
-                title={copy.settings.appearance.language}
-                description={copy.settings.appearance.languageDescription}
-              >
+              <SettingRow title={copy.settings.appearance.language}>
                 <SegmentedControl
                   label={copy.settings.appearance.language}
                   value={localePreference}

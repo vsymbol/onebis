@@ -1,17 +1,6 @@
-import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, type RefObject } from 'react'
+import { scrollToAnchor } from '../lib/anchorScroll.ts'
 import type { OutlineSection } from './outline.ts'
-
-function reducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-/** 把编辑区滚到对应字段或章节；目录点击和检查跳转共用。 */
-export function scrollToAnchor(root: HTMLElement | null, anchor: string): void {
-  if (!root) return
-  const hit = root.querySelector<HTMLElement>(`[data-edit="${CSS.escape(anchor)}"]`)
-  const target = hit?.closest<HTMLElement>('.body-card') ?? hit
-  target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
-}
 
 function sectionForFocus(sections: readonly OutlineSection[], focus: string): string {
   if (!focus) return ''
@@ -24,7 +13,8 @@ function sectionForFocus(sections: readonly OutlineSection[], focus: string): st
 
 /**
  * 编辑区滚动时高亮目录当前节：以滚动容器 25% 高度处的横线为准。
- * 聚焦或点击检查项时直接按锚点定位，不靠滚动位置碰运气。
+ * 聚焦、点击目录或检查项时锁定目标锚点：程序滚动期间以及滚动落定后，直到用户再次主动滚动才交还给滚动监听，
+ * 避免末节贴底时把刚点的「位置」改判成「发布记录」。
  */
 export function useDocOutlineSpy({
   sections,
@@ -36,8 +26,13 @@ export function useDocOutlineSpy({
   scrollRef: RefObject<HTMLElement | null>
   focus?: string
   onChange: (anchor: string) => void
-}): void {
-  const emit = useEffectEvent((anchor: string) => onChange(anchor))
+}): (anchor: string) => void {
+  const activeRef = useRef('')
+  const lockRef = useRef('')
+  const emit = useEffectEvent((anchor: string) => {
+    activeRef.current = anchor
+    onChange(anchor)
+  })
   const readAnchors = useEffectEvent(() => sections.map((section) => section.anchor))
   // 打字时 sections 是新的数组，但锚点没变；按锚点串订阅，滚动监听不因每次按键重挂、重测。
   const anchorsKey = sections.map((section) => section.anchor).join('|')
@@ -45,15 +40,17 @@ export function useDocOutlineSpy({
   useEffect(() => {
     if (!focus) return
     const anchor = sectionForFocus(sections, focus)
-    if (anchor) emit(anchor)
+    if (!anchor) return
+    lockRef.current = anchor
+    emit(anchor)
   }, [focus, sections])
 
   useEffect(() => {
     const box = scrollRef.current
     if (!box || !anchorsKey) return
     const root: HTMLElement = box
+    if (lockRef.current && !readAnchors().includes(lockRef.current)) lockRef.current = ''
     let frame = 0
-    let last = ''
     const cache = new Map<string, HTMLElement>()
     function elementAt(anchor: string): HTMLElement | null {
       const cached = cache.get(anchor)
@@ -71,6 +68,7 @@ export function useDocOutlineSpy({
     }
     function update() {
       frame = 0
+      if (lockRef.current) return
       const band = root.getBoundingClientRect().top + root.clientHeight * 0.25
       let current = ''
       // 滚到底时直接认最后一节：末节往往短于 25% 判定线，按位置永远轮不到它。
@@ -87,19 +85,38 @@ export function useDocOutlineSpy({
           current = anchor
         }
       }
-      if (current === last) return
-      last = current
+      if (current === activeRef.current) return
       emit(current)
     }
     function onScroll() {
       if (frame) return
       frame = requestAnimationFrame(update)
     }
+    // 用户主动滚动时解除锚点锁定，高亮交还给滚动位置。
+    function unlock() {
+      lockRef.current = ''
+    }
     update()
     root.addEventListener('scroll', onScroll, { passive: true })
+    root.addEventListener('wheel', unlock, { passive: true })
+    root.addEventListener('touchstart', unlock, { passive: true })
+    root.addEventListener('pointerdown', unlock, { passive: true })
+    root.addEventListener('keydown', unlock)
     return () => {
       root.removeEventListener('scroll', onScroll)
+      root.removeEventListener('wheel', unlock)
+      root.removeEventListener('touchstart', unlock)
+      root.removeEventListener('pointerdown', unlock)
+      root.removeEventListener('keydown', unlock)
       if (frame) cancelAnimationFrame(frame)
     }
   }, [anchorsKey, scrollRef])
+
+  // 点击目录或滚动轨道：先锁定并高亮目标，再只滚编辑区自己的滚动容器。
+  return useCallback((anchor: string) => {
+    lockRef.current = anchor
+    activeRef.current = anchor
+    onChange(anchor)
+    scrollToAnchor(scrollRef.current, anchor)
+  }, [onChange, scrollRef])
 }

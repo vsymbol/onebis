@@ -139,9 +139,12 @@ for (const item of pages) {
       if ((shots as readonly number[]).includes(width)) {
         const activity = page.locator('.doc-trail').first()
         if ((deskPages as readonly string[]).includes(item.name)) {
-          await expect(page.locator('.pane-doc .ship-scroll, .pane-doc .desk-empty').first()).toBeVisible()
           const shipScroll = page.locator('.pane-doc .ship-scroll').first()
-          if (await shipScroll.count()) {
+          if (item.name === 'wechat-pic' || item.name === 'wechat-channels') {
+            // 示例库里这两条线没有稿件，中栏按无稿件留空，不渲染编辑滚动区。
+            await expect(shipScroll).toHaveCount(0)
+          } else {
+            await expect(shipScroll).toBeVisible()
             await shipScroll.evaluate((el) => {
               el.scrollTop = 0
               el.dispatchEvent(new Event('scroll', { bubbles: true }))

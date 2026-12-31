@@ -44,8 +44,8 @@ const PLATFORM_ROLE_SETS: Record<string, readonly PreviewRole[]> = {
   juejin: ['surface', 'cover', 'title', 'digest', 'author'],
   appinn: ['surface', 'cover', 'title', 'digest', 'meta'],
   v2ex: ['surface', 'title', 'avatar', 'author', 'meta'],
-  douyin: ['surface', 'title', 'avatar', 'author', 'body'],
-  'wechat-channels': ['surface', 'title', 'avatar', 'author', 'body'],
+  douyin: ['surface', 'avatar', 'author', 'body'],
+  'wechat-channels': ['surface', 'avatar', 'author', 'body'],
 }
 
 const DEFAULT_ROLES: readonly PreviewRole[] = ['surface', 'cover', 'title', 'avatar', 'author']

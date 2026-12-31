@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import { DialogPopup, DialogRoot } from '../ui/Dialog.tsx'
 import { Button } from '../ui/Button.tsx'
+import { Checkbox } from '../ui/Checkbox.tsx'
 import { Input } from '../ui/Input.tsx'
 import { useCopy, getLocale } from '../lib/locale.tsx'
 import { llmQuery } from '../lib/query.ts'
@@ -210,11 +211,10 @@ export function LlmRemoteDialog({
           </Field.Root>
           {target?.apiKeySet ? (
             <label className="llm-remote-clear-key">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={clearKey}
                 disabled={busy || Boolean(apiKey)}
-                onChange={(event) => setClearKey(event.target.checked)}
+                onCheckedChange={(next) => setClearKey(next)}
               />
               <span>{copy.clearKey}</span>
             </label>

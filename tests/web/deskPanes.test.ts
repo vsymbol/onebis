@@ -55,9 +55,9 @@ test('图文、动态和视频的目录按各自的稿面结构排', () => {
   expect(postOutline(copyZh).map((row) => row.anchor)).toEqual([FIELD_ANCHOR.body, FIELD_ANCHOR.ship])
   expect(filmOutline(copyZh).map((row) => row.anchor)).toEqual([
     FIELD_ANCHOR.cut,
+    `${FIELD_ANCHOR.meta}.cover`,
     HEAD_TITLE,
     FIELD_ANCHOR.caption,
-    `${FIELD_ANCHOR.meta}.cover`,
     FIELD_ANCHOR.topics,
     `${FIELD_ANCHOR.meta}.location`,
     FIELD_ANCHOR.ship,
@@ -108,19 +108,16 @@ test('资料页目录和稿内目录用同一个组件', () => {
   expect(css.includes('--outline-no')).toBe(false)
   expect(css.includes('grid-template-columns: 2em minmax(0, 1fr)')).toBe(false)
   expect(web('desk/DocOutline.tsx')).toMatch(/section\.no \? <span className="pick-outline-no">\{section\.no\}<\/span>/)
-  expect(css).toMatch(/\.channel-kit-item \{[^}]*\n\s*height: --spacing\(7\);/)
+  expect(css).toMatch(/\.channel-kit-item \{[^}]*\n\s*align-items: flex-start;/)
 })
 
-test('筛选切换会重新挑默认稿，空筛选落到新建入口', () => {
+test('筛选切换会重新挑默认稿', () => {
   // 只盯 id/rows 时，从空筛选切到有稿的筛选不会触发默认稿，中栏会一直停在骨架。
   const nav = web('desk/useDeskListNav.ts')
   expect(nav).toMatch(/\[id, rows, stageFilter\]/)
-  for (const file of ['pages/WechatArticles.tsx', 'pages/OutboxDesk.tsx', 'pages/DouyinDesk.tsx']) {
-    expect(web(file), file).toMatch(/DeskEmptyCreate/)
-  }
 })
 
-test('没有稿件时中栏和右栏共用同一条顶，左栏不再重复空态文案', () => {
+test('没有稿件时中栏和右栏共用同一条顶', () => {
   const page = web('desk/DeskPage.tsx')
   expect(page).toMatch(/DeskPaneShell/)
   expect(page).toMatch(/DeskPreviewEmpty/)
@@ -131,8 +128,27 @@ test('没有稿件时中栏和右栏共用同一条顶，左栏不再重复空�
   }
   const panes = web('desk/DeskPanes.tsx')
   expect(panes).toMatch(/desk-pane-head/)
+  expect(panes).not.toMatch(/pane-label/)
   expect(web('desk/DeskList.tsx')).not.toMatch(/emptyText/)
-  expect(web('desk/DeskEmptyCreate.tsx')).toMatch(/title\?: string/)
+})
+
+test('没有稿件时中栏正文区整块留白，不写文案也不放新建按钮', () => {
+  // 新建入口只在左栏页头；中栏不挂栏目名、不写标题、不放按钮，空态组件、样式和文案 key 一并撤掉。
+  expect(() => web('desk/DeskEmptyCreate.tsx')).toThrow()
+  for (const file of ['pages/WechatArticles.tsx', 'pages/OutboxDesk.tsx', 'pages/DouyinDesk.tsx']) {
+    expect(web(file), file).not.toMatch(/DeskEmptyCreate|copy\.newManuscript|copy\.home\.empty/)
+  }
+  expect(web('pages/WechatArticles.tsx')).toMatch(/noDocPane\(null\)/)
+  for (const file of ['pages/DouyinDesk.tsx', 'pages/OutboxDesk.tsx']) {
+    expect(web(file), file).toMatch(/noDocPane\(id \|\| !emptyVisible \? <PageLoading \/> : null\)/)
+  }
+  const css = web('styles/components.css')
+  expect(css).not.toMatch(/\.desk-empty\b|\.pane-label\b/)
+  // 右栏预览空态仍用同一条进入动效。
+  expect(css).toMatch(
+    /@media \(prefers-reduced-motion: no-preference\) \{\s*\.preview-empty \{\s*animation: preview-empty-in var\(--duration-panel\) var\(--ease-effect\) both;/,
+  )
+  expect(web('components/deskMarks.tsx')).not.toMatch(/fileText|FileTextMark/)
 })
 
 test('六个渠道的稿件台共用同一套三栏基建', () => {

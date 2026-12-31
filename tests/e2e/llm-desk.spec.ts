@@ -9,7 +9,7 @@ import { expectEqualSegmentWidths } from './segmentWidths.ts'
 import { e2eOrigin } from './origin.ts'
 import { deskFetch } from './deskAuth.ts'
 import { THREE_PANE_VIEWPORT } from './deskViewport.ts'
-import { settleLayout } from './motion.ts'
+import { settleLaunch, settleLayout } from './motion.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -120,8 +120,8 @@ test('本机插件可加载、测试连接并释放', async ({ page }) => {
     .map((label) => label.textContent?.trim() ?? ''))
   expect(paramOverflow).toEqual([])
   await expect(page.getByRole('button', { name: '清除密钥' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '加载模型' })).toHaveClass(/bg-accent/)
-  await expect(page.getByRole('button', { name: '测试连接' })).not.toHaveClass(/bg-accent/)
+  await expect(page.getByRole('button', { name: '加载模型' })).toHaveClass(/(?:^|\s)bg-accent(?:\s|$)/)
+  await expect(page.getByRole('button', { name: '测试连接' })).not.toHaveClass(/(?:^|\s)bg-accent(?:\s|$)/)
   await page.screenshot({ path: 'test-results/llm-console-unloaded.png', fullPage: true })
   await page.getByRole('button', { name: '测试连接' }).click()
   await expect(page.locator('.llm-test-fail')).toHaveText(/未加载/)
@@ -192,6 +192,7 @@ test('能力页与稿件栏共享宽度偏好和拖拽范围', async ({ page }) 
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   await page.goto('/llm')
   await expect(page.locator('.capability-rail')).toBeVisible()
+  await settleLaunch(page)
   const rail = page.locator('.capability-rail')
   const grip = page.locator('.llm-layout > .list-grip')
   const box = await rail.boundingBox()
@@ -216,6 +217,7 @@ test('能力页与稿件栏共享宽度偏好和拖拽范围', async ({ page }) 
   await expect.poll(() => page.locator('.pane-list').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(340)
 
   await page.goto('/llm')
+  await settleLaunch(page)
   await expect.poll(() => rail.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(340)
   await settleLayout(page)
   const restored = await rail.boundingBox()

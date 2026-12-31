@@ -60,7 +60,7 @@ test('设置文件放在 STUDIO_CONFIG_DIR 下，并能读回内容目录', () =
 test('生产首次启动只向空的用户目录复制示例，不覆盖已有文件', () => {
   const configDir = tempDir('onebis-first-run-config-')
   const home = tempDir('onebis-first-run-home-')
-  const contentRoot = path.join(home, 'Onebis')
+  const contentRoot = path.join(home, 'onebis')
   process.env.STUDIO_CONFIG_DIR = configDir
   process.env.STUDIO_CONTENT_ROOT = contentRoot
   expect(initializeUserContentRoot(home)).toBeNull()

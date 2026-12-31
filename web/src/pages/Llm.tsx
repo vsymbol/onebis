@@ -411,8 +411,7 @@ export function LlmPage() {
                     {copy.llm.load}
                   </Button>
                   <Button
-                    variant="danger"
-                    className="border-line-strong bg-surface"
+                    variant="dangerOutline"
                     disabled={busy || !canUnload}
                     onClick={() => {
                       setPendingPhase('unloading')

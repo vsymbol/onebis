@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { DocOutline } from '../desk/DocOutline.tsx'
+import { scrollTargetToStart } from '../lib/anchorScroll.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { Button } from '../ui/Button'
 import { cn } from '../ui/cn'
@@ -70,7 +71,7 @@ export function DocLayout({
     const section = sections[i]
     if (!root || !section) return
     const target = root.querySelector<HTMLElement>(`#${CSS.escape(section.id)}`)
-    target?.scrollIntoView({ block: 'start' })
+    if (target) scrollTargetToStart(root, target, 'auto')
     setSpyIndex(i)
   }
 

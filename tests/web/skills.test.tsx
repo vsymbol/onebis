@@ -15,7 +15,7 @@ function skillFixture(overrides: Partial<SkillDoc> = {}): SkillDoc {
     description: '公众号写稿与审校技能',
     paths: ['wechat/**'],
     version: '1.0.1',
-    compatibility: 'Onebis',
+    compatibility: 'onebis',
     license: 'MIT',
     body: '# 写稿\n\n先核对事实，再落到段落。',
     files: ['SKILL.md', 'CHANGELOG.md', 'references/guide.md', 'assets/brief-template.md'],
@@ -80,7 +80,7 @@ function serveSkills(initial: SkillDoc[]) {
       return HttpResponse.json(overview(skills))
     }),
     http.get('/api/platform-kit/:line', () =>
-      HttpResponse.json({ positioning: { base: null, aims: [], layers: [], text: '' }, templates: [], standards: [], standardSkills: [] }),
+      HttpResponse.json({ positioning: { text: '' }, templates: [], rules: { text: '' } }),
     ),
   )
   return { requests }

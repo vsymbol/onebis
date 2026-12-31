@@ -3,6 +3,7 @@ import { keymapSections } from '../lib/keymap.ts'
 import { isTypingTarget } from '../lib/listKeys.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { DialogPopup, DialogRoot } from '../ui/Dialog'
+import { Input } from '../ui/Input'
 import { Kbd } from '../ui/Kbd'
 
 /** 一页只读键位表。数据来自 lib/keymap.ts，和命令面板共用同一份键位。 */
@@ -31,9 +32,9 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
       {open ? (
         <DialogPopup title={copy.shortcutsDialog.title} size="lg">
           <p className="m-0 text-sm text-muted">{copy.shortcutsDialog.description}</p>
-          <input
+          <Input
             type="search"
-            className="mt-3 h-9 w-full rounded-track border border-line-strong bg-surface px-2.5 text-base"
+            className="mt-3"
             value={filter}
             placeholder={copy.shortcutsDialog.filter}
             aria-label={copy.shortcutsDialog.filter}

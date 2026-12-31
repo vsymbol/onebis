@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps } from 'react'
 import type { Components, Options } from 'react-markdown'
 import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
@@ -9,10 +9,17 @@ import remarkMath from 'remark-math'
 const remarkPlugins: NonNullable<Options['remarkPlugins']> = [remarkGfm, remarkMath]
 const rehypePlugins: NonNullable<Options['rehypePlugins']> = [rehypeSlug, [rehypeKatex, { strict: 'ignore' }]]
 
-function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
+function MarkdownLink({ href, children, ...props }: ComponentProps<'a'>) {
   if (href && /^https?:\/\//i.test(href)) {
     return (
-      <a href={href} target="_blank" rel="noreferrer">
+      <a href={href} target="_blank" rel="noreferrer" {...props}>
+        {children}
+      </a>
+    )
+  }
+  if (href?.startsWith('#')) {
+    return (
+      <a href={href} {...props}>
         {children}
       </a>
     )

@@ -89,7 +89,7 @@ metadata:
   }
 })
 
-test('停用技能后落盘保持，且不再接入写稿覆盖与产线成稿标准', () => {
+test('停用技能后落盘保持，且不再接入写稿覆盖与产线检查', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'onebis-skills-'))
   const agentHome = mkdtempSync(path.join(tmpdir(), 'onebis-agent-home-'))
   try {

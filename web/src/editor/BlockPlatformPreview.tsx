@@ -3,24 +3,28 @@ import { HEAD_COVER, HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.
 import type { Block } from '../../../src/core/blocks.ts'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
 import { hasPublishField, platformContent } from '../../../src/core/platformContent.ts'
-import { CoverImage, FeedCover, PreviewActions, PreviewAuthor } from './PostPreview.tsx'
+import { CoverImage, FeedCover, PreviewActions, PreviewAvatar, PreviewAuthor } from './PostPreview.tsx'
 import type { PublishMetaShot } from '../lib/publishMeta.ts'
 import { useCopy, getLocale } from '../lib/locale.tsx'
 import { publishedTimeLabel } from '../lib/activityView.ts'
 import { calendarDay } from '../lib/labels.ts'
 import { mediaAssetUrl } from '../lib/http.ts'
+import { cleanMarkdown } from '../lib/markdownText.ts'
 import { PreviewSceneContent, previewOpenClick, usePreviewScene } from './PreviewScenes.tsx'
-import { usePreviewIdentity } from './usePreviewIdentity.ts'
+import { previewAuthorBio, usePreviewIdentity } from './usePreviewIdentity.ts'
 import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton } from './PreviewControls.tsx'
-import { ChevronLeft, ChevronRight, House, Menu, MessageCircle, MoreHorizontal, Plus, Search, Share2, UserRound } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Headphones, Menu, MessageCircle, Plus, Search, X } from 'lucide-react'
+import { CurvedShareIcon, ZhihuBackIcon, ZhihuHomeIcon, ZhihuMessageIcon, ZhihuMoreIcon } from './previewPlatformIcons.tsx'
 
 function ZhihuNativeNav({ detail, onBack }: { detail: boolean; onBack?: () => void }) {
   const copy = useCopy().platformPreview
   if (!detail) return <>
     <header className="zhihu-feed-search">
-      <PreviewActionButton label={copy.zhihuMenu} icon={<Menu size={21} aria-hidden />} action="zhihu-menu" feedback="preview" />
-      <PreviewActionButton className="zhihu-search-field" label={copy.search} icon={<Search size={17} aria-hidden />} action="zhihu-search" feedback="preview" showLabel />
-      <PreviewActionButton className="zhihu-search-submit" label={copy.search} action="zhihu-search-submit" feedback="preview" showLabel />
+      <PreviewActionButton label={copy.zhihuMenu} icon={<Menu size={24} aria-hidden />} action="zhihu-menu" feedback="preview" />
+      <div className="zhihu-search-box">
+        <PreviewActionButton className="zhihu-search-field" label={copy.search} action="zhihu-search" feedback="preview" showLabel />
+        <PreviewActionButton className="zhihu-search-submit" label={copy.search} action="zhihu-search-submit" feedback="preview" showLabel />
+      </div>
     </header>
     <nav className="zhihu-feed-channels" aria-label={copy.detail}>
       {[copy.follow, copy.zhihuRecommended, copy.zhihuHot, copy.zhihuStories, copy.zhihuKnowledge, copy.zhihuCircles].map((label, index) => <PreviewActionButton key={label} label={label} action={`zhihu-channel-${label}`} active={index === 1} feedback="preview" showLabel />)}
@@ -28,19 +32,19 @@ function ZhihuNativeNav({ detail, onBack }: { detail: boolean; onBack?: () => vo
     </nav>
   </>
   return <header className="zhihu-native-nav">
-    {onBack ? <PreviewActionButton label={copy.backToFeed} icon={<ChevronLeft size={21} aria-hidden />} action="zhihu-back" onActivate={onBack} /> : <span />}
-    <PreviewActionButton label={copy.search} icon={<Search size={20} aria-hidden />} action="zhihu-detail-search" feedback="preview" />
+    {onBack ? <PreviewActionButton label={copy.backToFeed} icon={<ZhihuBackIcon size={24} />} action="zhihu-back" onActivate={onBack} /> : <span />}
+    <PreviewActionButton label={copy.search} icon={<Search size={24} strokeWidth={2.2} aria-hidden />} action="zhihu-detail-search" feedback="preview" />
   </header>
 }
 
-function ZhihuMainTabs() {
+function ZhihuMainTabs({ name, avatarUrl }: { name?: string; avatarUrl?: string }) {
   const copy = useCopy().platformPreview
   return <nav className="zhihu-main-tabs preview-main-tabs" aria-label={copy.actions}>
-    <PreviewActionButton label={copy.tabHome} icon={<House size={22} aria-hidden />} action="zhihu-main-home" active feedback="preview" showLabel />
+    <PreviewActionButton label={copy.tabHome} icon={<ZhihuHomeIcon size={28} />} action="zhihu-main-home" active feedback="preview" showLabel />
     <PreviewActionButton label={copy.zhihuKanshan} icon={<span className="zhihu-kanshan-icon" aria-hidden />} action="zhihu-main-kanshan" feedback="preview" showLabel />
     <PreviewActionButton className="zhihu-main-publish" label={copy.publish} icon={<Plus size={24} aria-hidden />} action="zhihu-main-publish" feedback="preview" />
-    <PreviewActionButton label={copy.tabMessages} icon={<MessageCircle size={22} aria-hidden />} action="zhihu-main-messages" feedback="preview" showLabel />
-    <PreviewActionButton label={copy.zhihuMine} icon={<UserRound size={22} aria-hidden />} action="zhihu-main-me" feedback="preview" showLabel />
+    <PreviewActionButton label={copy.tabMessages} icon={<ZhihuMessageIcon size={28} />} action="zhihu-main-messages" feedback="preview" showLabel />
+    <PreviewActionButton label={copy.zhihuMine} icon={<PreviewAvatar name={name} avatarUrl={avatarUrl} />} action="zhihu-main-me" feedback="preview" showLabel />
   </nav>
 }
 
@@ -102,6 +106,7 @@ export function BlockPlatformPreview({
   const identity = usePreviewIdentity(line)
   const accountName = identity?.name
   const avatarUrl = identity?.avatarUrl
+  const authorBio = line === 'zhihu' ? previewAuthorBio(identity, copy.zhihuAuthorBio) : ''
   const isDetail = scene === 'detail'
   const time = publishedTimeLabel(publishedAt, isDetail ? 'calendar' : 'relative', allCopy, getLocale())
   const appinnFeedDate = line === 'appinn' && scene === 'feed' && publishedAt
@@ -122,7 +127,11 @@ export function BlockPlatformPreview({
   const cover = coverFile ? mediaAssetUrl(line, id, coverFile) : ''
   const coverAnchor = coverFromFigure && firstFigureIndex >= 0 ? `${firstFigureIndex}` : HEAD_COVER
   const hasSummary = hasPublishField(line, 'summary')
-  const summary = hasSummary ? meta.summary.trim() || excerpt.trim() : excerpt.trim()
+  const rawSummary = hasSummary ? meta.summary.trim() || excerpt.trim() : excerpt.trim()
+  const summary = line === 'zhihu' ? cleanMarkdown(rawSummary) : rawSummary
+  const zhihuFigures = line === 'zhihu'
+    ? blocks.flatMap((block) => block.type === 'figure' && block.file ? [block.file] : []).slice(0, 2)
+    : []
   const declaration = allCopy.platformField.declaration.find((option) => option.value === meta.declaration)?.label ?? ''
   const titleNode = <h2 className="platform-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title || noTitle}</h2>
   const category = hasPublishField(line, 'category') && meta.category ? (
@@ -197,9 +206,20 @@ export function BlockPlatformPreview({
       {!isAnswer && line !== 'v2ex' ? titleNode : null}
 
       {line === 'zhihu' ? <div className="zhihu-author-row">
-        <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
-        <PreviewFollowButton />
-        <PreviewActionButton label={copy.shareAction} icon={<Share2 size={20} aria-hidden />} action="zhihu-share" feedback="share" />
+        <PreviewAvatar name={accountName} avatarUrl={avatarUrl} previewRole />
+        <div className="zhihu-author-copy">
+          <span className="preview-author-name" data-preview-role={PREVIEW_ROLE.author}>{accountName}</span>
+          <span className="zhihu-author-bio">{authorBio}</span>
+        </div>
+        <PreviewFollowButton labels={{ follow: `+ ${copy.follow}` }} />
+        <PreviewActionButton label={copy.shareAction} icon={<CurvedShareIcon size={24} strokeWidth={2.2} />} action="zhihu-share" feedback="share" />
+      </div> : null}
+      {line === 'zhihu' ? <div className="zhihu-detail-meta">
+        <PreviewActionButton className="zhihu-agree-entry" label={copy.zhihuAgreed} action="zhihu-agree-tip" feedback="preview" showLabel={false}>
+          {copy.zhihuAgreed}
+          <ChevronRight size={14} aria-hidden />
+        </PreviewActionButton>
+        <PreviewActionButton className="zhihu-listen-entry" label={copy.zhihuListenContent} icon={<Headphones size={18} aria-hidden />} action="zhihu-listen-entry" feedback="preview" showLabel />
       </div> : null}
       {line === 'sspai' ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole /> : null}
       {line === 'juejin' ? (
@@ -224,14 +244,14 @@ export function BlockPlatformPreview({
       {submission}
       {detailTags}
       {line === 'zhihu' ? <div className="zhihu-detail-actions preview-dock">
-        <span className="zhihu-comment-entry"><PreviewCommentEntry placeholder={copy.zhihuDiscussion} /></span>
+        <PreviewCommentEntry placeholder={copy.zhihuJoinDiscussion} />
         <PreviewActions kind="answer" oppose share={false} showLabels={false} />
-        <PreviewActionButton label={copy.more} icon={<MoreHorizontal size={20} aria-hidden />} action="zhihu-more" feedback="preview" />
+        <PreviewActionButton label={copy.more} icon={<ZhihuMoreIcon size={24} />} action="zhihu-more" feedback="preview" />
       </div> : null}
-      {line === 'sspai' ? <PreviewActions kind="article" /> : null}
+      {line === 'sspai' ? <PreviewActions kind="article" articleVariant="sspai" /> : null}
       {line === 'juejin' ? (
         <div className="juejin-actions-slot">
-          <PreviewActions kind="article" showLabels={false} />
+          <PreviewActions kind="article" articleVariant="juejin" showLabels={false} />
         </div>
       ) : null}
     </article>
@@ -297,7 +317,7 @@ export function BlockPlatformPreview({
           <div className="juejin-feed-footer">
             <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={time} previewRole />
             {category}
-            <PreviewActions kind="article" comment={false} save={false} share={false} showLabels={false} />
+            <PreviewActions kind="article" articleVariant="juejin" comment={false} save={false} share={false} showLabels={false} />
             {tags}
           </div>
         </div>
@@ -319,15 +339,28 @@ export function BlockPlatformPreview({
       <>
         {isAnswer ? <div className="zhihu-question">{titleNode}</div> : titleNode}
         <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
-        <div className={`preview-feed-body zhihu-feed-layout${cover ? ' has-cover' : ''}`}>
+        <div className={`preview-feed-body zhihu-feed-layout${!isAnswer && cover ? ' has-cover' : ''}`}>
           <div className="preview-feed-copy">
             {summary ? (
               <p className="preview-summary" data-preview={hasSummary ? `${FIELD_ANCHOR.meta}.summary` : FIELD_ANCHOR.body}>{summary}</p>
             ) : null}
           </div>
-          <FeedCover src={cover} alt={title} anchor={coverAnchor} />
+          {isAnswer ? (
+            zhihuFigures.length ? (
+              <div className="zhihu-feed-figures">
+                {zhihuFigures.map((file, index) => index === 0
+                  ? <FeedCover key={file} src={mediaAssetUrl(line, id, file)} alt={title} anchor={coverAnchor} />
+                  : <img key={file} className="platform-feed-cover" src={mediaAssetUrl(line, id, file)} alt={title} />)}
+              </div>
+            ) : null
+          ) : <FeedCover src={cover} alt={title} anchor={coverAnchor} />}
         </div>
-        {isAnswer ? <PreviewActions kind="answer" share={false} showLabels={false} /> : null}
+        {isAnswer ? (
+          <div className="zhihu-feed-actions">
+            <PreviewActions kind="answer" share={false} showLabels={false} />
+            <PreviewActionButton className="zhihu-feed-dismiss" label={copy.zhihuDismiss} icon={<X size={20} aria-hidden />} action="zhihu-dismiss" feedback="preview" />
+          </div>
+        ) : null}
       </>
     )
   }
@@ -366,7 +399,7 @@ export function BlockPlatformPreview({
   return (
     <section className="preview-stage">
       <PreviewSceneContent>
-        {isDetail ? detail : <>{list}{line === 'zhihu' ? <ZhihuMainTabs /> : null}</>}
+        {isDetail ? detail : <>{list}{line === 'zhihu' ? <ZhihuMainTabs name={accountName} avatarUrl={avatarUrl} /> : null}</>}
       </PreviewSceneContent>
     </section>
   )

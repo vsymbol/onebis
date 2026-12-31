@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ArticleDetail, ArticlePatch } from '../../web/src/lib/http.ts'
 import { loadArticle, patchArticle, setArticleStage } from '../../web/src/lib/http.ts'
 import { readPending, resetRevisionStoreForTests } from '../../web/src/lib/revisionStore.ts'
+import { LINE_OUTLETS, mergeShip } from '../../src/core/ship.ts'
 import { WechatEditor } from '../../web/src/editor/WechatEditor.tsx'
 import { server } from './helpers/server.ts'
 import { renderWithProviders } from './helpers/render.tsx'
@@ -79,6 +80,8 @@ function applyPatch(current: ArticleDetail, patch: ArticlePatch, revision: strin
     title: patch.title ?? current.title,
     digest: patch.digest ?? current.digest,
     sourceUrl: patch.sourceUrl ?? current.sourceUrl,
+    cover: patch.cover !== undefined ? patch.cover : current.cover,
+    ship: patch.ship ? mergeShip(current.ship, patch.ship, LINE_OUTLETS.wechat, 'test.json') : current.ship,
     blocks,
     revision,
     updatedAt: new Date(Date.parse(current.updatedAt) + 1000).toISOString(),
@@ -143,6 +146,10 @@ test('公众号按标题、正文、摘要、封面、原文链接、发布记�
   const digest = screen.getByLabelText('摘要')
   const cover = document.querySelector('[data-edit="head.cover"]')!
   const source = screen.getByLabelText('原文链接')
+  const sourceRow = source.closest('.publish-info-row')
+  expect(sourceRow?.querySelector('.publish-info-row-label')?.textContent).toBe('原文链接')
+  expect(screen.getByRole('heading', { name: '发布信息' }).closest('section')?.querySelector('.publish-info-card')).toBeTruthy()
+  expect(document.querySelector('.publish-info-single')).toBeNull()
   const ship = document.querySelector('[data-edit="field.ship"]')!
   for (const [before, after] of [[title, body], [body, digest], [digest, cover], [cover, source], [source, ship]] as const) {
     expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -153,6 +160,58 @@ test('公众号按标题、正文、摘要、封面、原文链接、发布记�
   const statusbar = document.querySelector('.ship-statusbar')!
   expect(statusbar.querySelector('[data-body-stats]')?.textContent).toContain('3 字')
   expect(statusbar.querySelector('[data-body-stats]')?.textContent).toContain('约 1 分钟')
+})
+
+test('发布记录和公众号封面进入同一条撤销重做序列并自动保存', async () => {
+  const user = userEvent.setup()
+  const article = articleFixture({ cover: { art: 'cover.png' }, ship: { wechat: { url: '', stats: null } } })
+  const api = serveArticle(article)
+  server.use(http.post('/api/media/wechat/art-1/image', () =>
+    HttpResponse.json({ file: 'cover-undo.png', path: 'assets/cover-undo.png', size: 4 }),
+  ))
+  renderWithProviders(editor(article))
+  const saved = () => waitFor(() => expect(screen.getByRole('button', { name: '已保存' })).toBeTruthy())
+
+  const url = (await screen.findByLabelText('发布链接')) as HTMLInputElement
+  await user.type(url, 'https://mp.weixin.qq.com/s/undo')
+  await user.tab()
+  await waitFor(() => expect(api.current().ship.wechat?.url).toBe('https://mp.weixin.qq.com/s/undo'))
+  expect(api.patches.at(-1)?.ship).toEqual({ wechat: { url: 'https://mp.weixin.qq.com/s/undo' } })
+  await saved()
+
+  const read = screen.getByLabelText('阅读') as HTMLInputElement
+  await user.type(read, '120')
+  await user.tab()
+  await waitFor(() => expect(api.current().ship.wechat?.stats?.metrics).toEqual({ read: 120 }))
+  await saved()
+
+  const undo = screen.getByRole('button', { name: '撤销', exact: true }) as HTMLButtonElement
+  await waitFor(() => expect(undo.disabled).toBe(false))
+  await user.click(undo)
+  await waitFor(() => expect(api.current().ship.wechat?.stats).toBeNull())
+  expect((screen.getByLabelText('阅读') as HTMLInputElement).value).toBe('')
+  await saved()
+  await user.click(undo)
+  await waitFor(() => expect(api.current().ship.wechat?.url).toBe(''))
+  expect(url.value).toBe('')
+  await saved()
+
+  const redo = screen.getByRole('button', { name: '重做', exact: true }) as HTMLButtonElement
+  await waitFor(() => expect(redo.disabled).toBe(false))
+  await user.click(redo)
+  await waitFor(() => expect(api.current().ship.wechat?.url).toBe('https://mp.weixin.qq.com/s/undo'))
+  await saved()
+
+  const coverInput = document.querySelector('.image-actions input[type="file"]') as HTMLInputElement
+  await user.upload(coverInput, new File([new Uint8Array([137, 80, 78, 71])], 'cover-undo.png', { type: 'image/png' }))
+  await waitFor(() => expect(api.current().cover).toEqual({ art: 'cover-undo.png' }))
+  await waitFor(() => expect(document.querySelector('[data-edit="head.cover"]')?.getAttribute('src')).toContain('/cover-undo.png'))
+  await saved()
+  await waitFor(() => expect(undo.disabled).toBe(false))
+  await user.click(undo)
+  await waitFor(() => expect(api.current().cover).toEqual({ art: 'cover.png' }))
+  await waitFor(() => expect(document.querySelector('[data-edit="head.cover"]')?.getAttribute('src')).toContain('/cover.png'))
+  await saved()
 })
 
 test('编辑正文后自动保存到服务端，并留下本地版本', async () => {

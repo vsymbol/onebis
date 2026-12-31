@@ -1,5 +1,5 @@
 import type { ComponentType, MouseEvent, ReactNode } from 'react'
-import { BadgeCheck, BarChart3, Bell, Bookmark, Camera, ChevronDown, ChevronLeft, ChevronRight, Forward, Hash, Headphones, Heart, Home, LayoutGrid, Mail, Menu, MessageCircle, MessageCircleMore, MessageSquare, MoreHorizontal, PencilLine, Plus, Repeat2, Search, Send, Settings, Share2, SquarePen, Star, ThumbsUp, Tv, UserRound, Users } from 'lucide-react'
+import { BadgeCheck, BarChart3, Bell, Bookmark, Camera, ChevronDown, ChevronLeft, ChevronRight, Hash, Headphones, Heart, Home, Image as ImageIcon, Mail, Maximize2, Menu, MessageCircle, MessageCircleMore, MoreHorizontal, PencilLine, Plus, Repeat2, Search, Send, Settings, Share, SquarePen, Star, ThumbsUp, Tv, UserRound } from 'lucide-react'
 import { ChannelMark } from '../components/channelMark.tsx'
 import { HEAD_TITLE, PREVIEW_ROLE } from '../../../src/core/preview.ts'
 import { renderPreviewText } from '../../../src/core/blocks.ts'
@@ -10,8 +10,9 @@ import { useCopy, getLocale } from '../lib/locale.tsx'
 import { publishedTimeLabel } from '../lib/activityView.ts'
 import type { PostSegment } from '../../../src/core/postSegments.ts'
 import { PreviewSceneContent, previewOpenClick, usePreviewScene } from './PreviewScenes.tsx'
-import { usePreviewIdentity } from './usePreviewIdentity.ts'
+import { previewHandle, usePreviewIdentity } from './usePreviewIdentity.ts'
 import { PreviewActionButton, PreviewCommentEntry, PreviewFollowButton, type PreviewActionKind, type PreviewFeedbackKind } from './PreviewControls.tsx'
+import { BoxShareIcon, ChannelsCommentIcon, ChannelsHeartIcon, ChannelsShareIcon, ChannelsThumbIcon, CurvedShareIcon, JikeNoticeIcon, JikeTimelineIcon, JikeTownIcon, WeiboLikeIcon, XHomeIcon } from './previewPlatformIcons.tsx'
 
 function GrokIcon({ size = 23 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815" /></svg>
@@ -24,15 +25,6 @@ function XhsCommentIcon({ size = 26 }: { size?: number }) {
       <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
       <circle cx="8.8" cy="12" r="1.15" fill="currentColor" stroke="none" />
       <circle cx="15.2" cy="12" r="1.15" fill="currentColor" stroke="none" />
-    </svg>
-  )
-}
-
-/** 小红书顶栏的转发箭头是带回弯尾巴的弧形箭头，Lucide 的 Forward 太扁，这里单独绘制。 */
-function XhsShareIcon({ size = 24 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="3.2 3.2 19.3 19.3" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M14.5 4.8 21.5 12 14.5 19.2V14.6C9.8 14.6 6.4 16.4 4.2 20.2 4.2 13.2 8.4 7.2 14.5 6.4Z" />
     </svg>
   )
 }
@@ -91,9 +83,9 @@ function TimelineActions({ line }: { line: string }) {
       { icon: BarChart3, label: copy.views, feedback: 'preview' },
     ],
     weibo: [
-      { icon: Repeat2, label: copy.repost, feedback: 'repost' },
+      { icon: BoxShareIcon, label: copy.repost, feedback: 'repost' },
       { icon: MessageCircleMore, label: copy.comments, feedback: 'comment' },
-      { icon: ThumbsUp, label: copy.like, kind: 'like', fillActive: true },
+      { icon: WeiboLikeIcon, label: copy.like, kind: 'like', fillActive: true },
     ],
     threads: [
       { icon: Heart, label: copy.like, kind: 'like', fillActive: true },
@@ -109,24 +101,22 @@ function TimelineActions({ line }: { line: string }) {
     mastodon: [
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
       { icon: Repeat2, label: copy.repost, feedback: 'repost' },
-      { icon: Heart, label: copy.like, kind: 'like', fillActive: true },
+      { icon: Star, label: copy.like, kind: 'like', fillActive: true },
     ],
     jike: [
       { icon: ThumbsUp, label: copy.like, kind: 'like', fillActive: true },
       { icon: MessageCircle, label: copy.comments, feedback: 'comment' },
-      { icon: Repeat2, label: copy.repost, feedback: 'repost' },
+      { icon: BoxShareIcon, label: copy.repost, feedback: 'repost' },
     ],
   }
   const items = groups[line]
   const trailing: SocialAction[] = line === 'x'
-    ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }]
-    : line === 'bluesky'
-      ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
-      : line === 'mastodon'
-        ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share2, label: copy.shareAction, feedback: 'share' }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
-        : line === 'jike'
-          ? [{ icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
-      : []
+    ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: Share, label: copy.shareAction, feedback: 'share' }]
+    : line === 'bluesky' || line === 'mastodon'
+      ? [{ icon: Bookmark, label: copy.save, kind: 'save', fillActive: true }, { icon: CurvedShareIcon, label: copy.shareAction, feedback: 'share' }, { icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
+      : line === 'jike'
+        ? [{ icon: MoreHorizontal, label: copy.more, feedback: 'preview' }]
+        : []
   if (!items) return null
   return <SocialActionRows line={line} items={items} trailing={trailing} />
 }
@@ -173,7 +163,7 @@ function SocialNativeNav({ line, detail, onBack, accountName, avatarUrl }: { lin
       <span className="social-nav-actions">
         {line === 'weibo' ? <PreviewActionButton className="weibo-listen" label={copy.weiboListen} icon={<Headphones size={20} aria-hidden />} action="weibo-listen" feedback="preview" /> : null}
         {line === 'threads' ? <PreviewActionButton label={copy.xNotifications} icon={<Bell size={20} aria-hidden />} action="threads-notifications" feedback="preview" /> : null}
-        {line === 'x' ? <PreviewActionButton className="x-grok-explain" label={copy.xGrokExplain} icon={<GrokIcon size={20} />} action="x-grok-explain" feedback="preview" /> : line === 'mastodon' ? <PreviewActionButton className="mastodon-detail-share" label={copy.shareAction} icon={<Share2 size={20} aria-hidden />} action="mastodon-detail-share" feedback="share" /> : line === 'jike' ? null : <PreviewActionButton className="social-more" label={copy.more} icon={<MoreHorizontal size={20} aria-hidden />} action={`${line}-nav-more`} feedback="preview" />}
+        {line === 'x' ? <PreviewActionButton className="x-grok-explain" label={copy.xGrokExplain} icon={<GrokIcon size={20} />} action="x-grok-explain" feedback="preview" /> : line === 'mastodon' ? <PreviewActionButton className="mastodon-detail-share" label={copy.shareAction} icon={<CurvedShareIcon size={20} />} action="mastodon-detail-share" feedback="share" /> : line === 'jike' ? null : <PreviewActionButton className="social-more" label={copy.more} icon={<MoreHorizontal size={20} aria-hidden />} action={`${line}-nav-more`} feedback="preview" />}
       </span>
     </header>
   }
@@ -263,11 +253,11 @@ function ThreadsMainTabs() {
 function XMainTabs() {
   const copy = useCopy().platformPreview
   const tabs = [
-    { label: copy.xHome, icon: Home, current: true },
+    { label: copy.xHome, icon: XHomeIcon, current: true },
     { label: copy.xExplore, icon: Search, current: false },
     { label: copy.xGrok, icon: GrokIcon, current: false },
     { label: copy.xNotifications, icon: Bell, current: false },
-    { label: copy.xMessages, icon: Mail, current: false },
+    { label: copy.xMessages, icon: MessageCircle, current: false },
   ]
   return <nav className="x-main-tabs preview-main-tabs" aria-label={copy.actions}>
     {tabs.map(({ label, icon: Icon, current }) => <PreviewActionButton key={label} label={label} icon={<Icon size={23} aria-hidden />} action={`x-main-${label}`} active={current} feedback="preview" />)}
@@ -277,10 +267,10 @@ function XMainTabs() {
 function JikeMainTabs() {
   const copy = useCopy().platformPreview
   const tabs = [
-    { label: copy.jikeTimeline, icon: Users, current: true },
+    { label: copy.jikeTimeline, icon: JikeTimelineIcon, current: true },
     { label: copy.discover, icon: Search, current: false },
-    { label: copy.jikeTown, icon: LayoutGrid, current: false },
-    { label: copy.xNotifications, icon: Bell, current: false },
+    { label: copy.jikeTown, icon: JikeTownIcon, current: false },
+    { label: copy.xNotifications, icon: JikeNoticeIcon, current: false },
     { label: copy.tabMe, icon: UserRound, current: false },
   ]
   return <nav className="jike-main-tabs preview-main-tabs" aria-label={copy.actions}>
@@ -288,13 +278,14 @@ function JikeMainTabs() {
   </nav>
 }
 
-function XhsFeedTabs() {
+function XhsFeedTabs({ location }: { location?: string }) {
   const copy = useCopy().platformPreview
+  const channels = [copy.following, copy.discover, ...(location ? [location] : [])]
   return (
     <nav className="note-feed-tabs" aria-label={copy.homeAll}>
       <PreviewActionButton className="note-feed-menu" label={copy.xhsMenu} icon={<Menu size={23} aria-hidden />} action="xhs-menu" feedback="preview" />
       <span className="note-feed-channels">
-        {[copy.following, copy.discover].map((label) => (
+        {channels.map((label) => (
           <PreviewActionButton key={label} label={label} action={`xhs-feed-${label}`} active={label === copy.discover} feedback="preview" />
         ))}
       </span>
@@ -327,11 +318,11 @@ function WechatPicFeedTabs() {
 function XhsMainTabs() {
   const copy = useCopy().platformPreview
   return <nav className="xhs-main-tabs preview-main-tabs">
-    <PreviewActionButton label={copy.tabHome} icon={<Home size={22} aria-hidden />} action="xhs-main-home" active feedback="preview" showLabel />
-    <PreviewActionButton label={copy.xhsMarket} icon={<Search size={22} aria-hidden />} action="xhs-main-market" feedback="preview" showLabel />
-    <PreviewActionButton className="xhs-main-plus" label={copy.xhsPublish} icon={<Plus size={22} aria-hidden />} action="xhs-publish" feedback="preview" />
-    <PreviewActionButton label={copy.tabMessages} icon={<Mail size={22} aria-hidden />} action="xhs-main-messages" feedback="preview" showLabel />
-    <PreviewActionButton label={copy.tabMe} icon={<UserRound size={22} aria-hidden />} action="xhs-main-me" feedback="preview" showLabel />
+    <PreviewActionButton label={copy.tabHome} action="xhs-main-home" active feedback="preview" />
+    <PreviewActionButton label={copy.xhsMarket} action="xhs-main-market" feedback="preview" />
+    <PreviewActionButton className="xhs-main-plus" label={copy.xhsPublish} icon={<Plus size={24} aria-hidden />} action="xhs-publish" feedback="preview" />
+    <PreviewActionButton label={copy.tabMessages} action="xhs-main-messages" feedback="preview" />
+    <PreviewActionButton label={copy.tabMe} action="xhs-main-me" feedback="preview" />
   </nav>
 }
 
@@ -357,7 +348,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
   const bodyHtml = renderPreviewText(body || props.emptyBody, FIELD_ANCHOR.body)
   const titleNode = <h2 data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>{title || props.noTitle}</h2>
   const bodyNode = <div className="outbox-preview-text" data-preview={FIELD_ANCHOR.body} dangerouslySetInnerHTML={{ __html: bodyHtml }} />
-  const carousel = <ImageCarousel key={scene} images={images} selection={imageSelection} onRevealEditor={onRevealImage} onOpen={isDetail ? undefined : openDetail} label={props.noteImagesLabel} dots={line === 'wechat-pic'} />
+  const carousel = <ImageCarousel key={scene} images={images} selection={imageSelection} onRevealEditor={onRevealImage} onOpen={isDetail ? undefined : openDetail} label={props.noteImagesLabel} dots={line === 'wechat-pic' ? 'replace' : isDetail ? 'below' : undefined} />
   const timelineMedia = images.length > 0 ? (
     line === 'threads' ? carousel : (
       <div className={`post-image-grid count-${Math.min(images.length, 4)}`} data-preview={FIELD_ANCHOR.images}>
@@ -429,7 +420,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
       <section className="preview-stage">
         <PreviewSceneContent>
           <div className={!isDetail ? `note-screen${isXhs ? ' xhs-feed-screen' : ' wechat-pic-feed-screen'}` : 'note-screen'}>
-            {isXhs && !isDetail ? <XhsFeedTabs /> : null}
+            {isXhs && !isDetail ? <XhsFeedTabs location={identity?.location} /> : null}
             {!isXhs && !isDetail ? <WechatPicFeedTabs /> : null}
             <PostShell line={line} scene={scene} surface={isDetail}>
               {!isDetail ? <div className="note-feed-grid">
@@ -448,7 +439,7 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                     <PreviewActionButton
                       className="note-share"
                       label={allCopy.platformPreview.shareAction}
-                      icon={<XhsShareIcon size={24} />}
+                      icon={<CurvedShareIcon size={24} strokeWidth={1.8} />}
                       action="xhs-share"
                       feedback="share"
                     />
@@ -468,21 +459,21 @@ export function OutboxPreview(props: OutboxPreviewProps) {
                 {isXhs ? (
                   <footer className="note-detail-actions preview-dock" aria-label={allCopy.platformPreview.actions}>
                     <span className="note-comment-input"><PencilLine size={24} strokeWidth={1.8} aria-hidden /><PreviewCommentEntry /></span>
-                    <PreviewActionButton label={allCopy.platformPreview.like} icon={<Heart size={30} strokeWidth={1.7} aria-hidden />} action="xhs-like" kind="like" fillActive activeChildren={<span className="note-detail-action-text">1</span>}><span className="note-detail-action-text">{allCopy.platformPreview.likeAction}</span></PreviewActionButton>
-                    <PreviewActionButton label={allCopy.platformPreview.save} icon={<Star size={30} strokeWidth={1.7} aria-hidden />} action="xhs-save" kind="save" fillActive activeChildren={<span className="note-detail-action-text">1</span>}><span className="note-detail-action-text">{allCopy.platformPreview.save}</span></PreviewActionButton>
-                    <PreviewActionButton label={allCopy.platformPreview.comments} icon={<XhsCommentIcon size={26} />} action="xhs-comments" feedback="comment"><span className="note-detail-action-text">{allCopy.platformPreview.comments}</span></PreviewActionButton>
+                    <PreviewActionButton label={allCopy.platformPreview.like} icon={<Heart size={28} strokeWidth={1.7} aria-hidden />} action="xhs-like" kind="like" fillActive />
+                    <PreviewActionButton label={allCopy.platformPreview.save} icon={<Star size={28} strokeWidth={1.7} aria-hidden />} action="xhs-save" kind="save" fillActive />
+                    <PreviewActionButton label={allCopy.platformPreview.comments} icon={<XhsCommentIcon size={28} />} action="xhs-comments" feedback="comment" />
                   </footer>
                 ) : (
                   <footer className="wechat-pic-actions preview-dock" aria-label={allCopy.platformPreview.actions}>
                     <div className="wechat-pic-account">
                       <PreviewAuthor name={accountName} avatarUrl={avatarUrl} previewRole />
-                      <PreviewFollowButton className="wechat-pic-follow" />
+                      <PreviewFollowButton className="wechat-pic-follow" labels={{ follow: `+${allCopy.platformPreview.follow}` }} />
                     </div>
                     <div className="wechat-pic-action-group">
-                      <PreviewActionButton label={allCopy.platformPreview.like} icon={<ThumbsUp size={21} aria-hidden />} action="wxp-like" kind="like" fillActive />
-                      <PreviewActionButton label={allCopy.platformPreview.shareAction} icon={<Forward size={21} aria-hidden />} action="wxp-share" feedback="share" />
-                      <PreviewActionButton label={allCopy.platformPreview.love} icon={<Heart size={21} aria-hidden />} action="wxp-love" kind="love" fillActive />
-                      <PreviewActionButton label={allCopy.platformPreview.comments} icon={<MessageSquare size={21} aria-hidden />} action="wxp-comments" feedback="comment" />
+                      <PreviewActionButton label={allCopy.platformPreview.like} icon={<ChannelsThumbIcon />} action="wxp-like" kind="like" fillActive />
+                      <PreviewActionButton label={allCopy.platformPreview.shareAction} icon={<ChannelsShareIcon />} action="wxp-share" feedback="share" />
+                      <PreviewActionButton label={allCopy.platformPreview.love} icon={<ChannelsHeartIcon />} action="wxp-love" kind="love" fillActive />
+                      <PreviewActionButton label={allCopy.platformPreview.comments} icon={<ChannelsCommentIcon />} action="wxp-comments" feedback="comment" />
                     </div>
                   </footer>
                 )}
@@ -496,8 +487,14 @@ export function OutboxPreview(props: OutboxPreviewProps) {
   }
 
   if (isTimeline) {
-    const authorTrailing = line === 'weibo' && isDetail
-      ? <PreviewFollowButton className="weibo-detail-follow" labels={{ follow: `+${allCopy.platformPreview.follow}` }} />
+    const authorHandle = line === 'x' || line === 'bluesky' || line === 'mastodon' ? previewHandle(identity) : ''
+    const authorTrailing = line === 'weibo'
+      ? isDetail
+        ? <PreviewFollowButton className="weibo-detail-follow" labels={{ follow: `+${allCopy.platformPreview.follow}` }} />
+        : <>
+          <PreviewFollowButton className="weibo-feed-follow" labels={{ follow: `+${allCopy.platformPreview.follow}` }} />
+          <PreviewActionButton className="weibo-feed-more" label={allCopy.platformPreview.more} icon={<ChevronDown size={16} aria-hidden />} action="weibo-feed-more" feedback="preview" />
+        </>
       : line === 'x'
         ? <>
           {isDetail ? <PreviewFollowButton className="x-detail-follow" /> : <PreviewActionButton className="x-author-grok" label={allCopy.platformPreview.xGrok} icon={<GrokIcon size={18} />} action="x-feed-grok" feedback="preview" />}
@@ -512,17 +509,17 @@ export function OutboxPreview(props: OutboxPreviewProps) {
       <section className="preview-stage">
         <PreviewSceneContent>
           <PostShell line={line} scene={scene} className={isDetail ? '' : 'preview-open'} onClick={isDetail ? undefined : openDetailClick}>
-            <SocialNativeNav line={line} detail={isDetail} onBack={() => changeScene('feed')} accountName={accountName} avatarUrl={avatarUrl} />
+            <SocialNativeNav line={line} detail={isDetail} onBack={() => changeScene('feed')} accountName={identity?.placeholder ? undefined : accountName} avatarUrl={avatarUrl} />
             {line === 'threads' && !isDetail ? <div className="threads-compose-row">
               <PreviewAuthor name={accountName} avatarUrl={avatarUrl} avatarOnly />
               <PreviewActionButton className="threads-compose-prompt" label={allCopy.platformPreview.threadsPrompt} action="threads-compose-prompt" feedback="preview" showLabel />
             </div> : null}
             {isDetail && (line === 'bluesky' || line === 'mastodon') ? <header className="social-detail-author">
-              <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={line === 'mastodon' ? time : undefined} timeline={line === 'mastodon'} previewRole />
+              <PreviewAuthor name={accountName} handle={authorHandle} avatarUrl={avatarUrl} time={line === 'mastodon' ? time : undefined} timeline={line === 'mastodon'} previewRole />
               {line === 'mastodon' ? <PreviewActionButton className="mastodon-author-more" label={allCopy.platformPreview.more} icon={<MoreHorizontal size={20} aria-hidden />} action="mastodon-author-more" feedback="preview" /> : null}
               {line === 'bluesky' ? <PreviewFollowButton className="bluesky-follow" /> : null}
             </header> : null}
-            {!(isDetail && (line === 'bluesky' || line === 'mastodon')) ? <PreviewAuthor name={accountName} avatarUrl={avatarUrl} time={timeBelowBody ? undefined : time} timeline trailing={line === 'jike' && isDetail ? <PreviewActionButton className="jike-author-more" label={allCopy.platformPreview.more} icon={<MoreHorizontal size={20} aria-hidden />} action="jike-author-more" feedback="preview" /> : authorTrailing} previewRole /> : null}
+            {!(isDetail && (line === 'bluesky' || line === 'mastodon')) ? <PreviewAuthor name={accountName} handle={authorHandle} avatarUrl={avatarUrl} time={timeBelowBody ? undefined : time} timeline trailing={line === 'jike' && isDetail ? <PreviewActionButton className="jike-author-more" label={allCopy.platformPreview.more} icon={<MoreHorizontal size={20} aria-hidden />} action="jike-author-more" feedback="preview" /> : authorTrailing} previewRole /> : null}
             <div className="preview-post-content" data-preview-role={PREVIEW_ROLE.body}>
               {hasSegments ? <div className="preview-segments">{orderedSegments}</div> : (
                 <>
@@ -532,19 +529,21 @@ export function OutboxPreview(props: OutboxPreviewProps) {
               )}
             </div>
             {line === 'weibo' ? <footer className={`weibo-detail-dock${isDetail ? ' preview-dock' : ''}`}>
-              {!isDetail ? <div className="timeline-reply-entry">
-                <PreviewAuthor name={accountName} avatarUrl={avatarUrl} avatarOnly />
-                <PreviewCommentEntry placeholder={allCopy.platformPreview.commentPlaceholder} />
-              </div> : null}
               <TimelineActions line={line} />
             </footer> : <TimelineActions line={line} />}
             {detailTime}
             {line === 'x' && isDetail ? <div className="x-reply-sort"><PreviewActionButton label={allCopy.platformPreview.xReplySort} icon={<ChevronDown size={18} aria-hidden />} action="x-reply-sort" feedback="preview" showLabel /><PreviewActionButton label={allCopy.platformPreview.xViewQuotes} icon={<ChevronRight size={18} aria-hidden />} action="x-view-quotes" feedback="preview" showLabel /></div> : null}
             {isDetail && line !== 'weibo' ? (
               <div className={`timeline-reply-entry${line === 'jike' ? ' preview-dock jike-detail-reply' : ''}`}>
-                {line === 'jike' ? null : <MessageCircle size={17} aria-hidden />}
-                <PreviewCommentEntry placeholder={line === 'jike' ? allCopy.platformPreview.jikeReplyTo(accountName ?? '') : allCopy.platformPreview.replyPlaceholder} />
+                {line === 'x' ? <PreviewAvatar name={accountName} avatarUrl={avatarUrl} />
+                  : line === 'jike' ? null : <MessageCircle size={17} aria-hidden />}
+                <PreviewCommentEntry placeholder={line === 'jike' ? allCopy.platformPreview.jikeReplyTo(accountName ?? '') : line === 'x' ? allCopy.platformPreview.xReplyPlaceholder : allCopy.platformPreview.replyPlaceholder} />
                 {line === 'jike' ? <PreviewActionButton className="jike-reply-send" label={allCopy.platformPreview.sendReply} action="jike-send-reply" feedback="comment" showLabel /> : null}
+                {line === 'x' ? <span className="platform-x-reply-tools">
+                  <PreviewActionButton label={allCopy.preview.image} icon={<ImageIcon size={24} aria-hidden />} action="x-reply-photo" feedback="preview" />
+                  <PreviewActionButton label={allCopy.platformPreview.xReplyGif} icon={<span className="x-reply-gif" aria-hidden>GIF</span>} action="x-reply-gif" feedback="preview" />
+                  <PreviewActionButton label={allCopy.platformPreview.xOpenEditor} icon={<Maximize2 size={24} aria-hidden />} action="x-reply-expand" feedback="preview" />
+                </span> : null}
               </div>
             ) : null}
           </PostShell>

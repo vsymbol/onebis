@@ -141,7 +141,7 @@ export function wechatAdapter(): ChannelAdapter {
           digest: '',
           sourceUrl: '',
           blocks: [],
-          ship: { wechat: { url: '', stats: '' } },
+          ship: { wechat: { url: '', stats: null } },
         }
         writeAllowedJson(file, blank)
         writeItemMeta(

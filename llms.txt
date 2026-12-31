@@ -1,6 +1,6 @@
-# Onebis
+# onebis
 
-> Onebis is a local-first workspace for manuscripts across 16 content platforms. It provides platform-specific fields, previews, local versions, format-aware export, publishing records, and MCP access. It does not sign in to content platforms or publish automatically.
+> onebis is a local-first workspace for manuscripts across 16 content platforms. It provides platform-specific fields, previews, local versions, format-aware export, publishing records, and MCP access. It does not sign in to content platforms or publish automatically.
 
 Latest release: 0.2.0 on [npm](https://www.npmjs.com/package/onebis) and [GitHub Releases](https://github.com/vsymbol/onebis/releases). macOS builds are Developer ID signed and Apple notarized; Windows and Linux builds are unsigned.
 
@@ -22,4 +22,4 @@ Call `health`, then `get_pipeline` for the target channel. Use `create_item` or 
 
 - “16 platforms” means 16 manuscript, validation, preview, export, and publishing-record outlets, not 16 direct publishing integrations.
 - Platform login, direct publishing, scheduling, importing existing articles, multi-user collaboration, and shared team deployment are planned rather than currently available.
-- Onebis has no telemetry. Cloud model providers and external MCP clients receive the content handled by their configured tasks under their own terms.
+- onebis has no telemetry. Cloud model providers and external MCP clients receive the content handled by their configured tasks under their own terms.

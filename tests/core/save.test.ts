@@ -184,7 +184,7 @@ test('已有发出日的稿再标已发，日期不动；改回则清空', () =>
       id,
       title: '已有发出日',
       status: 'approved',
-      ship: { wechat: { publishedAt: '2026-08-01', url: 'https://mp.weixin.qq.com/s/test', stats: '' } },
+      ship: { wechat: { publishedAt: '2026-08-01', url: 'https://mp.weixin.qq.com/s/test', stats: null } },
       cover: { art: 'cover.png' },
       reference: false,
       blocks: [{ type: 'paragraph', text: '只用于发出日测试。' }],
@@ -195,7 +195,7 @@ test('已有发出日的稿再标已发，日期不动；改回则清空', () =>
     expect(review?.status, review?.body).toBe(200)
     const shipped = articleStage(id, 'published')
     expect(shipped?.status, shipped?.body).toBe(200)
-    const shippedBody = JSON.parse(shipped?.body ?? '{}') as { publishedAt: string | null; ship: { wechat: { url: string; stats: string } } }
+    const shippedBody = JSON.parse(shipped?.body ?? '{}') as { publishedAt: string | null; ship: { wechat: { url: string; stats: null } } }
     expect(shippedBody.ship.wechat.url).toBe('https://mp.weixin.qq.com/s/test')
     expect(shippedBody.publishedAt).toBeTruthy()
 

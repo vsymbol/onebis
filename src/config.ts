@@ -93,7 +93,7 @@ export function settingsFile(): string {
 
 export class InvalidSettingsError extends Error {
   constructor(file: string, cause?: unknown) {
-    super(`设置文件无法读取，请修复 JSON 格式或移走该文件，然后重启 Onebis：${file}`, { cause })
+    super(`设置文件无法读取，请修复 JSON 格式或移走该文件，然后重启 onebis：${file}`, { cause })
     this.name = 'InvalidSettingsError'
   }
 }
@@ -131,7 +131,7 @@ export function initializeUserContentRoot(home = os.homedir()): string | null {
   if (process.env.STUDIO_CONTENT_ROOT?.trim()) return null
   const settings = readSettings()
   if (settings.contentRoot) return null
-  const contentRoot = path.join(home, 'Onebis')
+  const contentRoot = path.join(home, 'onebis')
   mkdirSync(contentRoot, { recursive: true })
   if (readdirSync(contentRoot).length === 0) cpSync(EXAMPLES_DIR, contentRoot, { recursive: true })
   writeSettings({ ...settings, contentRoot })

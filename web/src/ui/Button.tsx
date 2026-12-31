@@ -8,19 +8,21 @@ const textDisabled = 'disabled:text-disabled disabled:hover:bg-transparent'
 const bareBase = `button-bare border border-transparent ${textDisabled}`
 
 const VARIANT = {
-  primary: `border border-transparent bg-accent text-on-accent hover:bg-accent/90 ${filledDisabled}`,
-  secondary: `border border-line-strong bg-surface text-ink hover:bg-hover ${filledDisabled}`,
-  ghost: `border border-transparent bg-transparent text-ink-2 hover:bg-hover hover:text-ink ${textDisabled}`,
+  primary: `border border-transparent bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-press ${filledDisabled}`,
+  secondary: `border border-transparent bg-accent-soft text-accent-ink hover:bg-accent-soft-hover ${filledDisabled}`,
+  ghost: `border border-transparent bg-transparent text-ink-2 hover:bg-accent-soft hover:text-accent-ink ${textDisabled}`,
   /** 卡片工具条这类只描悬停框的按钮：悬停不铺底色，轮廓由 components.css 统一绘制。 */
   bare: `${bareBase} text-ink-2 hover:text-ink`,
   /** 危险动作沿用同一套悬停描线，不铺底色，只用警示色区分。 */
   bareDanger: `${bareBase} text-danger hover:text-danger`,
-  danger: `border border-transparent bg-transparent text-danger hover:bg-hover ${textDisabled}`,
+  danger: `border border-transparent bg-transparent text-danger hover:bg-danger-soft ${textDisabled}`,
+  /** 面板或对话框里需要明确边界的危险动作：白底描边，悬浮铺警示色浅底。 */
+  dangerOutline: `border border-line-strong bg-surface text-danger hover:bg-danger-soft ${filledDisabled}`,
 } as const
 
 const SIZE = {
-  sm: 'h-6.5 rounded-mark px-2.5 text-xs',
-  md: 'h-7.5 rounded-sm px-3 text-sm',
+  sm: 'h-6.5 rounded-track px-2.5 text-xs',
+  md: 'h-7.5 rounded-track px-3 text-sm',
 } as const
 
 /** 按压与松手分层：底色/描边走 effects fast，scale 松手走 expressive fast、按下走 press；与触感层共用 --press-scale / --press-damp。 */

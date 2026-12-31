@@ -1,7 +1,7 @@
-import { Field } from '@base-ui/react/field'
 import { HEAD_COVER } from '../../../src/core/preview.ts'
 import { BodyCard } from '../pages/ArticleBodyFields.tsx'
 import { FieldCard } from '../editor/FieldCard.tsx'
+import { PublishInfoGroup, PublishInfoRow } from './PublishInfo.tsx'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
 import { useCopy } from '../lib/locale.tsx'
 import { groupedPlatformFields, platformFields, type FieldLabel, type PlatformFieldView } from '../lib/platformFields.ts'
@@ -36,7 +36,7 @@ export function PublishMetaFields({
   if (fields.length === 0) return null
   const { presentation, settings } = groupedPlatformFields(fields)
   const controlId = (field: PlatformFieldView) => `publish-meta-${line}-${id}-${field.key}`
-  const groupId = `publish-settings-${line}-${id}`
+  const groupId = `publish-info-${line}-${id}`
   const anchorOf = (field: PlatformFieldView) => field.key === 'coverFile' ? HEAD_COVER : `${FIELD_ANCHOR.meta}.${field.key}`
 
   const control = (field: PlatformFieldView) => {
@@ -56,7 +56,6 @@ export function PublishMetaFields({
           label={copy.platformField.label.cover}
           pickLabel={copy.platformField.uploadCover}
           note={meta.coverNote}
-          notePrefix={`${copy.platformField.label.cover} · `}
           onNoteChange={(text) => onChange((current) => ({ ...current, coverNote: text }))}
           onNoteCommit={onSave}
           onCopy={() => copyMediaImage(line, id, meta.coverFile)}
@@ -73,7 +72,7 @@ export function PublishMetaFields({
           options={field.options ?? []}
           label={label}
           dataEdit={anchor}
-          className="publish-setting-select"
+          className="publish-info-row-select"
           onValueChange={(value) => { onChange((current) => ({ ...current, declaration: value })); onSave() }}
         />
       )
@@ -129,29 +128,14 @@ export function PublishMetaFields({
           <FieldCard>{control(field)}</FieldCard>
         </BodyCard>
       ))}
-      {settings.length === 1 ? (
-        <div className="publish-settings publish-settings-single">
-          <Field.Root className="publish-setting">
-            <Field.Label className="publish-setting-label" htmlFor={controlId(settings[0])}>
-              {metaLabel(copy, settings[0].label)}
-            </Field.Label>
-            <div className="publish-setting-control">{control(settings[0])}</div>
-          </Field.Root>
-        </div>
-      ) : settings.length > 1 ? (
-        <section className="publish-settings" aria-labelledby={groupId}>
-          <h2 className="publish-settings-title" id={groupId}>{copy.platformField.settingsGroup}</h2>
-          <div className="publish-settings-card">
-            {settings.map((field) => (
-              <Field.Root key={field.key} className="publish-setting">
-                <Field.Label className="publish-setting-label" htmlFor={controlId(field)}>
-                  {metaLabel(copy, field.label)}
-                </Field.Label>
-                <div className="publish-setting-control">{control(field)}</div>
-              </Field.Root>
-            ))}
-          </div>
-        </section>
+      {settings.length > 0 ? (
+        <PublishInfoGroup id={groupId}>
+          {settings.map((field) => (
+            <PublishInfoRow key={field.key} label={metaLabel(copy, field.label)} htmlFor={controlId(field)}>
+              {control(field)}
+            </PublishInfoRow>
+          ))}
+        </PublishInfoGroup>
       ) : null}
     </>
   )

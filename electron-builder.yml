@@ -1,5 +1,5 @@
 appId: com.vweiwo.onebis
-productName: Onebis
+productName: onebis
 electronVersion: 45.7.0
 copyright: Copyright © 2026 赤峰松山区帷幄信息技术工作室
 directories:
@@ -52,12 +52,13 @@ asarUnpack:
   - "!examples/.onebis/**/*"
   - node_modules/@napi-rs/**/*
   - node_modules/**/*.node
-npmRebuild: true
+# better-sqlite3 与 @napi-rs/keyring 自带 N-API 预构建，无需针对 Electron 重新编译。
+npmRebuild: false
 nodeGypRebuild: false
 mac:
   artifactName: ${productName}-${version}-mac-${arch}.${ext}
   category: public.app-category.productivity
-  icon: build/icons/macos/Icon.icon
+  icon: assets/icons/Icon.icon
   target:
     - dmg
     - zip
@@ -66,7 +67,7 @@ mac:
   notarize: true
 dmg:
   icon: electron/app-icon.icns
-  title: Onebis ${version}
+  title: onebis ${version}
   contents:
     - x: 130
       y: 220
@@ -85,12 +86,12 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Onebis
+  shortcutName: onebis
 linux:
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
   icon: electron/app-icon-linux.png
   category: Office
   target:
     - AppImage
-  maintainer: Onebis
+  maintainer: onebis
   synopsis: Local-first manuscript workspace for content platforms

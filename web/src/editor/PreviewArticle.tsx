@@ -66,11 +66,11 @@ export function PreviewArticle({
 }) {
   return (
     <article className="phone preview-article">
-      {cover}
       <h1 className="phone-title" data-preview={HEAD_TITLE} data-preview-role={PREVIEW_ROLE.title}>
         {title}
       </h1>
       {meta ? <p className="phone-meta">{meta}</p> : null}
+      {cover}
       <PreviewBody blocks={bodyBlocks} />
       {sourceUrl ? <a className="phone-source-link" href={sourceUrl} target="_blank" rel="noreferrer" data-preview="head.sourceUrl">{sourceLabel ?? sourceUrl}</a> : null}
     </article>

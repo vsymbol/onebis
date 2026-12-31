@@ -113,7 +113,7 @@ export function ActionMenu({
       trigger={
         <Menu.Trigger
           aria-label={label}
-          className="button-bare inline-flex h-7.5 items-center justify-center rounded-sm px-2.5 text-xs font-medium text-ink"
+          className="button-bare inline-flex h-7.5 items-center justify-center rounded-track px-2.5 text-xs font-medium text-ink"
         >
           {trigger}
         </Menu.Trigger>

@@ -30,7 +30,7 @@ afterEach(() => {
   setColorSchemePreference('system')
 })
 
-test('内容目录可编辑、可通过目录弹窗选择并保存，侧栏平台、主题和语言都会持久化', async () => {
+test('内容目录可编辑、可通过目录弹窗选择并保存，平台栏、主题和语言都会持久化', async () => {
   const user = userEvent.setup()
   let current = settingsFixture()
   const patches: Array<Record<string, unknown>> = []
@@ -90,15 +90,35 @@ test('内容目录可编辑、可通过目录弹窗选择并保存，侧栏平�
   await waitFor(() =>
     expect(patches.some((patch) => patch.contentRoot === '/tmp/onebis-picker-target')).toBe(true),
   )
-  expect(await screen.findByText(/重启 Onebis 后，内容目录将切换到 \/tmp\/onebis-picker-target/)).toBeTruthy()
+  expect(await screen.findByText(/重启 onebis 后，内容目录将切换到 \/tmp\/onebis-picker-target/)).toBeTruthy()
 
-  const zhihu = document.querySelector('.platform-row[data-platform="zhihu"]') as HTMLElement
-  const railSwitch = within(zhihu).getByRole('switch', { name: '在侧栏显示知乎' })
-  expect(railSwitch.getAttribute('aria-checked')).toBe('true')
-  await user.click(railSwitch)
+  expect(screen.getByRole('heading', { name: '平台栏', level: 2 })).toBeTruthy()
+  expect(screen.getByText('已显示 16/16')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '选择平台…' }))
+  const platformDialog = await screen.findByRole('dialog', { name: '选择稿件平台' })
+  expect(within(platformDialog).getByText('已显示 16/16')).toBeTruthy()
+  const zhihu = platformDialog.querySelector('.platform-row[data-platform="zhihu"]') as HTMLElement
+  const railCheckbox = within(zhihu).getByRole('checkbox', { name: '在平台栏显示知乎' })
+  expect(railCheckbox.getAttribute('aria-checked')).toBe('true')
+  await user.click(railCheckbox)
   await waitFor(() => expect(current.platformRail.hidden).toContain('zhihu'))
-  expect(railSwitch.getAttribute('aria-checked')).toBe('false')
+  expect(railCheckbox.getAttribute('aria-checked')).toBe('false')
+  expect(within(platformDialog).getByText('已显示 15/16')).toBeTruthy()
   expect(patches.some((patch) => Array.isArray((patch.platformRail as PlatformRail | undefined)?.hidden))).toBe(true)
+
+  const selectAll = within(platformDialog).getByRole('checkbox', { name: '全选' })
+  expect(selectAll.getAttribute('aria-checked')).toBe('mixed')
+  await user.click(selectAll)
+  await waitFor(() => expect(current.platformRail.hidden).toEqual([]))
+  expect(selectAll.getAttribute('aria-checked')).toBe('true')
+  await user.click(selectAll)
+  await waitFor(() => expect(current.platformRail.hidden).toHaveLength(16))
+  expect(selectAll.getAttribute('aria-checked')).toBe('false')
+  await user.click(selectAll)
+  await waitFor(() => expect(current.platformRail.hidden).toEqual([]))
+  expect(selectAll.getAttribute('aria-checked')).toBe('true')
+  await user.click(within(platformDialog).getByRole('button', { name: '完成' }))
+  expect(screen.queryByRole('dialog', { name: '选择稿件平台' })).toBeNull()
 
   const theme = screen.getByRole('group', { name: '主题' })
   await user.click(within(theme).getByRole('button', { name: '暗色' }))
@@ -110,7 +130,7 @@ test('内容目录可编辑、可通过目录弹窗选择并保存，侧栏平�
   expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeTruthy()
 })
 
-test('环境变量锁定时目录只读；侧栏保存失败会回滚并提示错误', async () => {
+test('环境变量锁定时目录只读；平台栏保存失败会回滚并提示错误', async () => {
   const user = userEvent.setup()
   const current = settingsFixture({
     contentRoot: { path: '/env/content', saved: null, exists: true, locked: true },
@@ -120,7 +140,7 @@ test('环境变量锁定时目录只读；侧栏保存失败会回滚并提示�
     http.get('/api/settings', () => HttpResponse.json(current)),
     http.patch('/api/settings', async ({ request }) => {
       onPatch(await request.json())
-      return HttpResponse.json({ error: '侧栏设置写入失败' }, { status: 500 })
+      return HttpResponse.json({ error: '平台栏设置写入失败' }, { status: 500 })
     }),
     http.get('/api/queue', () => HttpResponse.json(emptyQueue)),
   )
@@ -132,11 +152,13 @@ test('环境变量锁定时目录只读；侧栏保存失败会回滚并提示�
   expect(screen.queryByRole('button', { name: '保存' })).toBeNull()
   expect(screen.getByText(/内容目录由 STUDIO_CONTENT_ROOT 环境变量控制/)).toBeTruthy()
 
-  const weibo = document.querySelector('.platform-row[data-platform="weibo"]') as HTMLElement
-  const railSwitch = within(weibo).getByRole('switch', { name: '在侧栏显示微博' })
-  await user.click(railSwitch)
-  expect(await screen.findByRole('alert')).toHaveProperty('textContent', '侧栏设置写入失败')
-  await waitFor(() => expect(railSwitch.getAttribute('aria-checked')).toBe('true'))
+  await user.click(screen.getByRole('button', { name: '选择平台…' }))
+  const platformDialog = await screen.findByRole('dialog', { name: '选择稿件平台' })
+  const weibo = platformDialog.querySelector('.platform-row[data-platform="weibo"]') as HTMLElement
+  const railCheckbox = within(weibo).getByRole('checkbox', { name: '在平台栏显示微博' })
+  await user.click(railCheckbox)
+  expect(await within(platformDialog).findByRole('alert')).toHaveProperty('textContent', '平台栏设置写入失败')
+  await waitFor(() => expect(railCheckbox.getAttribute('aria-checked')).toBe('true'))
   expect(onPatch).toHaveBeenCalledTimes(1)
   expect(current.platformRail.hidden).not.toContain('weibo')
 })

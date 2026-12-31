@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { settleLaunch } from './motion.ts'
 
 const pages = [
   { path: '/', heading: '今日' },
@@ -28,6 +29,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(item.path, { waitUntil: 'domcontentloaded' })
+      await settleLaunch(page)
       if (
         ['/wechat', '/xiaohongshu', '/wechat-pic', '/x', '/zhihu', '/sspai', '/v2ex', '/juejin', '/appinn', '/jike', '/douyin', '/wechat-channels'].includes(
           item.path,
@@ -61,6 +63,7 @@ test('强制颜色模式下键盘焦点仍显示系统色外环', async ({ page 
   await page.emulateMedia({ forcedColors: 'active' })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await settleLaunch(page)
   const target = page.locator('.desk-sidebar-toggle')
   await expect(target).toBeVisible()
   for (let i = 0; i < 8; i += 1) {

@@ -7,7 +7,7 @@ import {
   structureGroup,
   type DocSnapshot,
 } from '../../../src/core/editHistory.ts'
-import { HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
 import { copyOf } from '../lib/copy/index.ts'
 import { describeSaved } from '../lib/labels.ts'
 import { getLocale } from '../lib/locale.tsx'
@@ -23,10 +23,20 @@ import { useManuscriptSave, type SaveRequest } from './useManuscriptSave.ts'
 import { advanceBlockBaseline, advanceFieldBaseline, mergeBlocks, mergeFields } from './manuscriptMerge.ts'
 import { changedMeta, metaOf, sameMeta, type PublishMetaShot } from '../lib/publishMeta.ts'
 import { publishMetaRevisionRows } from '../components/PublishMetaFields.tsx'
+import { shipRevisionRows } from '../components/ShipPanel.tsx'
 import { FIELD_ANCHOR } from '../desk/outline.ts'
 import type { ArticleCover } from '../../../src/core/article.ts'
+import { changedShip, sameShip, type Ship } from '../../../src/core/ship.ts'
 
-type EditorSnapshot = DocSnapshot & { sourceUrl: string; meta: PublishMetaShot }
+function coverOf(value: ArticleCover | null | undefined): ArticleCover {
+  return value && value.art ? { art: value.art } : null
+}
+
+function sameCover(a: ArticleCover, b: ArticleCover): boolean {
+  return a?.art === b?.art
+}
+
+type EditorSnapshot = DocSnapshot & { sourceUrl: string; cover: ArticleCover; meta: PublishMetaShot; ship: Ship }
 
 /** 各产线共有的稿面：知乎详情给 digest 传空串，其余字段两线同形。 */
 export type DocDetail = {
@@ -34,7 +44,9 @@ export type DocDetail = {
   title: string
   digest: string
   sourceUrl?: string
+  cover?: ArticleCover | null
   meta?: Partial<PublishMetaShot>
+  ship?: Ship
   blocks: Block[]
   revision: string
   updatedAt?: string
@@ -48,13 +60,13 @@ export type DocPatch = ShipMetaPatch & Partial<PublishMetaShot> & {
   sourceUrl?: string
   blocks?: Block[]
   blockEdit?: { index: number; block: Block }
-  /** 公众号封面：只有换图、删图时单独带上的即时保存请求，不进正文快照。 */
+  /** 公众号封面：与正文、发布记录同进快照，换图、删图和撤销重做共用一条保存队列。 */
   cover?: ArticleCover
   generatedText?: string
 }
 
 /** 服务端保存成功后的稿面快照；公众号 ArticleDoc 与知乎详情都满足。 */
-export type SavedDoc = { title: string; digest: string; sourceUrl?: string; meta?: PublishMetaShot; blocks: Block[]; generated?: string[]; revision: string; updatedAt?: string }
+export type SavedDoc = { title: string; digest: string; sourceUrl?: string; cover?: ArticleCover | null; meta?: PublishMetaShot; ship?: Ship; blocks: Block[]; generated?: string[]; revision: string; updatedAt?: string }
 
 /**
  * 结构化文稿编辑的核心：草稿、撤销组、diff 保存（单块走 blockEdit 定向写）、自动保存、⌘S、
@@ -76,12 +88,14 @@ export function useDocEditor({
   const [title, setTitle] = useState(doc.title)
   const [digest, setDigest] = useState(doc.digest)
   const [sourceUrl, setSourceUrl] = useState(doc.sourceUrl ?? '')
+  const [cover, setCover] = useState<ArticleCover>(() => coverOf(doc.cover))
   const [draft, setDraft] = useState(doc.blocks)
   const [meta, setMeta] = useState<PublishMetaShot>(() => metaOf(doc.meta))
+  const [ship, setShip] = useState<Ship>(() => doc.ship ?? {})
   const [generated, setGenerated] = useState(doc.generated ?? [])
   const generatedTextRef = useRef('')
   const [loadedKey, setLoadedKey] = useState(docKey)
-  const [serverShot, setServerShot] = useState(() => ({ title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', blocks: doc.blocks, meta: metaOf(doc.meta) }))
+  const [serverShot, setServerShot] = useState(() => ({ title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', cover: coverOf(doc.cover), blocks: doc.blocks, meta: metaOf(doc.meta), ship: doc.ship ?? {} }))
   const historyResetRef = useRef<() => void>(() => {})
 
   useEffect(() => {
@@ -91,11 +105,15 @@ export function useDocEditor({
     updateTitle(doc.title)
     updateDigest(doc.digest)
     updateSourceUrl(doc.sourceUrl ?? '')
+    updateCover(coverOf(doc.cover))
     updateDraft(doc.blocks)
     const nextMeta = metaOf(doc.meta)
     metaRef.current = nextMeta
     setMeta(nextMeta)
-    savedRef.current = { title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', blocks: doc.blocks, meta: nextMeta }
+    const nextShip = doc.ship ?? {}
+    shipRef.current = nextShip
+    setShip(nextShip)
+    savedRef.current = { title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', cover: coverOf(doc.cover), blocks: doc.blocks, meta: nextMeta, ship: nextShip }
     serverBaseRef.current = savedRef.current
     localStructureChangedRef.current = false
     setRemote(null)
@@ -115,9 +133,11 @@ export function useDocEditor({
   const titleRef = useRef(title)
   const digestRef = useRef(digest)
   const sourceUrlRef = useRef(sourceUrl)
+  const coverRef = useRef(cover)
   const draftRef = useRef(draft)
   const metaRef = useRef(meta)
-  const savedRef = useRef({ title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', blocks: doc.blocks, meta: metaOf(doc.meta) })
+  const shipRef = useRef(ship)
+  const savedRef = useRef({ title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', cover: coverOf(doc.cover), blocks: doc.blocks, meta: metaOf(doc.meta), ship: doc.ship ?? {} })
   const serverBaseRef = useRef(savedRef.current)
   const localStructureChangedRef = useRef(false)
   const lastAnchorRef = useRef('')
@@ -146,9 +166,19 @@ export function useDocEditor({
     setSourceUrl(next)
   }, [])
 
+  const updateCover = useCallback((next: ArticleCover) => {
+    coverRef.current = next
+    setCover(next)
+  }, [])
+
   const updateDraft = useCallback((next: typeof draft) => {
     draftRef.current = next
     setDraft(next)
+  }, [])
+
+  const updateShip = useCallback((next: Ship) => {
+    shipRef.current = next
+    setShip(next)
   }, [])
 
   const docSnapshot = useCallback((): EditorSnapshot => {
@@ -157,14 +187,16 @@ export function useDocEditor({
       digest: digestRef.current,
       sourceUrl: sourceUrlRef.current,
       blocks: draftRef.current,
+      cover: coverRef.current,
       meta: metaRef.current,
+      ship: shipRef.current,
       focus: focusRef.current,
     }
   }, [])
 
   const history = useEditStack<EditorSnapshot>({
     current: docSnapshot,
-    same: (a, b) => sameDocContent(a, b) && a.sourceUrl === b.sourceUrl && sameMeta(a.meta, b.meta),
+    same: (a, b) => sameDocContent(a, b) && a.sourceUrl === b.sourceUrl && sameCover(a.cover, b.cover) && sameMeta(a.meta, b.meta) && sameShip(a.ship, b.ship),
     apply: (value) => restoreHistoryRef.current(value),
     disabled: locked,
   })
@@ -173,14 +205,16 @@ export function useDocEditor({
   const { canUndo, canRedo } = history
 
   const applyDoc = useCallback(
-    (patch: { title?: string; digest?: string; sourceUrl?: string; blocks?: Block[]; meta?: PublishMetaShot; focus?: string }, reason: 'edit' | 'structure' = 'edit') => {
+    (patch: { title?: string; digest?: string; sourceUrl?: string; cover?: ArticleCover; blocks?: Block[]; meta?: PublishMetaShot; ship?: Ship; focus?: string }, reason: 'edit' | 'structure' = 'edit') => {
       const before = docSnapshot()
       const after: EditorSnapshot = {
         title: patch.title ?? before.title,
         digest: patch.digest ?? before.digest,
         sourceUrl: patch.sourceUrl ?? before.sourceUrl,
+        cover: patch.cover === undefined ? before.cover : patch.cover,
         blocks: patch.blocks ?? before.blocks,
         meta: patch.meta ?? before.meta,
+        ship: patch.ship ?? before.ship,
         focus: patch.focus ?? before.focus,
       }
       const group = reason === 'structure' ? structureGroup() : editGroup(after.focus)
@@ -198,12 +232,14 @@ export function useDocEditor({
       if (patch.title != null) updateTitle(after.title)
       if (patch.digest != null) updateDigest(after.digest)
       if (patch.sourceUrl != null) updateSourceUrl(after.sourceUrl)
+      if (patch.cover !== undefined) updateCover(after.cover)
       if (patch.blocks) updateDraft(after.blocks)
       if (patch.meta) { metaRef.current = after.meta; setMeta(after.meta) }
+      if (patch.ship) updateShip(after.ship)
       if (reason === 'structure' && after.focus) restoreFocusRef.current = after.focus
       if (reason === 'edit') scheduleAutosaveRef.current()
     },
-    [docSnapshot, recordHistory, updateDigest, updateSourceUrl, updateDraft, updateTitle],
+    [docSnapshot, recordHistory, updateCover, updateDigest, updateShip, updateSourceUrl, updateDraft, updateTitle],
   )
 
   const applyDraft = useCallback(
@@ -226,26 +262,29 @@ export function useDocEditor({
 
   scheduleAutosaveRef.current = save.scheduleAutosave
 
-  const incomingShot = { title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', blocks: doc.blocks, meta: metaOf(doc.meta) }
+  const incomingShot = { title: doc.title, digest: doc.digest, sourceUrl: doc.sourceUrl ?? '', cover: coverOf(doc.cover), blocks: doc.blocks, meta: metaOf(doc.meta), ship: doc.ship ?? {} }
   const shotReady = loadedKey === docKey
   const revisionsBook = useRevisionBook({
     docKey,
     server: shotReady ? serverShot : incomingShot,
-    current: shotReady ? { title, digest, sourceUrl, blocks: draft, meta } : incomingShot,
+    current: shotReady ? { title, digest, sourceUrl, cover, blocks: draft, meta, ship } : incomingShot,
     disabled: locked,
     toText: (shot) => {
-      const field = copyOf(getLocale()).field
+      const copy = copyOf(getLocale())
+      const field = copy.field
       return labeledText([
         { label: field.title, text: shot.title },
         { label: field.digest, text: shot.digest },
-        { label: copyOf(getLocale()).platformField.label.sourceUrl, text: shot.sourceUrl ?? '' },
+        { label: copy.platformField.label.sourceUrl, text: shot.sourceUrl ?? '' },
+        { label: copy.platformField.label.cover, text: shot.cover?.art ?? '' },
         { label: field.body, text: blocksText(shot.blocks) },
-        ...(shot.meta ? publishMetaRevisionRows(shot.meta, copyOf(getLocale())) : []),
+        ...(shot.meta ? publishMetaRevisionRows(shot.meta, copy) : []),
+        ...shipRevisionRows(shot.ship, copy),
       ])
     },
     onRestore: (shot) => {
       localStructureChangedRef.current = JSON.stringify(shot.blocks) !== JSON.stringify(savedRef.current.blocks)
-      applyDoc({ title: shot.title, digest: shot.digest, sourceUrl: shot.sourceUrl, blocks: shot.blocks, meta: shot.meta }, 'edit')
+      applyDoc({ title: shot.title, digest: shot.digest, sourceUrl: shot.sourceUrl, cover: shot.cover, blocks: shot.blocks, meta: shot.meta, ship: shot.ship }, 'edit')
     },
   })
 
@@ -260,9 +299,11 @@ export function useDocEditor({
     updateTitle(value.title)
     updateDigest(value.digest)
     updateSourceUrl(value.sourceUrl)
+    updateCover(value.cover)
     updateDraft(value.blocks)
     metaRef.current = value.meta
     setMeta(value.meta)
+    updateShip(value.ship)
     if (!value.focus) setFocus('')
     void save.saveNow()
   }
@@ -377,7 +418,9 @@ export function useDocEditor({
     title.trim() !== doc.title ||
     digest !== doc.digest ||
     sourceUrl !== (doc.sourceUrl ?? '') ||
-    !sameMeta(meta, metaOf(doc.meta))
+    !sameCover(cover, coverOf(doc.cover)) ||
+    !sameMeta(meta, metaOf(doc.meta)) ||
+    !sameShip(ship, doc.ship ?? {})
   useDeskDirty(dirty)
 
   useEffect(() => {
@@ -404,11 +447,15 @@ export function useDocEditor({
     updateTitle(next.title)
     updateDigest(next.digest)
     updateSourceUrl(next.sourceUrl ?? '')
+    const nextCover = next.cover === undefined ? coverRef.current : coverOf(next.cover)
+    updateCover(nextCover)
     updateDraft(next.blocks)
     const nextMeta = next.meta ? metaOf(next.meta) : metaRef.current
     metaRef.current = nextMeta
     setMeta(nextMeta)
-    savedRef.current = { title: next.title, digest: next.digest, sourceUrl: next.sourceUrl ?? '', blocks: next.blocks, meta: nextMeta }
+    const nextShip = next.ship ?? shipRef.current
+    updateShip(nextShip)
+    savedRef.current = { title: next.title, digest: next.digest, sourceUrl: next.sourceUrl ?? '', cover: nextCover, blocks: next.blocks, meta: nextMeta, ship: nextShip }
     serverBaseRef.current = savedRef.current
     localStructureChangedRef.current = false
     setServerShot(savedRef.current)
@@ -422,12 +469,14 @@ export function useDocEditor({
       title: next.title,
       digest: next.digest,
       sourceUrl: next.sourceUrl ?? '',
+      cover: next.cover === undefined ? coverRef.current : coverOf(next.cover),
       blocks: next.blocks,
       meta: next.meta ? metaOf(next.meta) : metaRef.current,
+      ship: next.ship ?? serverBaseRef.current.ship,
       focus: focusRef.current,
     }
     const local = docSnapshot()
-    const scalar = mergeFields(serverBaseRef.current, local, remote, ['title', 'digest', 'sourceUrl', 'meta'])
+    const scalar = mergeFields(serverBaseRef.current, local, remote, ['title', 'digest', 'sourceUrl', 'cover', 'meta', 'ship'])
     const body = mergeBlocks(serverBaseRef.current.blocks, local.blocks, remote.blocks, {
       localStructureChanged: localStructureChangedRef.current,
     })
@@ -439,7 +488,7 @@ export function useDocEditor({
     }
 
     const merged: EditorSnapshot = { ...scalar.value, ...body.value, focus: local.focus }
-    const acceptedScalars = advanceFieldBaseline(savedRef.current, serverBaseRef.current, local, remote, ['title', 'digest', 'sourceUrl', 'meta'])
+    const acceptedScalars = advanceFieldBaseline(savedRef.current, serverBaseRef.current, local, remote, ['title', 'digest', 'sourceUrl', 'cover', 'meta', 'ship'])
     savedRef.current = {
       ...acceptedScalars,
       blocks: advanceBlockBaseline(savedRef.current.blocks, serverBaseRef.current.blocks, local.blocks, remote.blocks),
@@ -450,9 +499,11 @@ export function useDocEditor({
     if (merged.title !== local.title) updateTitle(merged.title)
     if (merged.digest !== local.digest) updateDigest(merged.digest)
     if (merged.sourceUrl !== local.sourceUrl) updateSourceUrl(merged.sourceUrl)
+    if (!sameCover(merged.cover, local.cover)) updateCover(merged.cover)
     if (!sameMeta(merged.meta, local.meta)) { metaRef.current = merged.meta; setMeta(merged.meta) }
+    if (!sameShip(merged.ship, local.ship)) updateShip(merged.ship)
     if (JSON.stringify(merged.blocks) !== JSON.stringify(local.blocks)) updateDraft(merged.blocks)
-    if (!sameDocContent(merged, local) || !sameMeta(merged.meta, local.meta)) {
+    if (!sameDocContent(merged, local) || !sameCover(merged.cover, local.cover) || !sameMeta(merged.meta, local.meta) || !sameShip(merged.ship, local.ship)) {
       recordHistory(local, merged, 'external-merge')
     }
     return 'merged' as const
@@ -464,8 +515,10 @@ export function useDocEditor({
       title: doc.title,
       digest: doc.digest,
       sourceUrl: doc.sourceUrl,
+      cover: doc.cover,
       blocks: doc.blocks,
       meta: doc.meta ? metaOf(doc.meta) : undefined,
+      ship: doc.ship,
       revision: doc.revision,
       updatedAt: doc.updatedAt,
     })
@@ -500,9 +553,22 @@ export function useDocEditor({
       patch.sourceUrl = sourceUrlRef.current
       label = copyOf(getLocale()).platformField.label.sourceUrl
     }
+    const coverChanged = !sameCover(saved.cover, coverRef.current)
+    const coverWritten = coverChanged || (fullWrite && (saved.cover != null || coverRef.current != null || serverBaseRef.current.cover != null))
+    if (coverWritten) {
+      patch.cover = coverRef.current
+      label = copyOf(getLocale()).platformField.label.cover
+      anchor = HEAD_COVER
+    }
     const metaPatch = changedMeta(saved.meta, metaRef.current)
     const metaChanged = Object.keys(metaPatch).length > 0
     if (metaChanged) Object.assign(patch, metaPatch)
+    const shipPatch = changedShip(saved.ship, shipRef.current)
+    const shipChanged = shipPatch != null
+    if (shipChanged) {
+      patch.ship = shipPatch
+      if (!label) label = copyOf(getLocale()).ship.record
+    }
     if (fullWrite || JSON.stringify(draftRef.current) !== JSON.stringify(saved.blocks)) {
       anchor = lastAnchorRef.current
       label = describeSaved(draftRef.current, anchor)
@@ -529,12 +595,14 @@ export function useDocEditor({
       }
     }
     const accepted = generatedTextRef.current
-    if (patch.title == null && patch.digest == null && patch.sourceUrl == null && patch.blocks == null && patch.blockEdit == null && !metaChanged) {
+    if (patch.title == null && patch.digest == null && patch.sourceUrl == null && patch.blocks == null && patch.blockEdit == null && !metaChanged && !coverWritten && !shipChanged) {
       generatedTextRef.current = ''
       return null
     }
     if (accepted) patch.generatedText = accepted
     const sentDigest = digestRef.current
+    const sentCover = coverRef.current
+    const sentShip = shipRef.current
     const sentBlocks = patch.blocks
     const sentBlockEdit = patch.blockEdit
     const sentDraftSnapshot = JSON.stringify(draftRef.current)
@@ -548,7 +616,11 @@ export function useDocEditor({
         if (next.generated) setGenerated(next.generated)
         const nextMeta = next.meta ? metaOf(next.meta) : metaRef.current
         if (sameMeta(metaRef.current, sentMeta)) { metaRef.current = nextMeta; setMeta(nextMeta) }
-        savedRef.current = { title: next.title, digest: next.digest, sourceUrl: next.sourceUrl ?? '', blocks: next.blocks, meta: nextMeta }
+        const nextCover = next.cover === undefined ? sentCover : coverOf(next.cover)
+        if (sameCover(coverRef.current, sentCover)) updateCover(nextCover)
+        const nextShip = next.ship ?? sentShip
+        if (sameShip(shipRef.current, sentShip)) updateShip(nextShip)
+        savedRef.current = { title: next.title, digest: next.digest, sourceUrl: next.sourceUrl ?? '', cover: nextCover, blocks: next.blocks, meta: nextMeta, ship: nextShip }
         serverBaseRef.current = savedRef.current
         setServerShot(savedRef.current)
         revisionsBook.markSaved(savedRef.current)
@@ -570,13 +642,6 @@ export function useDocEditor({
     }
   }
 
-  function saveMeta(patch: DocPatch, label: string) {
-    void save.saveAfterDraft({
-      patch,
-      label,
-    })
-  }
-
   const noteGenerated = useCallback((text: string) => {
     generatedTextRef.current = text
   }, [])
@@ -592,8 +657,10 @@ export function useDocEditor({
     title,
     digest,
     sourceUrl,
+    cover,
     draft,
     meta,
+    ship,
     applyMeta: (next: PublishMetaShot | ((current: PublishMetaShot) => PublishMetaShot)) =>
       applyDoc({ meta: typeof next === 'function' ? next(metaRef.current) : next, focus: `${FIELD_ANCHOR.meta}` }),
     flash,
@@ -629,14 +696,15 @@ export function useDocEditor({
         title: remote.title,
         digest: remote.digest,
         sourceUrl: remote.sourceUrl ?? '',
+        cover: remote.cover === undefined ? coverRef.current : coverOf(remote.cover),
         blocks: remote.blocks,
         meta: remote.meta ? metaOf(remote.meta) : serverBaseRef.current.meta,
+        ship: remote.ship ?? serverBaseRef.current.ship,
       }
       save.resolveConflict(remote.revision, true)
       pinShipScroll()
       setRemote(null)
     },
-    saveMeta,
     applyStage,
     saveNow,
     retry,

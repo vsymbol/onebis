@@ -1,6 +1,6 @@
 # 行为准则
 
-本行为准则适用于 Onebis 仓库的 Issue、Pull Request、讨论和其他协作场合，也适用于以 Onebis 名义参与的公开活动。
+本行为准则适用于 onebis 仓库的 Issue、Pull Request、讨论和其他协作场合，也适用于以 onebis 名义参与的公开活动。
 
 ## 我们的承诺
 

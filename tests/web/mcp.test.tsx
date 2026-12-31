@@ -188,7 +188,7 @@ test('MCP 控制台加载服务、筛选工具、切换宿主配置、启停服�
 
   await user.click(screen.getByRole('button', { name: '检查', exact: true }))
   await waitFor(() => expect(document.querySelectorAll('.mcp-check-item')).toHaveLength(4))
-  expect(screen.getByRole('complementary', { name: 'Onebis 本机服务诊断' })).toBeTruthy()
+  expect(screen.getByRole('complementary', { name: 'onebis 本机服务诊断' })).toBeTruthy()
   expect(document.querySelector('.mcp-check-list')?.textContent).toContain('stdio 桥接转发成功')
   expect(api.requests).toContainEqual({ method: 'POST', path: '/api/mcp/doctor' })
 
