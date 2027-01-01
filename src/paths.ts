@@ -39,8 +39,6 @@ export function platformAssetsDir(line: StudioLine): string {
 
 /** 抖音视频稿件 */
 export const DOUYIN_FILMS_DIR = channelItemsDir('douyin')
-/** 抖音和视频号共用的静帧，放在平台资料的素材目录下。 */
-export const DOUYIN_FILM_STILLS_DIR = path.join(platformAssetsDir('douyin'), 'film-stills')
 
 /** 每平台稿件根目录（items 所在） */
 export const XIAOHONGSHU_NOTES_DIR = channelItemsDir('xiaohongshu')

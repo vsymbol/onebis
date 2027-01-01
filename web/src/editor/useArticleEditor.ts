@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { exportBlockMessage, exportHold } from '../../../src/core/exportHold.ts'
+import { exportBlockMessage, exportHold } from '../../../src/core/exportGate.ts'
 import { apiText } from '../../../src/locale/apiCopy.ts'
 import type { ArticleDetail, ArticleDoc, ArticlePatch } from '../lib/http.ts'
 import { getLocale } from '../lib/locale.tsx'

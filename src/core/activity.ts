@@ -5,7 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { CONTENT_ROOT } from '../paths.ts'
-import type { StoredEvent } from './events.ts'
+import type { StoredEvent } from './eventTypes.ts'
 
 type ActivityRow = StoredEvent
 export type ActivityPage = { rows: ActivityRow[]; nextBefore: number | null }

@@ -11,8 +11,7 @@ export function isDeskDataUrl(input: RequestInfo | URL): boolean {
       url.pathname.startsWith('/media/') ||
       url.pathname.startsWith('/platform-assets/') ||
       url.pathname.startsWith('/note-images/') ||
-      url.pathname.startsWith('/wechat-article-images/') ||
-      url.pathname.startsWith('/douyin-film-stills/')
+      url.pathname.startsWith('/wechat-article-images/')
     )
   } catch {
     return false

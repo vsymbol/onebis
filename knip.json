@@ -22,7 +22,6 @@
     "electron/main.mjs",
     "local-llm/*.mjs",
     "local-llm/paths.d.mts",
-    "scripts/*.{mjs,ts}",
     "tests/**/*.{mjs,mts,ts,tsx}"
   ],
   "project": [

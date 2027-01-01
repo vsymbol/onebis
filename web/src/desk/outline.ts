@@ -19,7 +19,6 @@ export const FIELD_ANCHOR = {
   images: 'field.images',
   script: 'field.script',
   caption: 'field.caption',
-  storyboard: 'field.storyboard',
   cut: 'field.cut',
   stage: 'field.stage',
   ship: 'field.ship',

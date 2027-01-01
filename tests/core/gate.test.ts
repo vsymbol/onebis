@@ -1,8 +1,7 @@
 import { test, expect } from 'vitest';
 import { parseArticle, type ArticleContent } from '../../src/core/article.ts'
 import { checkArticle } from '../../src/core/gate.ts'
-import { blockedExport, readinessFor } from '../../src/core/exportGate.ts'
-import { exportBlockMessage, exportHold } from '../../src/core/exportHold.ts'
+import { blockedExport, exportBlockMessage, exportHold, readinessFor } from '../../src/core/exportGate.ts'
 import { PLATFORM_CONTENT } from '../../src/core/platformContent.ts'
 import { listChannels } from '../../src/channels/service.ts'
 

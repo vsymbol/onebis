@@ -267,7 +267,7 @@ export function studioMiddleware(req: IncomingMessage, res: ServerResponse, next
         }
         const localDataRoute = p === '/api' || p.startsWith('/api/') || p.startsWith('/media/') ||
           p.startsWith('/platform-assets/') || p.startsWith('/wechat-article-images/') ||
-          p.startsWith('/note-images/') || p.startsWith('/douyin-film-stills/')
+          p.startsWith('/note-images/')
         if ((localDataRoute || p === DESK_SESSION_PATH) && !isStudioHost(req.headers.host)) {
           res.statusCode = 403
           res.setHeader('content-type', 'application/json; charset=utf-8')
@@ -341,20 +341,6 @@ export function studioMiddleware(req: IncomingMessage, res: ServerResponse, next
           const name = decodeURIComponent(noteImage[3] ?? '')
           const abs = isImageLine(line) && /^[\w.-]+\.png$/.test(name)
             ? resolveExistingMediaAsset(line, noteId, name)?.abs ?? null
-            : null
-          if (!abs) {
-            notFound(res)
-            return
-          }
-          sendFile(res, abs, 'image/png')
-          return
-        }
-
-        const still = p.match(/^\/douyin-film-stills\/([^/]+)$/)
-        if (still) {
-          const name = decodeURIComponent(still[1] ?? '')
-          const abs = /^[\w.-]+\.png$/.test(name)
-            ? safeContentFile(['platforms', 'douyin', 'assets', 'film-stills'], name)
             : null
           if (!abs) {
             notFound(res)

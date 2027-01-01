@@ -1,6 +1,19 @@
 import katex from 'katex'
 import type { ImagePixelSize } from './imageSize.ts'
-import type { PreviewRole } from './preview.ts'
+
+/** 预览场景切换时跨场景共享的角色；组件用 data-preview-role 标记，过渡时同名变形。 */
+export const PREVIEW_ROLE = {
+  surface: 'surface',
+  cover: 'cover',
+  title: 'title',
+  avatar: 'avatar',
+  author: 'author',
+  meta: 'meta',
+  digest: 'digest',
+  body: 'body',
+} as const
+
+export type PreviewRole = (typeof PREVIEW_ROLE)[keyof typeof PREVIEW_ROLE]
 
 /** 文中配图。file 为空表示图像还没落到稿件里。生图说明只在稿件台使用，图注才进读者看见的正文。 */
 export type FigureRecord = {

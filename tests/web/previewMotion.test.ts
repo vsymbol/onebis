@@ -76,6 +76,7 @@ test('预览场景过渡无超调，按距离分档并保留近距轻快节奏',
 test('共享角色覆盖容器、身份、元信息、媒体与正文，每组 3–5 个', () => {
   const sync = src('web/src/editor/previewSync.ts')
   const preview = src('src/core/preview.ts')
+  const blockDefs = src('src/core/blocks.ts')
   const reader = src('web/src/editor/ReaderPreview.tsx')
   const article = src('web/src/editor/PreviewArticle.tsx')
   const post = src('web/src/editor/PostPreview.tsx')
@@ -85,7 +86,7 @@ test('共享角色覆盖容器、身份、元信息、媒体与正文，每组 3
 
   // 角色常量与过渡引擎。
   for (const role of ['surface', 'cover', 'title', 'avatar', 'author', 'meta', 'digest', 'body']) {
-    expect(preview).toMatch(new RegExp(`${role}: '${role}'`))
+    expect(blockDefs).toMatch(new RegExp(`${role}: '${role}'`))
   }
   expect(preview).toMatch(/PREVIEW_FAR_DISTANCE = 180/)
   expect(sync).toContain('ROLE_VIEW_NAME')

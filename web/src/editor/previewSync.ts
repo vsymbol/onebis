@@ -390,8 +390,6 @@ function previewBrick(hits: HTMLElement[]): HTMLElement | null {
 }
 
 function sourceBrick(field: HTMLElement): HTMLElement {
-  // 分镜横条按每一镜对齐，整张分镜卡不当作一块砖。
-  if (field.closest('.storyboard')) return field
   const card = field.closest('.body-card')
   if (!(card instanceof HTMLElement)) return field
   const view = field.closest('.ship-scroll')
@@ -911,31 +909,15 @@ function fieldsIn(scroller: HTMLElement): HTMLElement[] {
 }
 
 /** 起始边压住的元素；起始边处于空白时，取可见范围内的下一个元素。 */
-function elementAtEdge(elements: readonly HTMLElement[], edge: number, visibleEnd: number, axis: 'top' | 'left'): HTMLElement | null {
+function elementAtEdge(elements: readonly HTMLElement[], edge: number, visibleEnd: number): HTMLElement | null {
   let hit: HTMLElement | null = null
   for (const element of elements) {
     const box = element.getBoundingClientRect()
-    const start = axis === 'top' ? box.top : box.left
-    const end = axis === 'top' ? box.bottom : box.right
-    if (end <= edge + 1) continue
-    if (start > edge + 1) return start >= visibleEnd ? hit : hit ?? element
+    if (box.bottom <= edge + 1) continue
+    if (box.top > edge + 1) return box.top >= visibleEnd ? hit : hit ?? element
     hit = element
   }
   return hit
-}
-
-function fieldAtEdge(scroller: HTMLElement, axis: 'top' | 'left'): HTMLElement | null {
-  return elementAtEdge(fieldsIn(scroller), scroller.getBoundingClientRect()[axis], Number.POSITIVE_INFINITY, axis)
-}
-
-/** 编辑区上沿压住的字段。分镜横条里再取左缘那一镜，竖排的预览才能对上这一镜。 */
-function fieldAtTop(scroller: HTMLElement): HTMLElement | null {
-  const hit = fieldAtEdge(scroller, 'top')
-  if (!hit) return null
-  const nested = hit.closest('.storyboard')
-  const strip = nested instanceof HTMLElement ? nested : hit.querySelector('.storyboard')
-  if (!(strip instanceof HTMLElement)) return hit
-  return fieldAtEdge(strip, 'left') ?? hit
 }
 
 /**
@@ -1070,7 +1052,7 @@ export function followPreview(preview: HTMLElement, edit: HTMLElement, focusAnch
       return
     }
   }
-  const top = fieldAtTop(scroller)
+  const top = elementAtEdge(fieldsIn(scroller), scroller.getBoundingClientRect().top, Number.POSITIVE_INFINITY)
   const topAnchor = top?.getAttribute('data-edit') ?? ''
   if (topAnchor) alignPreview(preview, topAnchor, edit)
 }
@@ -1136,7 +1118,7 @@ function neighborKeep(card: HTMLElement, direction: -1 | 1): string {
 function cardAtTop(scroller: HTMLElement): HTMLElement | null {
   const viewport = scroller.getBoundingClientRect()
   const cards = [...scroller.querySelectorAll<HTMLElement>('.body-card')].filter(shown)
-  return elementAtEdge(cards, viewport.top, Math.min(window.innerHeight, viewport.bottom), 'top')
+  return elementAtEdge(cards, viewport.top, Math.min(window.innerHeight, viewport.bottom))
 }
 
 /** 目标卡片没有整体越过滚动区上沿时，它的高度变化不会推走更上方的内容。 */

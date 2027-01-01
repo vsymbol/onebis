@@ -1,23 +1,11 @@
-import type { Block, FigureRecord } from './blocks.ts'
+import { PREVIEW_ROLE, type Block, type FigureRecord, type PreviewRole } from './blocks.ts'
 import { lintPattern } from './lint.ts'
+
+export { PREVIEW_ROLE, type PreviewRole }
 
 export const HEAD_TITLE = 'head.title'
 export const HEAD_DIGEST = 'head.digest'
 export const HEAD_COVER = 'head.cover'
-
-/** 预览场景切换时跨场景共享的角色；组件用 data-preview-role 标记，过渡时同名变形。 */
-export const PREVIEW_ROLE = {
-  surface: 'surface',
-  cover: 'cover',
-  title: 'title',
-  avatar: 'avatar',
-  author: 'author',
-  meta: 'meta',
-  digest: 'digest',
-  body: 'body',
-} as const
-
-export type PreviewRole = (typeof PREVIEW_ROLE)[keyof typeof PREVIEW_ROLE]
 
 /** 微信四个场景的配对表：账号名和日期在主页↔正文会反向横穿，保留为单侧淡入淡出。 */
 const WECHAT_PAIR_ROLES: Record<string, readonly PreviewRole[]> = {

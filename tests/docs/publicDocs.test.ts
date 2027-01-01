@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -177,6 +178,56 @@ test('docs/ 只收录 README 或 CONTRIBUTING 索引的公开文档', () => {
   })
   const unreferenced = collect(docsDir).filter((rel) => !indexText.includes(rel) && !indexText.includes(encodeURI(rel)))
   expect(unreferenced).toEqual([])
+})
+
+test('仓库根目录只保留清单内的文件与目录', () => {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: studioRoot, encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean)
+  const roots = [...new Set(tracked.map((file) => file.split('/')[0]))].sort()
+  expect(roots).toEqual([
+    '.betterleaks.toml',
+    '.gitattributes',
+    '.github',
+    '.gitignore',
+    '.npmrc',
+    '.nvmrc',
+    'assets',
+    'bin',
+    'CHANGELOG.md',
+    'CODE_OF_CONDUCT.md',
+    'CONTRIBUTING.md',
+    'dependency-cruiser.config.mjs',
+    'docs',
+    'electron',
+    'electron-builder.yml',
+    'eslint.config.js',
+    'examples',
+    'knip.json',
+    'lefthook.yml',
+    'LICENSE',
+    'llms.txt',
+    'local-llm',
+    'NOTICE',
+    'package-lock.json',
+    'package.json',
+    'playwright.config.ts',
+    'README.en.md',
+    'README.md',
+    'requirements-dev.txt',
+    'scripts',
+    'SECURITY.md',
+    'SPONSORS.md',
+    'src',
+    'tests',
+    'THIRD_PARTY_NOTICES.md',
+    'tsconfig.base.json',
+    'tsconfig.depcruise.json',
+    'tsconfig.json',
+    'tsconfig.mcp.json',
+    'vitest.config.ts',
+    'web',
+  ].sort())
 })
 
 test('代码许可证统一为 FSL-1.1-ALv2，LICENSE、清单与公开文档一致', () => {

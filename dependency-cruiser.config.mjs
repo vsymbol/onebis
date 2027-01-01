@@ -1,6 +1,21 @@
 /** @type {import('dependency-cruiser').IConfiguration} */
+const entryPaths = [
+  '^src/(cli|mcp)\\.ts$',
+  '^src/llm/(generateCli|regression)\\.ts$',
+  '^src/server/(desk|productionDesk)\\.ts$',
+  '^web/src/main\\.tsx$',
+  '^scripts/(mcp-config|mcp-doctor|verify-onboarding)\\.ts$',
+]
+
 const config = {
   forbidden: [
+    {
+      name: 'no-unreachable',
+      severity: 'error',
+      comment: '应用模块必须从入口可达，不得保留无人引用的遗留代码。',
+      from: { path: entryPaths },
+      to: { path: '^(src|web/src)/', pathNot: [...entryPaths, '\\.d\\.ts$'], reachable: false },
+    },
     {
       name: 'no-circular',
       severity: 'error',
@@ -39,6 +54,7 @@ const config = {
   ],
   options: {
     tsConfig: { fileName: 'tsconfig.depcruise.json' },
+    tsPreCompilationDeps: true,
     doNotFollow: { path: 'node_modules' },
     exclude: {
       path: '(^|/)(node_modules|dist|coverage|vendor|test-results)(/|$)',
