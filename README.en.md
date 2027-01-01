@@ -16,7 +16,7 @@
   <p>
     <a href="#download-and-install"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="Supported platforms: macOS, Windows, Linux"></a>
     <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
-    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: contributions welcome, open an Issue or PR"></a>
+    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: submit an Issue or PR"></a>
   </p>
   <p><sub><a href="#core-capabilities">Core capabilities</a> · <a href="#quick-start">Quick start</a> · <a href="#status-and-roadmap">Status</a> · <a href="#supported-platforms">Platforms</a> · <a href="#write-with-your-ai">MCP</a> · <a href="#manuscripts-and-privacy">Data &amp; privacy</a> · <a href="./README.md">中文</a></sub></p>
 </div>
@@ -228,7 +228,9 @@ your content directory
 | [DeepWiki](https://deepwiki.com/vsymbol/onebis) | Let AI search the repository's code and docs |
 | [Contributing](./CONTRIBUTING.md) | PRs welcome; dependencies, tests, verification commands, desktop builds and contribution rules |
 
-## Contact
+## Commercial support
+
+onebis is developed and maintained by 赤峰松山区帷幄信息技术工作室. Custom development, MCP and internal system integration, deployment and migration, and technical support are quoted per project. Email [vweiwo@163.com](mailto:vweiwo@163.com) with your use case, requirements and timeline.
 
 Please file questions and suggestions under [Issues](https://github.com/vsymbol/onebis/issues). For security reports and private reports about the [Code of Conduct](./CODE_OF_CONDUCT.md), use [GitHub private vulnerability reporting](https://github.com/vsymbol/onebis/security/advisories/new).
 
