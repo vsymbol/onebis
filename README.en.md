@@ -23,7 +23,7 @@
 
 onebis is a source-available (Fair Source), self-hosted multi-platform manuscript management and marketing workspace.
 
-It is built for creators, operations teams and marketers: manage manuscripts for multiple platforms in one workspace, check content against each platform's fields and preview, then record the publishing link and one-week stats back into the same manuscript. Planning, manuscripts and publishing records no longer live in separate dashboards.
+It is built for creators, operations teams and marketers: manage manuscripts for multiple platforms in one workspace, check content against each platform's fields and preview, then record the publishing link and one-week stats back into the same manuscript.
 
 <div align="center">
 
@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 
 ## Core capabilities
 
-1. **Unified manuscript management**<br>Store manuscripts for multiple platforms in one place, with version history and platform-specific adaptation.
+1. **Unified manuscript management**<br>Store manuscripts for multiple platforms in one place, track versions, and organize content per platform.
 2. **Multi-platform adaptation**<br>Covers 16 platforms including WeChat Official Accounts, RedNote, Zhihu, X and Douyin, checking each manuscript against that platform's fields and format.
 3. **Publishing workflow**<br>Prepare body text and assets per platform, record publishing links and fill in one-week stats; direct publishing / scheduling and platform account sign-in are on the roadmap.
 4. **Source-available and self-hosted**<br>FSL-1.1-ALv2 (Fair Source): you can deploy and modify the full source on your own; redistribution as a competing product or service is not permitted; each release converts to Apache-2.0 two years after publication. Manuscripts are stored as plain files with no database server.
@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 - **Marketing and growth teams**: keep planning, manuscripts and publishing data together.
 - **Developers**: build on the source code to connect your own models, internal systems or automation.
 
-> **First public release status:** 0.1.0 is published on npm and GitHub Releases; the latest version is 0.2.0. macOS builds are Developer ID signed and notarized; Windows and Linux builds are unsigned. The installer links below and `npx onebis` are available; you can also start from [source](#run-from-source).
+> **First public release status:** The latest version is 0.2.0, published on npm and GitHub Releases. macOS builds are Developer ID signed and notarized; Windows and Linux builds are unsigned. The installer links below and `npx onebis` are available; you can also [run from source](#run-from-source).
 
 ## Quick start
 
@@ -84,7 +84,7 @@ After startup, the terminal prints the complete local URL with an `#access_token
 
 The access token is generated on first launch and kept in a local token file in the current user's config directory (readable and writable only by the current system user). Later launches reuse it, so bookmarks, refreshes and restarts stay unlocked. To use a separate token for scripts or automation, set `ONEBIS_DESK_TOKEN` before launch. The Desk API uses `Authorization: Bearer <token>` and is independent from MCP's `ONEBIS_MCP_TOKEN`.
 
-If you only need MCP and not the web workspace:
+To use MCP only:
 
 ```bash
 npx --package onebis onebis-mcp-server --content-root "$HOME/Documents/onebis"
@@ -105,7 +105,7 @@ Development mode listens on [http://127.0.0.1:8800/](http://127.0.0.1:8800/) and
 
 ## Complete your first manuscript in 30 seconds
 
-For a first try, pick X or Weibo — short posts like these only need body text.
+For your first manuscript, pick X or Weibo — short posts like these only need body text.
 
 1. Pick a platform on the left, click "New manuscript", and fill in the management title and body.
 2. Pause for about a second to auto-save, or press `Cmd+S` (`Ctrl+S` on Windows/Linux) to save immediately.
@@ -115,7 +115,7 @@ For a first try, pick X or Weibo — short posts like these only need body text.
 
 When the title, body, cover, images or video are missing, a check mark appears next to the field. See [handling missing assets](./docs/常见问题.md#提示图片封面或视频缺失) for where files belong, and the [manuscript desk](./docs/稿件台.md) for version restore and the full UI.
 
-In Review, "Copy full text" copies only the manuscript content — no management title, stage, revision or publishing record. WeChat Official Accounts keep the title, cover and body formatting; Zhihu and Markdown platforms generate their own structures; video manuscripts generate a publishing brief instead of a spoken script or storyboard.
+In Review, "Copy full text" copies only the manuscript content — no management title, stage, revision or publishing record. WeChat Official Accounts keep the title, cover and body formatting; Zhihu and Markdown platforms generate their own structures; video manuscripts generate a publishing brief.
 
 ## Supported platforms
 
@@ -159,8 +159,6 @@ The editor and the specification returned by `get_pipeline` are authoritative fo
 - Multi-user collaboration and permissions
 - Shared team deployment
 
-Image generation, video editing, tracking and analytics are out of scope for now.
-
 ## Write with your AI
 
 Keep onebis running and connect MCP to Cursor, Claude Code, Codex, Trae, VS Code or any client that supports Streamable HTTP. The default address in development mode is:
@@ -191,7 +189,7 @@ Other HTTP clients can copy the `headers` snippet generated on the MCP page.
 
 After connecting, ask the AI to call `health` first to confirm the content directory; see [MCP integration](./docs/MCP接入.md) for call order, stdio bridging, parameter examples and `ship` publishing records. Writes must carry the latest `expectedRevision`; on `conflict`, re-read instead of overwriting with an old revision.
 
-If you'd rather not connect external AI, configure a model in the app and use "Write" next to a field: [external APIs](./docs/外部接口.md) · [local models](./docs/本机模型.md).
+You can also configure a model in the app and use "Write" next to a field: [external APIs](./docs/外部接口.md) · [local models](./docs/本机模型.md).
 
 ## Manuscripts and privacy
 
@@ -220,13 +218,13 @@ your content directory
 | [External APIs](./docs/外部接口.md) | DeepSeek, Zhipu GLM, OpenRouter and Ollama |
 | [Local models](./docs/本机模型.md) | MLX model setup and running on Apple silicon |
 | [Example content](./examples/README.md) | Scope of the bundled example manuscripts and images |
-| [Changelog](./CHANGELOG.md) | User-visible changes and platforms not yet covered in each version |
+| [Changelog](./CHANGELOG.md) | User-visible changes in each version |
 | [DeepWiki](https://deepwiki.com/vsymbol/onebis) | Let AI search the repository's code and docs |
 | [Contributing](./CONTRIBUTING.md) | PRs welcome; dependencies, tests, verification commands, desktop builds and contribution rules |
 
-## Commercial support & sponsorship
+## Sponsorship & commercial support
 
-If onebis is helpful to you, you can also support its ongoing maintenance through the Sponsor button at the top of the repository, or scan the Alipay code below.
+If onebis is helpful to you, you can support its ongoing maintenance through the Sponsor button at the top of the repository, or scan the Alipay code below.
 <p align="center"><img src="./docs/media/sponsor-alipay.png" width="220" alt="Alipay payment code"></p>
 
 For custom development, MCP and internal system integration, deployment and migration, and technical support, email [vweiwo@163.com](mailto:vweiwo@163.com).

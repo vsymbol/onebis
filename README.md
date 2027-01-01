@@ -23,7 +23,7 @@
 
 onebis：多平台稿件管理与营销工作台，源码可用并支持自建部署。
 
-它面向创作者、运营团队与营销人员：在同一套工作空间里管理多平台稿件，按目标平台的字段与预览检查内容，再把发布链接和一周数据记回同一份稿件档案。策划、稿件与发布记录不再散落在不同后台。
+它面向创作者、运营团队与营销人员：在同一套工作空间里管理多平台稿件，按目标平台的字段与预览检查内容，再把发布链接和一周数据记回同一份稿件档案。
 
 <div align="center">
 
@@ -35,11 +35,11 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 
 ## 核心能力
 
-1. **稿件统一管理**<br>集中存储多平台稿件，支持版本追踪与按平台差异化适配。
+1. **稿件统一管理**<br>集中存储多平台稿件，支持版本追踪，并按平台整理内容。
 2. **多平台适配**<br>覆盖公众号、小红书、知乎、X、抖音等 16 个平台，按各自字段与格式检查稿件。
 3. **发布流程管理**<br>按平台整理正文与素材，登记发布链接并回填一周数据；直接发布 / 排期与平台账号登录在路线图中。
 4. **源码可用的自建部署**<br>FSL-1.1-ALv2（Fair Source）：完整源码可自行部署与修改，禁止竞品化分发，每个版本发布满两年后转为 Apache-2.0；稿件以普通文件保存，不依赖数据库服务。
-5. **AI 内容协同**<br>通过 MCP 接入 Cursor、Claude Code、Codex 等，也可在应用内接 DeepSeek、智谱 GLM、OpenRouter 或本机模型。
+5. **AI 内容协同**<br>通过 MCP 接入 Cursor、Claude Code、Codex 等，也可在应用内使用 DeepSeek、智谱 GLM、OpenRouter 或本机模型。
 6. **营销工作流支撑**<br>策划、稿件、发布记录与回填数据放在同一目录，个人和团队沿用同一套流程。
 
 ## 适用人群
@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 - **营销与增长团队**：把策划、稿件与发布数据放在一处。
 - **开发者**：基于源码接入自有模型、内部系统或自动化流程。
 
-> **首次公开版本状态：** 0.1.0 已发布到 npm 和 GitHub Releases，当前最新版本为 0.2.0：macOS 安装包已使用 Developer ID 签名并公证，Windows 和 Linux 安装包未签名。下方安装包链接与 `npx onebis` 命令可用；也可以继续按[源码运行](#从源码运行)启动。
+> **首次公开版本状态：** 当前最新版本为 0.2.0，已发布到 npm 和 GitHub Releases。macOS 安装包已使用 Developer ID 签名并公证，Windows 和 Linux 安装包未签名。下方安装包链接与 `npx onebis` 命令可用，也可以[从源码运行](#从源码运行)。
 
 ## 快速开始
 
@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 | [macOS Intel 安装包](https://github.com/vsymbol/onebis/releases) | Intel 芯片的 Mac |
 | [Windows 安装包](https://github.com/vsymbol/onebis/releases) | Windows x64 |
 | [Linux AppImage](https://github.com/vsymbol/onebis/releases) | Linux x64 |
-| npm 启动 [![npm 版本](https://img.shields.io/npm/v/onebis)](https://www.npmjs.com/package/onebis) | 已安装 Node.js 22.12 或更新版本 |
+| npm 启动 [![npm 版本](https://img.shields.io/npm/v/onebis)](https://www.npmjs.com/package/onebis) | 已安装 Node.js 22.12 及以上版本 |
 | [源码运行](#从源码运行) | 开发者 |
 
 > 桌面安装包是否已签名、公证，以对应版本的 Release 说明为准：未签名的 macOS 版本可能提示“无法验证开发者”，未签名的 Windows 版本可能显示 SmartScreen 提示。请只从本仓库 Releases 下载，并核对同版本的 `SHA256SUMS`（macOS 用 `shasum -a 256 -c`，Linux 用 `sha256sum -c`）；校验只能确认文件与发布时一致，不能替代签名和公证。
@@ -84,7 +84,7 @@ Windows PowerShell 可将 `$HOME/Documents/onebis` 换成自己的绝对路径�
 
 访问令牌在首次启动时生成并保存在当前用户配置目录的本地令牌文件里（仅当前系统用户可读写），之后每次启动复用同一条，书签、刷新和重启都不用再输入；需要让脚本或自动化使用另一条令牌时，可以在启动前设置 `ONEBIS_DESK_TOKEN`。Desk API 使用 `Authorization: Bearer <令牌>`，它与 MCP 的 `ONEBIS_MCP_TOKEN` 相互独立。
 
-只需要 MCP、不需要网页工作台时：
+只使用 MCP 时：
 
 ```bash
 npx --package onebis onebis-mcp-server --content-root "$HOME/Documents/onebis"
@@ -105,7 +105,7 @@ npm run studio
 
 ## 30 秒完成第一篇稿
 
-第一次可以选择 X 或微博，这类短帖只需要正文。
+第一次使用可以从 X 或微博开始，这类短帖只需要填写正文。
 
 1. 在左侧选择平台，点击“新建稿件”，填写管理标题和正文。
 2. 停顿约一秒自动保存，也可以按 `Cmd+S`（Windows/Linux 为 `Ctrl+S`）立即保存。
@@ -115,7 +115,7 @@ npm run studio
 
 缺少标题、正文、封面、图片或视频时，字段旁会显示检查标记。[素材缺失处理](./docs/常见问题.md#提示图片封面或视频缺失)说明文件应放在哪里；版本恢复和完整界面见[稿件台](./docs/稿件台.md)。
 
-进入审校后，“复制全文”只复制当前稿件的内容，不会混入管理标题、阶段、修订号或发布记录。公众号会保留标题、封面和正文格式；知乎与 Markdown 平台分别生成对应结构；视频稿生成发布说明，而不是口播或分镜。
+进入审校后，“复制全文”只复制当前稿件的内容，不包含管理标题、阶段、修订号和发布记录。公众号会保留标题、封面和正文格式；知乎与 Markdown 平台分别生成对应结构；视频稿生成发布说明。
 
 ## 支持的平台
 
@@ -159,8 +159,6 @@ npm run studio
 - 多人协作与权限
 - 团队共用部署
 
-生图、剪片、埋点和统计不在当前产品范围内。
-
 ## 让自己的 AI 写稿
 
 保持 onebis 运行，把 MCP 接入 Cursor、Claude Code、Codex、Trae、VS Code 或其他支持 Streamable HTTP 的客户端。开发模式的默认地址是：
@@ -191,7 +189,7 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 连接后先让 AI 调用 `health`，确认稿件目录；调用顺序、stdio 桥接、参数示例和 `ship` 发布记录见 [MCP 接入](./docs/MCP接入.md)。写入必须携带最新 `expectedRevision`；遇到 `conflict` 时重新读取，不能沿用旧修订号覆盖。
 
-不想连接外部 AI，也可以在应用内配置模型后使用字段旁的“写稿”：[外部接口](./docs/外部接口.md) · [本机模型](./docs/本机模型.md)。
+也可以在应用内配置模型，使用字段旁的“写稿”：[外部接口](./docs/外部接口.md) · [本机模型](./docs/本机模型.md)。
 
 ## 稿件与隐私
 
@@ -220,18 +218,18 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 | [外部接口](./docs/外部接口.md) | DeepSeek、智谱 GLM、OpenRouter 与 Ollama |
 | [本机模型](./docs/本机模型.md) | Apple Silicon 上的 MLX 模型准备与运行 |
 | [示例内容](./examples/README.md) | 随包示例稿件和图片的使用范围 |
-| [更新记录](./CHANGELOG.md) | 各版本的用户可见变化与尚未覆盖的平台 |
+| [更新记录](./CHANGELOG.md) | 各版本的用户可见变化 |
 | [DeepWiki](https://deepwiki.com/vsymbol/onebis) | 让 AI 检索仓库代码与文档 |
 | [参与开发](./CONTRIBUTING.md) | 欢迎提交 PR；依赖、测试、验收命令、桌面构建和贡献约束 |
 
-## 商业合作与赞助
+## 赞助与商业合作
 
-如果 onebis 对你有帮助，欢迎通过仓库顶部的 Sponsor 按钮赞助项目持续维护，或直接扫描下方支付宝收款码。
+如果 onebis 对你有帮助，欢迎通过仓库顶部的 Sponsor 按钮支持项目持续维护，或直接扫描下方支付宝收款码。
 <p align="center"><img src="./docs/media/sponsor-alipay.png" width="220" alt="支付宝收款码"></p>
 
-定制开发、MCP 与内部系统集成、部署迁移、技术支持请邮件至 [vweiwo@163.com](mailto:vweiwo@163.com)。
+如需定制开发、MCP 与内部系统集成、部署迁移或技术支持，请邮件至 [vweiwo@163.com](mailto:vweiwo@163.com)。
 
-问题与建议请提交 [Issues](https://github.com/vsymbol/onebis/issues)，安全问题或[行为准则](./CODE_OF_CONDUCT.md)相关的私密报告请使用 [GitHub 私密漏洞报告](https://github.com/vsymbol/onebis/security/advisories/new)。
+问题与建议请提交到 [Issues](https://github.com/vsymbol/onebis/issues)，安全问题或[行为准则](./CODE_OF_CONDUCT.md)相关的私密报告请使用 [GitHub 私密漏洞报告](https://github.com/vsymbol/onebis/security/advisories/new)。
 
 ## 许可证
 
