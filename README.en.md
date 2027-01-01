@@ -134,7 +134,7 @@ In Review, "Copy full text" copies only the manuscript content — no management
 The editor and the specification returned by `get_pipeline` are authoritative for each platform's required fields, asset limits and export format. The full [platform capabilities and data boundaries](./docs/平台能力.md) doc lists the differences between export, publishing records and direct publishing.
 
 <p align="center">
-  <img src="./docs/media/稿件台.png" width="900" alt="WeChat Official Accounts manuscript desk: title, summary, cover and body in the middle, with a mobile preview on the right.">
+  <img src="./docs/media/视频号.png" width="900" alt="WeChat Channels manuscript desk: platform rail and manuscript list on the left, video, cover, title and caption fields in the middle, and a phone preview on the right.">
 </p>
 
 ## Status and roadmap
