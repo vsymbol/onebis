@@ -147,7 +147,7 @@
     "@types/react-dom": "^19.3.0",
     "@videojs/react": "^10.10.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "dependency-cruiser": "^18.9.1",
     "electron": "45.7.0",
     "electron-builder": "^26.18.0",
