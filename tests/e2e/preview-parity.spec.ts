@@ -1344,7 +1344,7 @@ async function readPhoneScale(page: Page, line: Line): Promise<PhoneScaleBaselin
   return page.locator('.device-phone:visible').first().evaluate((phone) => {
     const screen = phone.querySelector('.device-screen')?.getBoundingClientRect()
     const title = phone.querySelector<HTMLElement>('.film-phone-desc, .feed-card-title, .home-row-title, .phone-title, h1, h2, .platform-title')
-    const icon = phone.querySelector<SVGSVGElement>('.social-actions svg, .film-phone-actions svg, .preview-dock svg, .note-detail-actions svg')
+    const icon = phone.querySelector<SVGSVGElement>('.social-actions svg, .film-phone-actions .film-action svg, .preview-dock svg, .note-detail-actions svg')
     if (!screen?.width || !title) return null
     const titleRect = title.getBoundingClientRect()
     const iconRect = icon?.getBoundingClientRect()
