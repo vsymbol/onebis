@@ -143,3 +143,5 @@ Desk 只监听本机回环地址；写接口必须同时校验本机页面来源
 ## 发布
 
 维护者在干净提交上运行 `npm run verify`、`npm run verify:onboarding`、`npm run check:package` 和相关浏览器用例，通过标签工作流完成版本发布。发布前同步版本清单与 `CHANGELOG.md`；发布后更新 README 与 `llms.txt` 中已经公开的状态说明，不把计划中的能力写成已发布能力。
+
+发版时 `release.yml` 会把上一版 Release 的 `launch-film.mp4` 附件带到新版本，README 的「下载 MP4」链接指向它。换新宣传片时，把新片以 `launch-film.mp4` 为文件名上传覆盖当前最新 Release 的同名附件（`gh release upload <标签> <文件> --clobber`），并同步 README 中英文的内嵌视频链接。
