@@ -27,13 +27,13 @@ onebis is a source-available (Fair Source), self-hosted multi-platform manuscrip
 
 It is built for creators, operations teams and marketers: manage manuscripts for multiple platforms in one workspace, check content against each platform's fields and preview, then record the publishing link and one-week stats back into the same manuscript. Planning, manuscripts and publishing records no longer live in separate dashboards.
 
-<p align="center">
-  <a href="https://github.com/vsymbol/onebis/releases/latest/download/launch-film.mp4">
-    <img src="./docs/media/launch-film-cover.jpg" width="900" alt="onebis launch film cover, 54.9 seconds; click to open the release attachment">
-  </a>
-  <br>
-  <sub>onebis launch film (54.9 s) · Click the cover to open the release attachment · Music: <a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022">Inspired</a> by Kevin MacLeod, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></sub>
-</p>
+<div align="center">
+
+https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
+
+<sub>onebis launch film (60 s) · <a href="https://github.com/vsymbol/onebis/releases/latest/download/launch-film.mp4">Download MP4</a> · Music: <a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022">Inspired</a> by Kevin MacLeod, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></sub>
+
+</div>
 
 ## Core capabilities
 

@@ -27,13 +27,13 @@ onebis：多平台稿件管理与营销工作台，源码可用并支持自建�
 
 它面向创作者、运营团队与营销人员：在同一套工作空间里管理多平台稿件，按目标平台的字段与预览检查内容，再把发布链接和一周数据记回同一份稿件档案。策划、稿件与发布记录不再散落在不同后台。
 
-<p align="center">
-  <a href="https://github.com/vsymbol/onebis/releases/latest/download/launch-film.mp4">
-    <img src="./docs/media/launch-film-cover.jpg" width="900" alt="onebis 宣传片封面，54.9 秒，点击打开 Release 附件">
-  </a>
-  <br>
-  <sub>onebis 宣传片（54.9 秒）· 点击封面打开 Release 附件 · 配乐：<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022">Inspired</a>，Kevin MacLeod，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></sub>
-</p>
+<div align="center">
+
+https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
+
+<sub>onebis 宣传片（60 秒）· <a href="https://github.com/vsymbol/onebis/releases/latest/download/launch-film.mp4">下载 MP4</a> · 配乐：<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022">Inspired</a>，Kevin MacLeod，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></sub>
+
+</div>
 
 ## 核心能力
 
