@@ -1,7 +1,7 @@
 import { blocksText, type Block } from './blocks.ts'
 import type { StudioLocale } from '../locale.ts'
 import { apiText } from '../locale/apiCopy.ts'
-import { COVER_ART_FILE } from './article.ts'
+import { COVER_ART_FILE } from './assetNames.ts'
 import { isExportableStage, type Stage } from './status.ts'
 import { publishContent, type PublishChannel, type PublishContentItem } from './publishSpec.ts'
 import { hasPublishField } from './platformContent.ts'

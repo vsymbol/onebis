@@ -5,6 +5,7 @@ import { blocksText, parseBlock } from './blocks.ts'
 import { readItemMetaFile, revisionOfContent, type ItemMeta } from './itemStore.ts'
 import { sortStudioList, type Stage } from './status.ts'
 import { DIGEST_MAX } from './digestLimit.ts'
+import { COVER_ART_FILE } from './assetNames.ts'
 import { LINE_OUTLETS, parseShip, type Ship } from './ship.ts'
 
 /** 发稿封面就是该篇已经落盘的 PNG。 */
@@ -47,8 +48,6 @@ function asRecord(value: unknown, sourcePath: string): Record<string, unknown> {
   }
   return value as Record<string, unknown>
 }
-
-export const COVER_ART_FILE = /^[\w.-]+\.(?:png|jpe?g|webp)$/i
 
 function parseCover(raw: unknown, sourcePath: string): ArticleCover {
   if (raw === null) return null
