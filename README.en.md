@@ -10,11 +10,13 @@
   <p>
     <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="FSL-1.1-ALv2 license"></a>
-    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: contributions welcome, open an Issue or PR"></a>
     <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
     <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="Unit and integration test coverage"></a>
+  </p>
+  <p>
     <a href="#download-and-install"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="Supported platforms: macOS, Windows, Linux"></a>
     <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
+    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: contributions welcome, open an Issue or PR"></a>
   </p>
   <p><sub><a href="#core-capabilities">Core capabilities</a> · <a href="#quick-start">Quick start</a> · <a href="#status-and-roadmap">Status</a> · <a href="#supported-platforms">Platforms</a> · <a href="#write-with-your-ai">MCP</a> · <a href="#manuscripts-and-privacy">Data &amp; privacy</a> · <a href="./README.md">中文</a></sub></p>
 </div>
