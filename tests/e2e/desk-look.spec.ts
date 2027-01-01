@@ -808,17 +808,19 @@ test('侧栏顶栏与底栏固定夹住滚动列表，上下边缘模糊带随�
       }
     })
 
-  const waitEdges = async (topOpacity: string, bottomOpacity: string) => {
+  const waitEdges = async (topOpacity: string, bottomOpacity: string, topShown: boolean, bottomShown: boolean) => {
     await expect.poll(async () => {
       const current = await layout()
-      return current ? `${current.edgeTop.opacity}/${current.edgeBottom.opacity}` : null
-    }).toBe(`${topOpacity}/${bottomOpacity}`)
+      return current
+        ? `${current.edgeTop.opacity}/${current.edgeBottom.opacity}/${current.edgeTopShown}/${current.edgeBottomShown}`
+        : null
+    }).toBe(`${topOpacity}/${bottomOpacity}/${topShown}/${bottomShown}`)
   }
 
   await scroller.evaluate((element) => {
     element.scrollTop = 0
   })
-  await waitEdges('0', '1')
+  await waitEdges('0', '1', false, true)
   const atTop = await layout()
   expect(atTop).not.toBeNull()
   // 顶栏、列表、底栏三段不重叠：列表夹在固定顶栏和固定底栏之间，底栏不再覆盖列表、也没有独立玻璃材质。
@@ -857,7 +859,7 @@ test('侧栏顶栏与底栏固定夹住滚动列表，上下边缘模糊带随�
   await scroller.evaluate((element) => {
     element.scrollTop = 40
   })
-  await waitEdges('1', '1')
+  await waitEdges('1', '1', true, true)
   const mid = await layout()
   expect(mid!.edgeTopShown).toBe(true)
   expect(mid!.edgeBottomShown).toBe(true)
@@ -867,7 +869,7 @@ test('侧栏顶栏与底栏固定夹住滚动列表，上下边缘模糊带随�
   await scroller.evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })
-  await waitEdges('1', '0')
+  await waitEdges('1', '0', true, false)
   const settled = await layout()
   expect(settled!.edgeTopShown).toBe(true)
   expect(settled!.edgeBottomShown).toBe(false)
@@ -1360,6 +1362,11 @@ test('未保存离开用页内对话框', async ({ page }) => {
     await expect(title).toHaveValue('e2e-leave-hold')
     await title.fill(original)
     await expect(page.locator('.ship-save-chip')).toHaveText('已保存')
+    // 等恢复后的标题真正写回服务端，避免下一篇用例读到上一轮的临时标题。
+    await expect.poll(async () => {
+      const response = await page.request.get('/api/articles/01')
+      return (await response.json() as { title?: string }).title
+    }).toBe(original)
   } finally {
     await cleanupStagedArticle(page, other)
   }

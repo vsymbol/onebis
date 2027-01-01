@@ -2688,7 +2688,7 @@ html[data-shell='desktop'] .desk-titlebar-drag {
 .home-platform-card[data-empty] { background: var(--color-home-empty); }
 .home-platform-card[data-empty] .home-platform-icon { background: transparent; }
 .home-platform-card[data-empty] .home-platform-icon .channel-mark { opacity: 0.32; filter: grayscale(1); }
-.home-platform-card[data-empty] .home-platform-name { color: var(--color-faint); font-weight: var(--font-weight-medium); }
+.home-platform-card[data-empty] .home-platform-name { color: var(--color-muted); font-weight: var(--font-weight-medium); }
 .home-platform-card:focus-visible { outline: none; box-shadow: inset 0 0 0 calc(--spacing(0.5) + 1px) var(--color-accent); }
 
 @media (hover: hover) and (pointer: fine) {
