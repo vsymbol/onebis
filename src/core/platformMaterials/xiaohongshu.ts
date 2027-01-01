@@ -13,6 +13,7 @@ export const xiaohongshu: PlatformMaterial = {
   rules: `## 发布规格
 
 - 笔记标题上限 20 个字符、正文上限 1000 个字符、图文笔记图片 1–18 张；视频笔记仅支持 1 个视频（最终以发布页为准）。[^4]
+- 图文笔记首图即封面，小红书电商学习中心的笔记课程建议封面图片比例为 3:4，同篇图片尺寸保持一致。[^11]
 - 短视频笔记发布时必须从 6 类内容标注中选择一项：含有虚构演绎内容、含有 AI 生成内容、含有营销信息、内容为转载、内容为个人观点或无需标注。[^7]
 - 发布 AI 内容时，可在发布页「笔记内容声明」勾选「笔记含 AI 合成内容」；发现 AI 造假可通过笔记分享或举报入口提交。[^8]
 - 商业合作笔记需通过蒲公英平台报备并按规范标注。[^3]
@@ -47,7 +48,8 @@ export const xiaohongshu: PlatformMaterial = {
 [^7]: [中央网信办：规范短视频内容标注答记者问](https://www.cac.gov.cn/2026-05/12/c_1780328273108117.htm)
 [^8]: [小红书公布 AI 治理主张（财经网微博，2026-04-27）](https://m.weibo.cn/detail/5292349371975123)
 [^9]: [蒲公英帮助中心：博主入驻要求](https://pgy.xiaohongshu.com/help/detail?id=22aa451e5f92647735efb60001b704d2&userType=6)
-[^10]: [小红书专业号：专业号认证说明](https://school.xiaohongshu.com/rule/detail/5d3f28ef94d8a856d0731e58/5d9f1d2f0fa81e728301b310)`,
+[^10]: [小红书专业号：专业号认证说明](https://school.xiaohongshu.com/rule/detail/5d3f28ef94d8a856d0731e58/5d9f1d2f0fa81e728301b310)
+[^11]: [小红书电商学习中心：商品笔记怎样发才能获得更多流量](https://school.xiaohongshu.com/lesson/649f37c58a4b3609e57e4641)`,
   templates: [
     {
       id: 'question-answer-note',

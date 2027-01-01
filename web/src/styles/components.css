@@ -2912,6 +2912,116 @@ html[data-shell='desktop'] .desk-titlebar-drag {
   white-space: nowrap;
 }
 
+.platform-login-actions {
+  display: flex;
+  align-items: center;
+  gap: --spacing(2);
+}
+
+.platform-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: --spacing(3);
+}
+
+.platform-login-provider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: --spacing(2);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.platform-login-steps {
+  display: flex;
+  flex-direction: column;
+  gap: --spacing(1.5);
+  margin: 0;
+  padding-left: --spacing(5);
+  color: var(--color-ink-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-code);
+}
+
+.platform-login-command {
+  display: block;
+  margin-top: --spacing(1);
+  padding: --spacing(2);
+  border-radius: var(--radius-track);
+  background: var(--color-fill);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-form);
+  overflow-wrap: anywhere;
+}
+
+.platform-login-field {
+  display: flex;
+  flex-direction: column;
+  gap: --spacing(1.5);
+  color: var(--color-ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.platform-login-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  line-height: var(--leading-form);
+}
+
+.sspai-transfer-text {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+
+.sspai-transfer-note {
+  margin: --spacing(2) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-code);
+}
+
+.sspai-transfer-progress {
+  height: --spacing(1.5);
+  margin-top: --spacing(3);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-fill);
+}
+
+.sspai-transfer-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width var(--duration-exp-fast) var(--ease-exp-fast);
+}
+
+.sspai-transfer-result {
+  display: flex;
+  align-items: center;
+  gap: --spacing(2);
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+
+.sspai-transfer-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  overflow-wrap: anywhere;
+}
+
 .platform-picker {
   display: flex;
   flex: 1;
@@ -3180,6 +3290,10 @@ html[data-shell='desktop'] .desk-titlebar-drag {
 
   .settings-row__control {
     display: flex;
+  }
+
+  .platform-login-actions {
+    flex-wrap: wrap;
   }
 
   .settings-path-form {
@@ -4486,16 +4600,17 @@ p.doc-trail {
   white-space: nowrap;
 }
 
-/* 字段类型名下面一行是当前数量 / 上限；右对齐贴着同一条竖线，超出上限标红加粗。 */
+/* 字段类型名下面一行是当前数量 / 上限或规格提示：比 12 像素半粗的块名再低一档（11 像素常规、次级浅墨），右对齐贴着同一条竖线；规格提示可用换行分成两行。 */
 .body-card-name > span.body-stats.muted {
   max-width: none;
   margin-top: --spacing(0.5);
   overflow: visible;
   color: var(--color-muted);
-  font-weight: var(--font-weight-regular);
+  font-weight: var(--font-weight-normal);
   font-variant-numeric: tabular-nums;
   text-overflow: clip;
-  white-space: nowrap;
+  text-align: right;
+  white-space: pre;
 }
 
 .body-card-name > span.body-stats.ship-count-over {
@@ -5039,7 +5154,8 @@ button.body-issue {
 
 .body-stats {
   margin: --spacing(1) 0 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs--line-height);
 }
 
 /* 字数超出上限标红并加粗（不只靠颜色） */
@@ -5273,7 +5389,8 @@ button.body-issue {
 .publish-info-row-count {
   flex: none;
   color: var(--color-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs--line-height);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

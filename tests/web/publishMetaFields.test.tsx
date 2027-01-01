@@ -3,21 +3,19 @@ import { useState } from 'react'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import { PublishMetaFields } from '../../web/src/components/PublishMetaFields.tsx'
+import { PublishCoverField, PublishMetaFields } from '../../web/src/components/PublishMetaFields.tsx'
 import { metaOf, type PublishMetaShot } from '../../web/src/lib/publishMeta.ts'
 import { renderWithProviders } from './helpers/render.tsx'
 
 function Harness({ line, initial, onSave }: { line: string; initial?: Partial<PublishMetaShot>; onSave?: () => void }) {
   const [meta, setMeta] = useState<PublishMetaShot>(() => metaOf(initial))
+  const onChange = (next: PublishMetaShot | ((current: PublishMetaShot) => PublishMetaShot)) =>
+    setMeta((current) => (typeof next === 'function' ? next(current) : next))
   return (
     <div className="body-edit">
-      <PublishMetaFields
-        line={line}
-        id="doc-1"
-        meta={meta}
-        onChange={(next) => setMeta((current) => (typeof next === 'function' ? next(current) : next))}
-        onSave={onSave ?? (() => {})}
-      />
+      <PublishCoverField line={line} id="doc-1" meta={meta} onChange={onChange} onSave={onSave ?? (() => {})} />
+      <div data-testid="body-slot" />
+      <PublishMetaFields line={line} id="doc-1" meta={meta} onChange={onChange} onSave={onSave ?? (() => {})} />
       <output data-testid="meta">{JSON.stringify(meta)}</output>
     </div>
   )
@@ -27,20 +25,36 @@ function currentMeta(): PublishMetaShot {
   return JSON.parse(screen.getByTestId('meta').textContent ?? '{}') as PublishMetaShot
 }
 
-test('摘要和封面按固定顺序排在发布信息前，设置组用一张白卡', () => {
+test('封面框按平台声明比例显示，并在封面名下方提示建议尺寸', () => {
+  const sspai = renderWithProviders(<Harness line="sspai" initial={{ coverFile: 'cover.png' }} />)
+  const sspaiFrame = sspai.container.querySelector('.image-frame') as HTMLElement
+  expect(sspaiFrame.style.aspectRatio).toBe('4 / 3')
+  expect(sspai.container.querySelector('.body-card-figure .body-stats')?.textContent).toBe('4:3\n1600×1200')
+  sspai.unmount()
+
+  const juejin = renderWithProviders(<Harness line="juejin" initial={{ coverFile: 'cover.png' }} />)
+  const juejinFrame = juejin.container.querySelector('.image-frame') as HTMLElement
+  expect(juejinFrame.style.aspectRatio).toBe('16 / 9')
+  expect(juejin.container.querySelector('.body-card-figure .body-stats')?.textContent).toBe('16:9\n1303×734')
+})
+
+test('封面排在标题后、正文前；摘要在正文后，设置组用一张白卡', () => {
   const { container } = renderWithProviders(<Harness line="sspai" initial={{ declaration: 'direct-interest' }} />)
   expect(container.querySelector('select')).toBeNull()
 
   const summary = screen.getByLabelText('摘要')
+  const bodySlot = screen.getByTestId('body-slot')
   const cover = container.querySelector('[data-edit="head.cover"]')!
   const coverNote = cover.closest('.image-field')?.querySelector('.image-field-note button.field-row')
   expect(coverNote?.textContent).toContain('生图说明')
   expect(coverNote?.textContent).not.toContain('封面 · ')
   const heading = screen.getByRole('heading', { name: '发布信息' })
-  expect(summary.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(cover.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(cover.compareDocumentPosition(bodySlot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(bodySlot.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(summary.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   const section = heading.closest('section')!
+  expect(section.getAttribute('data-edit')).toBe('field.meta')
   const card = section.querySelector('.publish-info-card')!
   expect(heading.parentElement).toBe(section)
   expect(heading.nextElementSibling).toBe(card)

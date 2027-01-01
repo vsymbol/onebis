@@ -135,6 +135,20 @@ test('封面图文件名不合法则抛错', () => {
     )).toThrow(/cover.art/)
 })
 
+test('封面图文件名沿用统一素材规则，允许中文和空格', () => {
+  const a = parseArticle(
+    `{
+"id": "07",
+"title": "标题",
+"status": "draft",
+"cover": { "art": "封面 01.webp" },
+"blocks": [{ "type": "paragraph", "text": "正文。" }]
+}`,
+    '07.json',
+  )
+  expect(a.cover?.art).toBe('封面 01.webp')
+})
+
 test('没有文头则抛错', () => {
     expect(() => parseArticle('只有正文', 'x.json')).toThrow(/文头/)
 })

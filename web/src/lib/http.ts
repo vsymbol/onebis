@@ -63,15 +63,21 @@ async function errorFrom(response: Response, fallback: string): Promise<ApiError
   return new ApiError(message, response.status, revision)
 }
 
-export async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function sendJson<T>(method: 'POST' | 'PATCH' | 'PUT', url: string, body: unknown, fallback: ApiMessageKey): Promise<T> {
   const r = await studioFetch(url, {
-    method: 'POST',
+    method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!r.ok) throw await errorFrom(r, failText('saveFailed'))
+  if (!r.ok) throw await errorFrom(r, failText(fallback))
   return r.json() as Promise<T>
 }
+
+export const postJson = <T>(url: string, body: unknown) => sendJson<T>('POST', url, body, 'saveFailed')
+
+export const patchJson = <T>(url: string, patch: unknown) => sendJson<T>('PATCH', url, patch, 'saveFailed')
+
+const putJson = <T>(url: string, body: unknown) => sendJson<T>('PUT', url, body, 'saveFailed')
 
 export async function deleteJson<T>(url: string): Promise<T> {
   const r = await studioFetch(url, { method: 'DELETE' })
@@ -106,14 +112,20 @@ export async function deletePiece(api: string, id: string): Promise<void> {
   if (!r.ok) throw await errorFrom(r, failText('deleteFailed'))
 }
 
-export async function patchJson<T>(url: string, patch: unknown): Promise<T> {
-  const r = await studioFetch(url, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(patch),
-  })
-  if (!r.ok) throw await errorFrom(r, failText('saveFailed'))
-  return r.json() as Promise<T>
+export function loadSspaiLogin() {
+  return getJson<{ connected: boolean }>('/api/platform-logins/sspai')
+}
+
+export function connectSspai(token: string) {
+  return putJson<{ connected: boolean }>('/api/platform-logins/sspai', { token })
+}
+
+export function disconnectSspai() {
+  return deleteJson<{ connected: boolean }>('/api/platform-logins/sspai')
+}
+
+export function uploadSspaiImage(input: { filename: string; contentType: string; dataBase64: string }) {
+  return postJson<{ url: string }>('/api/platform-logins/sspai/images', input)
 }
 
 export type { StudioLine }

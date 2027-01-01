@@ -6,10 +6,15 @@ function anchorHit(root: HTMLElement, anchor: string): HTMLElement | null {
   return root.querySelector<HTMLElement>(`[data-edit="${CSS.escape(anchor)}"]`)
 }
 
+/** 锚点所在的整张卡片：正文块卡或发布信息白卡。 */
+export function anchorCard(node: HTMLElement): HTMLElement {
+  return node.closest<HTMLElement>('.body-card, .publish-info') ?? node
+}
+
 /** 锚点在编辑区对应的整张卡片或字段节点；目录跳转与滚动轨道都只认这一处映射。 */
 export function anchorTarget(root: HTMLElement, anchor: string): HTMLElement | null {
   const hit = anchorHit(root, anchor)
-  return hit?.closest<HTMLElement>('.body-card') ?? hit
+  return hit ? anchorCard(hit) : null
 }
 
 /**

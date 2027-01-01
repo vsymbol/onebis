@@ -10,6 +10,7 @@ import {
   loadSettings,
   loadSkillFile,
   loadSkills,
+  loadSspaiLogin,
   type ManuscriptListPayload,
   type StudioLine,
 } from './http.ts'
@@ -66,6 +67,11 @@ export const skillsQuery = queryOptions({
 export const settingsQuery = queryOptions({
   queryKey: ['settings'],
   queryFn: loadSettings,
+})
+
+export const sspaiLoginQuery = queryOptions({
+  queryKey: ['platform-login', 'sspai'],
+  queryFn: loadSspaiLogin,
 })
 
 export function skillFileQuery(dir: string, relPath: string) {

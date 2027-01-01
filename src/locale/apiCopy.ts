@@ -43,6 +43,15 @@ const apiCopy = {
     remoteSecretMissing: '没有读到这条连接已保存的 API 密钥，请重新填写后再使用',
     keyringUnavailable:
       '系统钥匙串不可用，无法安全保存或读取 API 密钥，请检查系统钥匙串服务是否已解锁后重试',
+    platformCredentialUnavailable:
+      '系统钥匙串不可用，无法安全保存或读取登录凭证，请检查系统钥匙串服务是否已解锁后重试',
+    sspaiTokenRequired: '请粘贴少数派登录令牌，再重新连接',
+    sspaiLoginInvalid: '少数派登录令牌无效或已过期，请重新获取后再试',
+    sspaiLoginRequired: '请先在设置的「平台登录」里登录少数派',
+    sspaiImageInvalid: '配图数据无效，只支持 PNG 或 JPEG 格式',
+    sspaiImageTooLarge: '单张配图超过 5 MB 上限，请压缩后再试',
+    sspaiUnreachable: '无法连接少数派，请检查网络后重试',
+    sspaiUploadFailed: '少数派配图上传失败，请稍后重试',
     loadFailed: '加载失败，请重试',
     generateFailed: '生成失败，请重试',
     saveFailed: '保存失败，请重试',
@@ -152,6 +161,15 @@ const apiCopy = {
     remoteSecretMissing: 'The saved API key for this connection is unavailable. Enter the key again.',
     keyringUnavailable:
       'The system credential store is unavailable, so the API key cannot be saved or read securely. Check that the credential service is available and unlocked, then try again.',
+    platformCredentialUnavailable:
+      'The system credential store is unavailable, so the sign-in credential cannot be saved or read securely. Check that the credential service is available and unlocked, then try again.',
+    sspaiTokenRequired: 'Paste a sspai sign-in token, then connect again.',
+    sspaiLoginInvalid: 'The sspai sign-in token is invalid or expired. Get a new token and try again.',
+    sspaiLoginRequired: 'Sign in to sspai under Platform sign-in in Settings first.',
+    sspaiImageInvalid: 'The image data is invalid. Only PNG and JPEG are supported.',
+    sspaiImageTooLarge: 'Each image must be 5 MB or smaller. Compress it and try again.',
+    sspaiUnreachable: 'Could not reach sspai. Check your network and try again.',
+    sspaiUploadFailed: 'The image could not be uploaded to sspai. Try again later.',
     loadFailed: 'The model did not load. Try again.',
     generateFailed: 'Nothing was generated. Try again.',
     saveFailed: 'Couldn’t save. Try again.',

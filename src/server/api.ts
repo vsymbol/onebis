@@ -64,17 +64,14 @@ import {
 import { searchAll } from './search.ts'
 import { resolveExistingMediaAsset } from '../core/mediaAssets.ts'
 import { revealFile } from '../core/revealFile.ts'
-import { json, requestPath, type ApiRequest, type ApiResult } from '../http.ts'
-import { apiText, type ApiMessageKey } from '../locale/apiCopy.ts'
+import { apiError, json, readJsonBody, requestPath, type ApiRequest, type ApiResult } from '../http.ts'
+import { apiText } from '../locale/apiCopy.ts'
 import type { StudioLocale } from '../locale.ts'
 import { isLockBusy, withFileLock } from '../core/fileLock.ts'
-
-function fail(status: number, key: ApiMessageKey, locale: StudioLocale): ApiResult {
-  return json(status, { error: apiText(locale, key) })
-}
+import { handlePlatformLoginApi } from './platformLogins.ts'
 
 function removePiece(channel: string, id: string, locale: StudioLocale): ApiResult {
-  if (channel === 'wechat' && id === 'fixture') return fail(403, 'fixtureWrite', locale)
+  if (channel === 'wechat' && id === 'fixture') return apiError(403, 'fixtureWrite', locale)
   if (!(channel in LINE_OUTLETS) || !existsSync(itemDir(channel, id))) return json(404, { error: 'Not Found' })
   try {
     removeItemDirectory(channel, id)
@@ -192,16 +189,6 @@ function outboxDetail(item: OutboxItem) {
   return { ...outboxListItem(item), body: item.body, segments: item.segments, images: item.images, imageNotes: item.imageNotes, topics: item.topics, node: item.node, category: item.category, tags: item.tags, summary: item.summary, coverFile: item.coverFile, coverNote: item.coverNote, declaration: item.declaration, websiteUrl: item.websiteUrl, price: item.price, generated: item.generated, ...pipeline }
 }
 
-function readJsonBody(raw: string, locale: StudioLocale): { ok: true; body: Record<string, unknown> } | { ok: false; result: ApiResult } {
-  try {
-    const body = JSON.parse(raw) as unknown
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, result: fail(400, 'jsonInvalid', locale) }
-    return { ok: true, body: body as Record<string, unknown> }
-  } catch {
-    return { ok: false, result: fail(400, 'jsonInvalid', locale) }
-  }
-}
-
 function expectedRevision(body: Record<string, unknown>): string {
   return typeof body.expectedRevision === 'string' ? body.expectedRevision : ''
 }
@@ -255,7 +242,7 @@ function patchOutbox(line: OutboxLine, id: string, rawBody: string, locale: Stud
   const parsed = readJsonBody(rawBody, locale)
   if (!parsed.ok) return parsed.result
   const revision = expectedRevision(parsed.body)
-  if (!revision) return fail(400, 'revisionMissing', locale)
+  if (!revision) return apiError(400, 'revisionMissing', locale)
   const beforeReady = readinessOf(line, id)
   const result = saveOutboxItem(line, id, parsed.body as OutboxPatch, revision, locale)
   if (!result.ok) return failWrite(result)
@@ -331,7 +318,7 @@ function patchFilm(line: VideoLine, id: string, rawBody: string, locale: StudioL
   const parsed = readJsonBody(rawBody, locale)
   if (!parsed.ok) return parsed.result
   const revision = expectedRevision(parsed.body)
-  if (!revision) return fail(400, 'revisionMissing', locale)
+  if (!revision) return apiError(400, 'revisionMissing', locale)
   const beforeReady = readinessOf(line, id)
   const result = saveFilm(line, id, parsed.body, revision, locale)
   if (!result.ok) return failWrite(result)
@@ -375,9 +362,9 @@ function handleVideoApi(p: string, method: string, req: ApiRequest): ApiResult |
 function patchArticle(id: string, rawBody: string, locale: StudioLocale = 'zh'): ApiResult {
   const parsed = readJsonBody(rawBody, locale)
   if (!parsed.ok) return parsed.result
-  if (id === 'fixture') return fail(403, 'fixtureWrite', locale)
+  if (id === 'fixture') return apiError(403, 'fixtureWrite', locale)
   const revision = expectedRevision(parsed.body)
-  if (!revision) return fail(400, 'revisionMissing', locale)
+  if (!revision) return apiError(400, 'revisionMissing', locale)
   const beforeReady = readinessOf('wechat', id)
   const result = saveWechatArticle(id, parsed.body as ArticlePatch, revision, locale)
   if (!result.ok) return failWrite(result)
@@ -390,9 +377,9 @@ function changeStage(channel: string, id: string, rawBody: string, locale: Studi
   const parsed = readJsonBody(rawBody, locale)
   if (!parsed.ok) return parsed.result
   const stage = parsed.body.stage
-  if (!isStage(stage)) return fail(400, 'stageInvalid', locale)
+  if (!isStage(stage)) return apiError(400, 'stageInvalid', locale)
   const revision = expectedRevision(parsed.body)
-  if (!revision) return fail(400, 'revisionMissing', locale)
+  if (!revision) return apiError(400, 'revisionMissing', locale)
   const current = getAdapter(channel)?.get(id)
   if (!current) return json(404, { error: 'Not Found' })
   const beforeReady = current.readiness.exportReady
@@ -443,7 +430,7 @@ function artifactRoute(
     if (method !== 'GET') return json(405, { error: 'Method Not Allowed' })
     return json(200, { artifacts: listArtifacts(channel, id) })
   }
-  if (!isArtifactKind(kind) || !name) return fail(400, 'artifactInvalid', locale)
+  if (!isArtifactKind(kind) || !name) return apiError(400, 'artifactInvalid', locale)
   if (method === 'GET') {
     const file = readArtifact(channel, id, kind, name)
     return file ? json(200, file) : json(404, { error: 'Not Found' })
@@ -452,13 +439,13 @@ function artifactRoute(
   const parsed = readJsonBody(rawBody, locale)
   if (!parsed.ok) return parsed.result
   const revision = expectedRevision(parsed.body)
-  if (!revision) return fail(400, 'revisionMissing', locale)
+  if (!revision) return apiError(400, 'revisionMissing', locale)
   const current = getAdapter(channel)?.get(id)
   if (!current || current.revision !== revision) {
     return json(409, { error: apiText(locale, 'revisionConflict'), revision: current?.revision })
   }
   const format = parsed.body.format === 'json' ? 'json' : parsed.body.format === 'md' ? 'md' : null
-  if (!format || typeof parsed.body.content !== 'string') return fail(400, 'artifactInvalid', locale)
+  if (!format || typeof parsed.body.content !== 'string') return apiError(400, 'artifactInvalid', locale)
   try {
     const saved = writeArtifact({ channel, id, kind, name: decodeURIComponent(name), format, content: parsed.body.content })
     emitStudioEvent({ type: 'artifact.saved', channel, id, kind, name: saved.name, source: 'desk', clientId: clientIdOf(parsed.body) })
@@ -476,14 +463,14 @@ function channelOfCreatePath(p: string): string | null {
 function manuscriptPayload(channel: string, id: string, locale: StudioLocale): ApiResult {
   if (channel === 'wechat') {
     const doc = loadWechatArticle(id)
-    return doc ? json(200, docPayload(doc)) : fail(500, 'createFailed', locale)
+    return doc ? json(200, docPayload(doc)) : apiError(500, 'createFailed', locale)
   }
   if (isVideoLine(channel)) {
     const film = readFilm(channel, id)
-    return film ? json(200, filmDetail(film)) : fail(500, 'createFailed', locale)
+    return film ? json(200, filmDetail(film)) : apiError(500, 'createFailed', locale)
   }
   const item = findOutbox(channel as OutboxLine, id)
-  return item ? json(200, outboxDetail(item)) : fail(500, 'createFailed', locale)
+  return item ? json(200, outboxDetail(item)) : apiError(500, 'createFailed', locale)
 }
 
 /** 稿单点新建。不是这条路径时返回 null，其余请求仍走 handleApi。 */
@@ -529,9 +516,9 @@ function patchAccountPyramid(line: StudioLine, rawBody: string, locale: StudioLo
   const parsed = readJsonBody(rawBody, locale)
   if (!parsed.ok) return parsed.result
   const normalized = normalizePyramidLayers(parsed.body.layers)
-  if (!normalized.ok) return fail(400, normalized.error, locale)
+  if (!normalized.ok) return apiError(400, normalized.error, locale)
   const saved = savePlatformPyramid(line, normalized.layers)
-  if (!saved.ok) return fail(404, saved.error, locale)
+  if (!saved.ok) return apiError(404, saved.error, locale)
   return accountPayload(line)
 }
 
@@ -556,19 +543,19 @@ function patchSettings(raw: string, locale: StudioLocale): ApiResult {
   const current = readSettings()
   const next = { ...current }
   if ('contentRoot' in parsed.body) {
-    if (process.env.STUDIO_CONTENT_ROOT?.trim()) return fail(409, 'contentRootEnvLocked', locale)
+    if (process.env.STUDIO_CONTENT_ROOT?.trim()) return apiError(409, 'contentRootEnvLocked', locale)
     const checked = checkContentRoot(typeof parsed.body.contentRoot === 'string' ? parsed.body.contentRoot : '')
-    if (!checked.ok) return fail(400, checked.error, locale)
+    if (!checked.ok) return apiError(400, checked.error, locale)
     next.contentRoot = checked.path
   }
   if ('platformRail' in parsed.body) {
-    if (!isPlatformRail(parsed.body.platformRail)) return fail(400, 'badRequest', locale)
+    if (!isPlatformRail(parsed.body.platformRail)) return apiError(400, 'badRequest', locale)
     next.platformRail = parsed.body.platformRail
   }
   try {
     writeSettings(next)
   } catch {
-    return fail(500, 'settingsSaveFailed', locale)
+    return apiError(500, 'settingsSaveFailed', locale)
   }
   return json(200, settingsPayload())
 }
@@ -588,6 +575,8 @@ function manuscriptLockKey(p: string, method: string): string | null {
 
 /** Desk 的稿件写入口与 MCP 使用同一个跨进程锁名。 */
 export async function handleDeskApi(u: URL, req: ApiRequest = {}): Promise<ApiResult | null> {
+  const platform = await handlePlatformLoginApi(u, req)
+  if (platform) return platform
   const method = (req.method ?? 'GET').toUpperCase()
   const key = manuscriptLockKey(requestPath(u), method)
   if (!key) return handleApi(u, req)
@@ -612,9 +601,9 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
   }
   if (p === '/api/browse' && method === 'GET') {
     const dir = u.searchParams.get('path')?.trim() ?? ''
-    if (!dir) return fail(400, 'browsePathAbsolute', locale)
+    if (!dir) return apiError(400, 'browsePathAbsolute', locale)
     const result = browseDirectory(dir)
-    if (!result.ok) return fail(400, result.error, locale)
+    if (!result.ok) return apiError(400, result.error, locale)
     return json(200, { entries: result.entries })
   }
   if (p === '/api/reveal-file' && method === 'POST') {
@@ -623,9 +612,9 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
     const channel = typeof parsed.body.channel === 'string' ? parsed.body.channel.trim() : ''
     const id = typeof parsed.body.id === 'string' ? parsed.body.id.trim() : ''
     const file = typeof parsed.body.file === 'string' ? parsed.body.file.trim() : ''
-    if (!channel || !id || !file) return fail(400, 'badRequest', locale)
+    if (!channel || !id || !file) return apiError(400, 'badRequest', locale)
     const asset = resolveExistingMediaAsset(channel, id, file)
-    if (!asset) return fail(404, 'imageUnreadable', locale)
+    if (!asset) return apiError(404, 'imageUnreadable', locale)
     revealFile(asset.abs)
     return json(200, { ok: true })
   }
@@ -636,7 +625,7 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
       const beforeRaw = u.searchParams.get('before')
       const before = beforeRaw == null || beforeRaw === '' ? undefined : Number(beforeRaw)
       const limitRaw = Number(u.searchParams.get('limit') ?? 20)
-      if (!channel || !id || (before != null && !Number.isFinite(before))) return fail(400, 'badRequest', locale)
+      if (!channel || !id || (before != null && !Number.isFinite(before))) return apiError(400, 'badRequest', locale)
       const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.floor(limitRaw), 1), 50) : 20
       return json(200, readActivityPage(channel, id, before, limit))
     }
@@ -646,7 +635,7 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
       const channel = typeof parsed.body.channel === 'string' ? parsed.body.channel.trim() : ''
       const id = typeof parsed.body.id === 'string' ? parsed.body.id.trim() : ''
       const type = typeof parsed.body.type === 'string' ? parsed.body.type : ''
-      if (!channel || !id || type !== 'copied') return fail(400, 'badRequest', locale)
+      if (!channel || !id || type !== 'copied') return apiError(400, 'badRequest', locale)
       if (!getAdapter(channel)?.get(id)) return json(404, { error: 'Not Found' })
       emitStudioEvent({ type: 'copied', channel, id, source: 'desk', clientId: clientIdOf(parsed.body) })
       return json(200, { ok: true })
@@ -659,9 +648,9 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
   if (p === '/api/skills/file' && method === 'GET') {
     const dir = u.searchParams.get('dir')?.trim() ?? ''
     const relPath = u.searchParams.get('path')?.trim() ?? ''
-    if (!dir || !relPath) return fail(400, 'badRequest', locale)
+    if (!dir || !relPath) return apiError(400, 'badRequest', locale)
     const file = readSkillFile(dir, relPath)
-    if (!file.ok) return fail(404, 'skillNotFound', locale)
+    if (!file.ok) return apiError(404, 'skillNotFound', locale)
     return json(200, { path: file.path, text: file.text, truncated: file.truncated })
   }
   if (p === '/api/skills/toggle' && method === 'POST') {
@@ -669,10 +658,10 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
     if (!parsed.ok) return parsed.result
     const dir = typeof parsed.body.dir === 'string' ? parsed.body.dir.trim() : ''
     const enabled = parsed.body.enabled
-    if (!dir || typeof enabled !== 'boolean') return fail(400, 'badRequest', locale)
+    if (!dir || typeof enabled !== 'boolean') return apiError(400, 'badRequest', locale)
     const updated = setSkillEnabled(dir, enabled)
     if (!updated.ok) {
-      return updated.code === 'broken' ? fail(409, 'skillBroken', locale) : fail(404, 'skillNotFound', locale)
+      return updated.code === 'broken' ? apiError(409, 'skillBroken', locale) : apiError(404, 'skillNotFound', locale)
     }
     return json(200, updated.overview)
   }
@@ -683,13 +672,13 @@ export function handleApi(u: URL, req: ApiRequest = {}): ApiResult | null {
     const agent = parsed.body.agent
     const linked = parsed.body.linked
     if (!dir || !isSkillAgentId(agent) || typeof linked !== 'boolean') {
-      return fail(400, 'badRequest', locale)
+      return apiError(400, 'badRequest', locale)
     }
     const updated = setSkillAgentLink(dir, agent, linked)
     if (!updated.ok) {
-      if (updated.code === 'broken') return fail(409, 'skillBroken', locale)
-      if (updated.code === 'occupied') return fail(409, 'skillTargetOccupied', locale)
-      return fail(404, 'skillNotFound', locale)
+      if (updated.code === 'broken') return apiError(409, 'skillBroken', locale)
+      if (updated.code === 'occupied') return apiError(409, 'skillTargetOccupied', locale)
+      return apiError(404, 'skillNotFound', locale)
     }
     return json(200, updated.overview)
   }

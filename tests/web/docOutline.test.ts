@@ -6,6 +6,7 @@ import { act, fireEvent, renderHook } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { RefObject } from 'react'
 import { scrollTargetToStart, scrollToAnchor } from '../../web/src/lib/anchorScroll.ts'
+import { focusEdit } from '../../web/src/editor/previewSync.ts'
 import { useDocOutlineSpy } from '../../web/src/desk/useDocOutline.ts'
 
 const rootDir = dirname(fileURLToPath(import.meta.url))
@@ -30,7 +31,7 @@ function box(top: number, height: number): DOMRect {
   return { top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect
 }
 
-function makeScroller() {
+function makeScroller(offsets: Record<string, number> = OFFSETS) {
   document.body.innerHTML = ''
   const root = document.createElement('div')
   root.className = 'ship-scroll'
@@ -41,7 +42,7 @@ function makeScroller() {
     const top = typeof options === 'number' ? options : options.top ?? 0
     root.scrollTop = Math.min(MAX_SCROLL, Math.max(0, Math.round(top)))
   }) as typeof root.scrollTo
-  for (const [anchor, offset] of Object.entries(OFFSETS)) {
+  for (const [anchor, offset] of Object.entries(offsets)) {
     const card = document.createElement('section')
     card.className = 'body-card'
     card.getBoundingClientRect = () => box(ROOT_TOP + offset - root.scrollTop, 100)
@@ -156,6 +157,58 @@ test('scrollToAnchor 把卡片顶到容器上沿并遵守 scroll-padding，找�
   plain.scrollTo = direct as unknown as typeof plain.scrollTo
   scrollTargetToStart(plain, target, 'smooth')
   expect(direct).toHaveBeenCalledWith({ top: 10 + 80 - 20, behavior: 'smooth' })
+})
+
+test('聚焦发布信息分组内的字段行时高亮归到分组，精确锚点优先', () => {
+  const offsets = { 'head.title': 0, 'field.meta.summary': 300, 'field.meta': 600, 'field.ship': 1000 }
+  const root = makeScroller(offsets)
+  const sections = Object.keys(offsets).map((anchor, index) => ({ anchor, title: `第 ${index + 1} 节` }))
+  const scrollRef: RefObject<HTMLElement | null> = { current: root }
+  const onChange = vi.fn()
+  const { rerender, unmount } = renderHook(
+    ({ focus }) => useDocOutlineSpy({ sections, scrollRef, focus, onChange }),
+    { initialProps: { focus: '' } },
+  )
+  onChange.mockClear()
+
+  rerender({ focus: 'field.meta.tags' })
+  expect(onChange).toHaveBeenLastCalledWith('field.meta')
+  rerender({ focus: 'field.meta.summary' })
+  expect(onChange).toHaveBeenLastCalledWith('field.meta.summary')
+  unmount()
+})
+
+test('滚动与聚焦跳转把发布信息白卡内的字段行归到整张白卡', () => {
+  const root = document.createElement('div')
+  root.className = 'ship-scroll'
+  root.scrollTop = 20
+  root.getBoundingClientRect = () => box(40, 800)
+  const card = document.createElement('section')
+  card.className = 'publish-info'
+  card.getBoundingClientRect = () => box(300, 220)
+  const row = document.createElement('div')
+  row.dataset.edit = 'field.meta.tags'
+  row.getBoundingClientRect = () => box(360, 32)
+  const input = document.createElement('input')
+  input.getBoundingClientRect = () => box(360, 32)
+  row.append(input)
+  card.append(row)
+  root.append(card)
+  document.body.append(root)
+  const scrollTo = vi.fn()
+  root.scrollTo = scrollTo as unknown as typeof root.scrollTo
+  const computed = window.getComputedStyle
+  window.getComputedStyle = (() => ({ scrollPaddingTop: '16px' }) as CSSStyleDeclaration) as typeof window.getComputedStyle
+  try {
+    expect(scrollToAnchor(root, 'field.meta.tags', 'auto')).toBe(true)
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 20 + 300 - 40 - 16, behavior: 'auto' })
+    scrollTo.mockClear()
+    focusEdit(root, 'field.meta.tags')
+    expect(document.activeElement).toBe(input)
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 20 + 300 - 40 - 16, behavior: 'auto' })
+  } finally {
+    window.getComputedStyle = computed
+  }
 })
 
 test('正文栏的裁切容器使用 clip，顶部锚点跳转统一走容器级滚动', () => {

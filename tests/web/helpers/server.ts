@@ -6,6 +6,7 @@ export const server = setupServer(
   http.get('/api/activity', () =>
     HttpResponse.json({ rows: [], nextBefore: null }),
   ),
+  http.post('/api/activity', () => HttpResponse.json({ ok: true })),
   http.get('/api/account/:line', () =>
     HttpResponse.json({
       line: '',
@@ -16,4 +17,5 @@ export const server = setupServer(
       avatarUrl: '',
     }),
   ),
+  http.get('/api/platform-logins/sspai', () => HttpResponse.json({ connected: false })),
 )

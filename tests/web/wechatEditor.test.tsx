@@ -138,20 +138,23 @@ afterEach(() => {
   resetRevisionStoreForTests()
 })
 
-test('公众号按标题、正文、摘要、封面、原文链接、发布记录排，字数统计沉到底部状态栏', async () => {
+test('公众号按标题、封面、正文、摘要、原文链接、发布记录排，字数统计沉到底部状态栏', async () => {
   renderWithProviders(editor(articleFixture()))
 
   const title = (await screen.findByLabelText('标题')) as HTMLElement
   const body = await bodyField()
   const digest = screen.getByLabelText('摘要')
   const cover = document.querySelector('[data-edit="head.cover"]')!
+  expect(cover.closest('.body-card')?.querySelector('.body-stats')?.textContent).toBe('2.35:1\n900×383')
+  expect((cover.closest('.image-field') as HTMLElement).style.getPropertyValue('--image-ratio')).toBe('2.35 / 1')
   const source = screen.getByLabelText('原文链接')
   const sourceRow = source.closest('.publish-info-row')
   expect(sourceRow?.querySelector('.publish-info-row-label')?.textContent).toBe('原文链接')
   expect(screen.getByRole('heading', { name: '发布信息' }).closest('section')?.querySelector('.publish-info-card')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '发布信息' }).closest('section')?.getAttribute('data-edit')).toBe('field.meta')
   expect(document.querySelector('.publish-info-single')).toBeNull()
   const ship = document.querySelector('[data-edit="field.ship"]')!
-  for (const [before, after] of [[title, body], [body, digest], [digest, cover], [cover, source], [source, ship]] as const) {
+  for (const [before, after] of [[title, cover], [cover, body], [body, digest], [digest, source], [source, ship]] as const) {
     expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
 

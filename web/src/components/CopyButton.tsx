@@ -3,7 +3,7 @@ import { DESK_MARK } from './deskMarks.tsx'
 import { useCopy } from '../lib/locale.tsx'
 import { Button, type ButtonSize, type ButtonVariant } from '../ui/Button'
 import { Tip } from '../ui/Tooltip.tsx'
-import { notifyCopied, notifyCopyFailed } from '../lib/copyFeedback.ts'
+import { runCopyTask, type CopyResult } from '../lib/copyFeedback.ts'
 import { prefersReducedMotion } from '../lib/motion.ts'
 
 export function CopyButton({
@@ -27,7 +27,7 @@ export function CopyButton({
   /** 可见文案只有“复制”时，给读屏和悬停提示补全复制对象。 */
   ariaLabel?: string
   title?: string
-  onCopy: () => Promise<void>
+  onCopy: () => Promise<CopyResult>
 }) {
   const copy = useCopy()
   const [phase, setPhase] = useState<'idle' | 'working'>('idle')
@@ -45,18 +45,12 @@ export function CopyButton({
         if (event.target === event.currentTarget && shake > 0) setShake(0)
       }}
       onClick={() => {
-        void (async () => {
-          setPhase('working')
-          try {
-            await onCopy()
-            setPhase('idle')
-            notifyCopied()
-          } catch (error) {
-            setPhase('idle')
+        setPhase('working')
+        void runCopyTask(onCopy)
+          .catch(() => {
             if (!prefersReducedMotion()) setShake((n) => n + 1)
-            notifyCopyFailed(error)
-          }
-        })()
+          })
+          .finally(() => setPhase('idle'))
       }}
     >
       {phase === 'working' ? (

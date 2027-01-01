@@ -195,6 +195,14 @@ test('粘贴正文用占位，不带本机图片地址', () => {
   expect(renderBlocks(blocks)).toMatch(/wechat-article-images/)
 })
 
+test('少数派预上传配图后，Markdown 使用站内 CDN 地址并保留图注', () => {
+  const urls: Record<string, string> = { '01-web-vs-phone.svg': 'https://cdnfile.sspai.com/articles/one.jpg' }
+  const md = renderMarkdownBlocks(blocks, (file) => urls[file])
+  expect(md).toContain('![](https://cdnfile.sspai.com/articles/one.jpg)\n\n电脑关的是这一页。')
+  expect(md).not.toContain('【配图，粘贴后在此处上传】')
+  expect(renderMarkdownBlocks(blocks)).toContain('【配图，粘贴后在此处上传】电脑关的是这一页。')
+})
+
 test('整篇粘贴把配图嵌进正文，不留本机地址', () => {
   const html = renderBlocks(blocks)
   const out = embedArticleImages(html, [{ file: '01-web-vs-phone.svg', dataUrl: 'data:image/png;base64,xx' }])

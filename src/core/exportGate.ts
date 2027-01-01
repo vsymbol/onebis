@@ -1,7 +1,7 @@
 import { blocksText, type Block } from './blocks.ts'
 import type { StudioLocale } from '../locale.ts'
 import { apiText } from '../locale/apiCopy.ts'
-import { COVER_ART_FILE } from './assetNames.ts'
+import { isCoverAssetFileName } from './assetNames.ts'
 import { isExportableStage, type Stage } from './status.ts'
 import { publishContent, type PublishChannel, type PublishContentItem } from './publishSpec.ts'
 import { hasPublishField } from './platformContent.ts'
@@ -54,7 +54,7 @@ function videoReady(value: unknown, fileExists: (name: string) => boolean): bool
 function coverItem(cover: unknown, fileExists: (name: string) => boolean): ReadinessItem {
   if (!cover || typeof cover !== 'object' || Array.isArray(cover)) return { id: 'cover', done: false }
   const art = (cover as { art?: unknown }).art
-  if (typeof art !== 'string' || !COVER_ART_FILE.test(art)) return { id: 'cover', done: false }
+  if (typeof art !== 'string' || !isCoverAssetFileName(art)) return { id: 'cover', done: false }
   if (!fileExists(art)) return { id: 'cover', done: false, missing: [art] }
   return { id: 'cover', done: true }
 }

@@ -18,6 +18,7 @@ const EDITOR_SHELL_FILES = [
   'components/deskMarks.tsx',
   'components/PreviewToggle.tsx',
   'components/CopyButton.tsx',
+  'components/SspaiCopyDialog.tsx',
   'components/saveStatus.tsx',
   'components/StatusBadge.tsx',
   'components/FindBar.tsx',

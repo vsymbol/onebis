@@ -5,6 +5,7 @@ import { useCopy } from '../lib/locale.tsx'
 import { DIGEST_MAX } from '../../../src/core/digestLimit.ts'
 import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
 import { articleTextLength, renderStudioBlockEntries, type Block } from '../../../src/core/blocks.ts'
+import { coverHint, coverRatio } from '../../../src/core/platformContent.ts'
 import type { ImagePixelSize } from '../../../src/core/imageSize.ts'
 import { ArticleBodyFields, BodyCard } from '../pages/ArticleBodyFields'
 import { FieldCard } from './FieldCard.tsx'
@@ -161,7 +162,7 @@ export function WechatEditor({
   )
   const deferredDraft = useDeferredValue(draft)
   const outline = useMemo(
-    () => blockOutline(deferredDraft, copy, { digest: true, cover: true, ship: true }),
+    () => blockOutline(deferredDraft, copy, { cover: true, summary: true, summaryAnchor: HEAD_DIGEST, info: true, ship: true }),
     [deferredDraft, copy],
   )
   const [currentSection, setCurrentSection] = useState('')
@@ -295,6 +296,45 @@ export function WechatEditor({
                   />
                 </FieldCard>
               </BodyCard>
+              <BodyCard
+                name={copy.field.cover}
+                tone="figure"
+                lockReason={copy.headLock.cover}
+                count={coverHint('wechat')}
+              >
+                <FieldCard>
+                  <ImageField
+                    line="wechat"
+                    id={article.id}
+                    value={coverArt}
+                    src={coverSrc}
+                    accept={COVER_ACCEPT}
+                    ratio={coverRatio('wechat')}
+                    fit="cover"
+                    width={coverWidth}
+                    height={coverHeight}
+                    fetchPriority="high"
+                    dataEdit={HEAD_COVER}
+                    label={copy.platformField.label.cover}
+                    pickLabel={copy.platformField.uploadCover}
+                    note={meta.coverNote}
+                    busy={busy}
+                    onZoom={setZoomSrc}
+                    onImageSeek={() => seek(HEAD_COVER)}
+                    onNoteChange={(text) => applyMeta((current) => ({ ...current, coverNote: text }))}
+                    onNoteCommit={() => void saveNow()}
+                    onCopy={() => copyImageUrl(coverSrc, coverArt)}
+                    onUploaded={(file) => {
+                      applyDoc({ cover: { art: file }, focus: HEAD_COVER })
+                      void saveNow()
+                    }}
+                    onRemove={() => {
+                      applyDoc({ cover: null, focus: HEAD_COVER })
+                      void saveNow()
+                    }}
+                  />
+                </FieldCard>
+              </BodyCard>
               <ArticleBodyFields
                 line="wechat"
                 articleId={article.id}
@@ -355,41 +395,7 @@ export function WechatEditor({
                   />
                 </FieldCard>
               </BodyCard>
-              <BodyCard name={copy.field.cover} tone="figure" lockReason={copy.headLock.cover}>
-                <FieldCard>
-                  <ImageField
-                    line="wechat"
-                    id={article.id}
-                    value={coverArt}
-                    src={coverSrc}
-                    accept={COVER_ACCEPT}
-                    ratio="2.35 / 1"
-                    fit="cover"
-                    width={coverWidth}
-                    height={coverHeight}
-                    fetchPriority="high"
-                    dataEdit={HEAD_COVER}
-                    label={copy.platformField.label.cover}
-                    pickLabel={copy.platformField.uploadCover}
-                    note={meta.coverNote}
-                    busy={busy}
-                    onZoom={setZoomSrc}
-                    onImageSeek={() => seek(HEAD_COVER)}
-                    onNoteChange={(text) => applyMeta((current) => ({ ...current, coverNote: text }))}
-                    onNoteCommit={() => void saveNow()}
-                    onCopy={() => copyImageUrl(coverSrc, coverArt)}
-                    onUploaded={(file) => {
-                      applyDoc({ cover: { art: file }, focus: HEAD_COVER })
-                      void saveNow()
-                    }}
-                    onRemove={() => {
-                      applyDoc({ cover: null, focus: HEAD_COVER })
-                      void saveNow()
-                    }}
-                  />
-                </FieldCard>
-              </BodyCard>
-              <PublishInfoGroup id={`wechat-info-${article.id}`}>
+              <PublishInfoGroup id={`wechat-info-${article.id}`} dataEdit={FIELD_ANCHOR.meta}>
                 <PublishInfoRow label={copy.platformField.label.sourceUrl} htmlFor={`wechat-source-${article.id}`}>
                   <input
                     id={`wechat-source-${article.id}`}

@@ -13,24 +13,30 @@ export type PlatformFieldView = {
 
 const QUESTION_PLATFORMS = new Set(['zhihu'])
 
-type FieldGroup = 'presentation' | 'settings'
+type FieldGroup = 'cover' | 'summary' | 'settings'
 
-/** 摘要、封面固定排在正文之后；其余设置字段保持平台内容定义里的相对顺序。 */
+/** 封面放在标题后、正文前；摘要留在正文后；其余设置字段保持平台内容定义里的相对顺序。 */
 function fieldGroup(view: PlatformFieldView): FieldGroup {
-  return view.key === 'summary' || view.key === 'coverFile' ? 'presentation' : 'settings'
+  if (view.key === 'coverFile') return 'cover'
+  if (view.key === 'summary') return 'summary'
+  return 'settings'
 }
 
-export function groupedPlatformFields(fields: readonly PlatformFieldView[]): {
-  presentation: PlatformFieldView[]
+function groupedPlatformFields(fields: readonly PlatformFieldView[]): {
+  cover: PlatformFieldView[]
+  summary: PlatformFieldView[]
   settings: PlatformFieldView[]
 } {
   return {
-    presentation: [
-      ...fields.filter((field) => field.key === 'summary'),
-      ...fields.filter((field) => field.key === 'coverFile'),
-    ],
+    cover: fields.filter((field) => fieldGroup(field) === 'cover'),
+    summary: fields.filter((field) => fieldGroup(field) === 'summary'),
     settings: fields.filter((field) => fieldGroup(field) === 'settings'),
   }
+}
+
+/** 去掉管理标题后的平台字段分组，块稿编辑区与目录共用同一份划分。 */
+export function groupedPlatformMetaFields(line: string, copy: ReturnType<typeof useCopy>) {
+  return groupedPlatformFields(platformFields(line, copy).filter((field) => field.key !== 'title'))
 }
 
 export function titleLabel(line: string): FieldLabel {
@@ -39,7 +45,7 @@ export function titleLabel(line: string): FieldLabel {
   return 'title'
 }
 
-export function platformFields(line: string, copy: ReturnType<typeof useCopy>): PlatformFieldView[] {
+function platformFields(line: string, copy: ReturnType<typeof useCopy>): PlatformFieldView[] {
   const profile = platformContent(line)
   if (!profile) return []
   return profile.fields.flatMap((key): PlatformFieldView[] => {

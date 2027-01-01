@@ -6,15 +6,17 @@ import {
   useColorSchemePreference,
   type ColorSchemePreference,
 } from '../lib/colorScheme.ts'
-import { saveSettings, type SettingsPayload } from '../lib/http.ts'
+import { saveSettings, disconnectSspai, type SettingsPayload } from '../lib/http.ts'
 import { useCopy, useLocale, type LocalePreference } from '../lib/locale.tsx'
-import { queueQuery, settingsQuery } from '../lib/query.ts'
+import { queueQuery, settingsQuery, sspaiLoginQuery } from '../lib/query.ts'
 import { playSound, setSoundEnabled, useSoundEnabled } from '../lib/sound.ts'
 import { notify } from '../ui/Toast.tsx'
 import { PageError, PageLoading } from '../components/PageState.tsx'
 import { DirectoryPicker } from '../components/DirectoryPicker.tsx'
 import { queueCountFor, railItems } from '../lib/queueAttention.ts'
 import { PlatformRailDialog } from '../components/PlatformRailDialog.tsx'
+import { PlatformLoginDialog } from '../components/PlatformLoginDialog.tsx'
+import { ChannelMark } from '../components/channelMark.tsx'
 import type { PlatformRail } from '../../../src/core/manuscript.ts'
 import { Badge } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -74,12 +76,15 @@ export function SettingsPage() {
   const soundOn = useSoundEnabled()
   const settings = useQuery(settingsQuery)
   const queue = useQuery(queueQuery)
+  const sspaiLogin = useQuery(sspaiLoginQuery)
   const queryClient = useQueryClient()
   const [draftPath, setDraftPath] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
   const [railError, setRailError] = useState('')
+  const [platformError, setPlatformError] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [platformPickerOpen, setPlatformPickerOpen] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
 
   function apply(next: SettingsPayload) {
     queryClient.setQueryData(settingsQuery.queryKey, next)
@@ -118,6 +123,17 @@ export function SettingsPage() {
         )
       }
       setRailError(err instanceof Error ? err.message : copy.settings.platforms.saveFailed)
+    },
+  })
+
+  const logoutSspai = useMutation({
+    mutationFn: disconnectSspai,
+    onSuccess: (state) => {
+      queryClient.setQueryData(sspaiLoginQuery.queryKey, state)
+      setPlatformError('')
+    },
+    onError: (err) => {
+      setPlatformError(err instanceof Error ? err.message : copy.settings.platformLogin.logoutFailed)
     },
   })
 
@@ -289,6 +305,59 @@ export function SettingsPage() {
               onChange={(platformRail) => {
                 setRailError('')
                 saveRail.mutate(platformRail)
+              }}
+            />
+
+            <Section title={copy.settings.platformLogin.section}>
+              <div className="settings-row">
+                <div className="settings-row__text platform-entry">
+                  <ChannelMark channel="sspai" />
+                  <div>
+                    <h3 className="settings-row__title">{copy.settings.platformLogin.sspai}</h3>
+                    <p className="settings-row__desc">{copy.settings.platformLogin.description}</p>
+                  </div>
+                </div>
+                <div className="settings-row__control platform-login-actions">
+                  <Badge>
+                    {sspaiLogin.data?.connected
+                      ? copy.settings.platformLogin.connected
+                      : copy.settings.platformLogin.notConnected}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setPlatformError('')
+                      setLoginOpen(true)
+                    }}
+                  >
+                    {sspaiLogin.data?.connected ? copy.settings.platformLogin.reconnect : copy.settings.platformLogin.connect}
+                  </Button>
+                  {sspaiLogin.data?.connected ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={logoutSspai.isPending}
+                      onClick={() => {
+                        setPlatformError('')
+                        logoutSspai.mutate()
+                      }}
+                    >
+                      {logoutSspai.isPending ? copy.settings.platformLogin.loggingOut : copy.settings.platformLogin.logout}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              {platformError ? (
+                <p className="settings-form-error" role="alert">{platformError}</p>
+              ) : null}
+            </Section>
+
+            <PlatformLoginDialog
+              open={loginOpen}
+              onOpenChange={(open) => {
+                setLoginOpen(open)
+                if (!open) setPlatformError('')
               }}
             />
 

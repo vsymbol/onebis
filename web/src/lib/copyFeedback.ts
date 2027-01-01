@@ -22,11 +22,14 @@ export function notifyImageCopyFailed(): void {
   notify(copyOf(getLocale()).blockUi.notCopied, undefined, undefined, false)
 }
 
+/** 复制动作返回 handled 表示已经接管后续提示，不再弹出通用“已复制”。 */
+export type CopyResult = void | 'handled'
+
 /** 文本复制的唯一反馈出口。调用方负责捕获重新抛出的错误并恢复局部状态。 */
-export async function runCopyTask(task: () => void | Promise<void>): Promise<void> {
+export async function runCopyTask(task: () => CopyResult | Promise<CopyResult>): Promise<void> {
   try {
-    await task()
-    notifyCopied()
+    const result = await task()
+    if (result !== 'handled') notifyCopied()
   } catch (error) {
     notifyCopyFailed(error)
     throw error

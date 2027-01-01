@@ -14,6 +14,7 @@ import {
   postOutline,
   xiaohongshuOutline,
 } from '../../web/src/desk/outline.ts'
+import { outboxOutline, outboxView } from '../../web/src/desk/outboxView.ts'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const web = (file: string) => readFileSync(join(root, '../../web/src', file), 'utf8')
@@ -25,23 +26,65 @@ const blocks: Block[] = [
   { type: 'section', no: '02', title: '第二节' },
 ]
 
-test('公众号目录按标题、正文分节、摘要、封面、发布记录排', () => {
-  const outline = blockOutline(blocks, copyZh, { digest: true, cover: true, ship: true })
+test('公众号目录按标题、封面、正文分节、摘要、发布信息、发布记录排', () => {
+  const outline = blockOutline(blocks, copyZh, {
+    cover: true,
+    summary: true,
+    summaryAnchor: HEAD_DIGEST,
+    info: true,
+    ship: true,
+  })
   expect(outline.map((row) => row.anchor)).toEqual([
     HEAD_TITLE,
+    HEAD_COVER,
     '1',
     '3',
     HEAD_DIGEST,
-    HEAD_COVER,
+    FIELD_ANCHOR.meta,
     FIELD_ANCHOR.ship,
   ])
-  expect(outline[1]).toEqual({ anchor: '1', title: '第一节', no: '01' })
+  expect(outline[2]).toEqual({ anchor: '1', title: '第一节', no: '01' })
+  expect(outline.find((row) => row.anchor === FIELD_ANCHOR.meta)?.title).toBe(copyZh.platformField.infoGroup)
   expect(outline.at(-1)?.title).toBe(copyZh.ship.record)
 })
 
-test('知乎目录不带摘要和封面，仍有分节和发布记录', () => {
+test('长文稿目录未选摘要、封面和发布信息时只列标题、分节与发布记录', () => {
   const outline = blockOutline(blocks, copyZh, { ship: true })
   expect(outline.map((row) => row.anchor)).toEqual([HEAD_TITLE, '1', '3', FIELD_ANCHOR.ship])
+})
+
+test('少数派与掘金目录按稿面顺序列出封面、摘要和发布信息', () => {
+  for (const line of ['sspai', 'juejin'] as const) {
+    const outline = outboxOutline(outboxView(line, copyZh), blocks, copyZh)
+    expect(outline.map((row) => row.anchor), line).toEqual([
+      HEAD_TITLE,
+      HEAD_COVER,
+      '1',
+      '3',
+      `${FIELD_ANCHOR.meta}.summary`,
+      FIELD_ANCHOR.meta,
+      FIELD_ANCHOR.ship,
+    ])
+    expect(outline.find((row) => row.anchor === HEAD_COVER)?.title, line).toBe(copyZh.field.cover)
+    expect(outline.find((row) => row.anchor === `${FIELD_ANCHOR.meta}.summary`)?.title, line).toBe(copyZh.field.digest)
+    expect(outline.find((row) => row.anchor === FIELD_ANCHOR.meta)?.title, line).toBe(copyZh.platformField.infoGroup)
+  }
+})
+
+test('其余块稿平台按各自字段生成目录', () => {
+  const v2ex = outboxOutline(outboxView('v2ex', copyZh), blocks, copyZh)
+  expect(v2ex.map((row) => row.anchor)).toEqual([HEAD_TITLE, '1', '3', FIELD_ANCHOR.meta, FIELD_ANCHOR.ship])
+  const appinn = outboxOutline(outboxView('appinn', copyZh), blocks, copyZh)
+  expect(appinn.map((row) => row.anchor)).toEqual([
+    HEAD_TITLE,
+    '1',
+    '3',
+    `${FIELD_ANCHOR.meta}.summary`,
+    FIELD_ANCHOR.meta,
+    FIELD_ANCHOR.ship,
+  ])
+  const zhihu = outboxOutline(outboxView('zhihu', copyZh), blocks, copyZh)
+  expect(zhihu.map((row) => row.anchor)).toEqual([HEAD_TITLE, '1', '3', FIELD_ANCHOR.ship])
 })
 
 test('图文、动态和视频的目录按各自的稿面结构排', () => {

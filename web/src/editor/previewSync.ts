@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { PREVIEW_FAR_DISTANCE, previewRolesFor, type PreviewRole } from '../../../src/core/preview.ts'
-import { scrollTargetToStart } from '../lib/anchorScroll.ts'
+import { anchorCard, scrollTargetToStart } from '../lib/anchorScroll.ts'
 
 const PREVIEW_HOST = '.phone-body, .outbox-block-body, .phone, .preview-stage, .pane-preview'
 
@@ -1221,7 +1221,7 @@ export function focusEdit(root: HTMLElement, anchor: string) {
   // 先聚焦但不让浏览器自己滚，再把目标顶到滚动区上沿。
   // 目录高亮按 25% 横线判定，顶到上沿才不会落到上一节。
   focus.focus({ preventScroll: true })
-  const target = focus.closest<HTMLElement>('.body-card') ?? focus
+  const target = anchorCard(focus)
   scrollTargetToStart(scroller, target, 'auto')
 }
 

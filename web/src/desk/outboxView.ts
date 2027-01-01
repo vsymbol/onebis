@@ -4,6 +4,7 @@ import { imageLimits, isImageLine } from '../../../src/core/kindBase.ts'
 import { isBlockLine } from '../../../src/core/ship.ts'
 import { platformContent } from '../../../src/core/platformContent.ts'
 import type { StudioCopy } from '../lib/copy/index.ts'
+import { groupedPlatformMetaFields } from '../lib/platformFields.ts'
 import { blockOutline, postOutline, xiaohongshuOutline, type OutlineSection } from './outline.ts'
 
 /**
@@ -36,7 +37,14 @@ export function outboxView(line: OutboxLine, copy: StudioCopy): OutboxView {
   }
 }
 
-/** 块稿的目录直接从正文块生成，和知乎共用同一套分节规则。 */
+/** 块稿的目录随平台字段和正文块现算，和编辑区可见的字段、分节保持一致。 */
 export function outboxOutline(view: OutboxView, blocks: Block[], copy: StudioCopy): OutlineSection[] {
-  return view.outline ?? blockOutline(blocks, copy, { ship: true })
+  if (view.outline) return view.outline
+  const { cover, summary, settings } = groupedPlatformMetaFields(view.line, copy)
+  return blockOutline(blocks, copy, {
+    cover: cover.length > 0,
+    summary: summary.length > 0,
+    info: settings.length > 0,
+    ship: true,
+  })
 }

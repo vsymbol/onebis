@@ -22,6 +22,8 @@ test('设置页从侧栏进入，显示内容目录、外观和关于', async ({
   await expect(page.getByRole('heading', { name: '设置', level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: '内容目录', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '平台栏', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '平台登录', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /登录…$/ }).first()).toBeVisible()
   await expect(page.getByText('已显示 16/16')).toBeVisible()
   await expect(page.getByRole('button', { name: '选择平台…' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '外观与语言' })).toBeVisible()
@@ -51,6 +53,33 @@ test('设置页从侧栏进入，显示内容目录、外观和关于', async ({
   await expect(page.getByText('设置文件', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '目录内容' })).toBeVisible()
   await expect(page.locator('.settings-content-summary')).toBeVisible()
+})
+
+test('平台登录弹窗的“打开少数派写稿页”在新标签页打开少数派', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.context().route(/^https:\/\/sspai\.com\/write\/?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><title>sspai writing page</title><p>sspai</p>',
+    })
+  })
+  await page.goto('/settings', { waitUntil: 'domcontentloaded' })
+
+  await page.getByRole('button', { name: /登录…$/ }).first().click()
+  const dialog = page.getByRole('dialog', { name: '登录少数派' })
+  await expect(dialog).toBeVisible()
+  const link = dialog.getByRole('link', { name: '打开少数派写稿页' })
+
+  const popupPromise = page.waitForEvent('popup')
+  await link.click()
+  const popup = await popupPromise
+  await expect(popup).toHaveURL(/^https:\/\/sspai\.com\/write\/?$/)
+  await expect(popup).toHaveTitle('sspai writing page')
+  await popup.close()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toHaveCount(0)
 })
 
 test('窄屏下设置行上下排列，页面没有横向溢出', async ({ page }) => {

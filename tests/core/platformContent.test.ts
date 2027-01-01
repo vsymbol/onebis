@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { PLATFORM_CONTENT, composePublishText, formatTopicList, publicTitle } from '../../src/core/platformContent.ts'
+import { PLATFORM_CONTENT, composePublishText, coverHint, coverRatio, formatTopicList, platformContent, publicTitle } from '../../src/core/platformContent.ts'
 import { publishContent } from '../../src/core/publishSpec.ts'
 import { blankOutbox } from '../../src/core/saveOutbox.ts'
 import { outboxDirectory, parseOutbox } from '../../src/core/outbox.ts'
@@ -18,6 +18,18 @@ describe('平台发布内容清单', () => {
       expect(profile.previewScenes.length).toBeGreaterThan(0)
       expect(['public', 'question', 'internal']).toContain(profile.titleRole)
     }
+  })
+
+  test('封面比例与规格提示由同一份声明派生，未声明的平台用默认比例且不显示提示', () => {
+    expect(platformContent('sspai')?.cover).toEqual({ ratio: '4 / 3', pixels: '1600×1200' })
+    expect(coverRatio('sspai')).toBe('4 / 3')
+    expect(coverHint('sspai')).toBe('4:3\n1600×1200')
+    expect(coverRatio('juejin')).toBe('16 / 9')
+    expect(coverHint('juejin')).toBe('16:9\n1303×734')
+    expect(coverRatio('wechat')).toBe('2.35 / 1')
+    expect(coverHint('wechat')).toBe('2.35:1\n900×383')
+    expect(coverRatio('zhihu')).toBe('16 / 9')
+    expect(coverHint('zhihu')).toBeUndefined()
   })
 
   test('动态的管理名称不进入发布文本，知乎问题保留', () => {

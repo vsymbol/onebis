@@ -1039,7 +1039,7 @@ test('章节目录随滚动高亮当前节，文末显示全文统计', async ({
     const chapter2 = outline.getByRole('button', { name: /再写机制/ })
     await expect(chapter1).toHaveText('01先写代价')
     await expect(chapter2).toHaveText('02再写机制')
-    // 开头是标题和正文分节，摘要与封面排在正文之后，还没滚进任何章节
+    // 开头是标题、封面和正文分节，摘要与发布信息排在正文之后，还没滚进任何章节
     await expect(chapter1).not.toHaveClass(/is-current/)
     await expect(chapter2).not.toHaveClass(/is-current/)
     const scroll = page.locator('.ship-scroll')

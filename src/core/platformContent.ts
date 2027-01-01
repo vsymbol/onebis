@@ -40,12 +40,21 @@ export type PreviewScene =
   | 'share'
   | 'node-list'
 
+type CoverSpec = {
+  /** 封面上传框的 CSS aspect-ratio，例如 '4 / 3'。 */
+  ratio: string
+  /** 建议像素，例如 '1600×1200'。 */
+  pixels: string
+}
+
 export type PlatformContentProfile = {
   shape: ContentShape
   titleRole: TitleRole
   fields: readonly PublishField[]
   required: readonly PublishRequirement[]
   previewScenes: readonly PreviewScene[]
+  /** 封面规格；未声明时上传框按 16 / 9 显示，不显示规格提示。 */
+  cover?: CoverSpec
 }
 
 export const PLATFORM_CONTENT = {
@@ -55,6 +64,7 @@ export const PLATFORM_CONTENT = {
     fields: ['title', 'blocks', 'digest', 'sourceUrl', 'cover'],
     required: ['title', 'blocks', 'cover'],
     previewScenes: ['messages', 'home', 'body', 'share'],
+    cover: { ratio: '2.35 / 1', pixels: '900×383' },
   },
   xiaohongshu: {
     shape: 'note',
@@ -125,6 +135,7 @@ export const PLATFORM_CONTENT = {
     fields: ['title', 'blocks', 'coverFile', 'tags', 'summary', 'declaration'],
     required: ['title', 'blocks'],
     previewScenes: ['detail', 'feed'],
+    cover: { ratio: '4 / 3', pixels: '1600×1200' },
   },
   v2ex: {
     shape: 'article',
@@ -139,6 +150,7 @@ export const PLATFORM_CONTENT = {
     fields: ['title', 'blocks', 'category', 'tags', 'summary', 'coverFile'],
     required: ['title', 'blocks'],
     previewScenes: ['detail', 'feed'],
+    cover: { ratio: '16 / 9', pixels: '1303×734' },
   },
   appinn: {
     shape: 'article',
@@ -165,6 +177,19 @@ export const PLATFORM_CONTENT = {
 
 export function platformContent(channel: string): PlatformContentProfile | null {
   return (PLATFORM_CONTENT as Record<string, PlatformContentProfile>)[channel] ?? null
+}
+
+/** 未声明封面规格的平台沿用默认比例。 */
+const DEFAULT_COVER_RATIO = '16 / 9'
+
+export function coverRatio(channel: string): string {
+  return platformContent(channel)?.cover?.ratio ?? DEFAULT_COVER_RATIO
+}
+
+/** 封面名称下方的规格提示：比例和建议像素各占一行；未声明规格的平台不显示提示。 */
+export function coverHint(channel: string): string | undefined {
+  const cover = platformContent(channel)?.cover
+  return cover ? `${cover.ratio.replace(/\s*\/\s*/g, ':')}\n${cover.pixels}` : undefined
 }
 
 export function hasPublishField(channel: string, field: PublishField): boolean {

@@ -8,6 +8,7 @@ import { resetRevisionStoreForTests } from '../../web/src/lib/revisionStore.ts'
 import { OutboxDesk } from '../../web/src/pages/OutboxDesk.tsx'
 import { LINE_OUTLETS, mergeShip, type Ship } from '../../src/core/ship.ts'
 import { renderWithProviders } from './helpers/render.tsx'
+import { installRasterEnvironment } from './helpers/raster.ts'
 import { server } from './helpers/server.ts'
 
 type Doc = Record<string, unknown> & {
@@ -186,7 +187,7 @@ test('平台资料面板没打开时不取资料接口，打开后才请求', as
   await waitFor(() => expect(kitCalls).toBe(1))
 })
 
-test('文章稿按标题、正文、摘要、封面、发布信息、发布排，统计在底部状态栏', async () => {
+test('文章稿按标题、封面、正文、摘要、发布信息、发布排，目录同步，统计在底部状态栏', async () => {
   const user = userEvent.setup()
   const api = serveOutbox(
     'sspai',
@@ -212,9 +213,11 @@ test('文章稿按标题、正文、摘要、封面、发布信息、发布排�
   const heading = screen.getByRole('heading', { name: '发布信息' })
   const section = heading.closest('section')!
   const ship = document.querySelector('[data-edit="field.ship"]')!
-  for (const [before, after] of [[title, body], [body, summary], [summary, cover], [cover, section], [section, ship]] as const) {
+  for (const [before, after] of [[title, cover], [cover, body], [body, summary], [summary, section], [section, ship]] as const) {
     expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
+  expect([...document.querySelectorAll('.pick-outline-item')].map((item) => item.textContent?.trim())).toEqual(['标题', '封面', '摘要', '发布信息', '发布记录'])
+  expect(document.querySelector('.body-card-figure .body-stats')?.textContent).toBe('4:3\n1600×1200')
   expect([...section.querySelectorAll('.publish-info-row-label')].map((label) => label.textContent)).toEqual(['标签', '利益声明'])
   expect(document.querySelector('select')).toBeNull()
   expect(document.querySelector('.ship-head [data-body-stats]')).toBeNull()
@@ -416,4 +419,154 @@ test('即刻稿件台用片段编辑器添加、排序和删除内容片段后�
       { type: 'text', text: '片段一' },
     ]),
   )
+})
+
+function sspaiCopyDoc() {
+  return detailFixture({
+    id: 's1',
+    title: '少数派标题',
+    body: '',
+    images: [],
+    topics: [],
+    summary: '',
+    tags: [],
+    blocks: [
+      { type: 'paragraph', text: '正文一段。' },
+      { type: 'figure', file: '01-routes.jpg', caption: '第一张图', script: '' },
+      { type: 'paragraph', text: '正文二段。' },
+      { type: 'figure', file: '02-relations.jpg', caption: '第二张图', script: '' },
+      { type: 'figure', file: '01-routes.jpg', caption: '复用第一张图', script: '' },
+    ],
+    readiness: { ok: true, exportReady: true, items: [{ id: 'title', done: true }, { id: 'body', done: true }] },
+  })
+}
+
+function serveSspaiCopy({ connected, failOn }: { connected: boolean; failOn?: string }) {
+  const uploads: string[] = []
+  let failedOnce = false
+  server.use(
+    http.get('/api/platform-logins/sspai', () => HttpResponse.json({ connected })),
+    http.post('/api/platform-logins/sspai/images', async ({ request }) => {
+      const body = (await request.json()) as { filename: string; contentType: string; dataBase64: string }
+      uploads.push(body.filename)
+      if (failOn && body.filename.startsWith(failOn) && !failedOnce) {
+        failedOnce = true
+        return HttpResponse.json({ error: '少数派配图上传失败，请稍后重试' }, { status: 502 })
+      }
+      return HttpResponse.json({ url: `https://cdnfile.sspai.com/${uploads.length}-${body.filename}` })
+    }),
+  )
+  return uploads
+}
+
+async function clickCopyFull(user: ReturnType<typeof userEvent.setup>) {
+  const button = await screen.findByRole('button', { name: '复制全文' })
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+  await user.click(button)
+  return button
+}
+
+test('未连接少数派时复制全文直接保留占位版，不弹确认也不上传', async () => {
+  const user = userEvent.setup()
+  const env = installRasterEnvironment()
+  const uploads = serveSspaiCopy({ connected: false })
+  serveOutbox('sspai', sspaiCopyDoc())
+  try {
+    renderLine('sspai', 's1')
+    await clickCopyFull(user)
+    await waitFor(() => expect(env.copied()).toContain('【配图，粘贴后在此处上传】'))
+    expect(env.copied().match(/【配图，粘贴后在此处上传】/g)).toHaveLength(3)
+    expect(screen.queryByRole('dialog', { name: '传输配图并复制全文' })).toBeNull()
+    expect(uploads).toHaveLength(0)
+  } finally {
+    env.restore()
+  }
+})
+
+test('少数派复制全文先确认，取消不上传，失败后重试只补未成功的图片并复制带 CDN 地址的 Markdown', async () => {
+  const user = userEvent.setup()
+  const env = installRasterEnvironment()
+  const uploads = serveSspaiCopy({ connected: true, failOn: '02-relations.jpg' })
+  serveOutbox('sspai', sspaiCopyDoc())
+  try {
+    renderLine('sspai', 's1')
+    const copyButton = await clickCopyFull(user)
+    const confirm = await screen.findByRole('dialog', { name: '传输配图并复制全文' })
+    expect(confirm.textContent).toContain('将把 2 张配图先传到少数派')
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '传输配图并复制全文' })).toBeNull())
+    expect(env.copied()).toBe('')
+    expect(uploads).toHaveLength(0)
+
+    await user.click(copyButton)
+    const confirmAgain = await screen.findByRole('dialog', { name: '传输配图并复制全文' })
+    await user.click(within(confirmAgain).getByRole('button', { name: '开始传输' }))
+    const errorDialog = await screen.findByRole('dialog', { name: '传输未完成' }, { timeout: 5000 })
+    expect(errorDialog.textContent).toContain('少数派配图上传失败，请稍后重试')
+    expect(uploads).toEqual(['01-routes.jpg', '02-relations.jpg'])
+
+    await user.click(within(errorDialog).getByRole('button', { name: '重试' }))
+    const done = await screen.findByRole('dialog', { name: '传输完成' }, { timeout: 5000 })
+    expect(done.textContent).toContain('已上传 2 张配图')
+    expect(uploads).toEqual(['01-routes.jpg', '02-relations.jpg', '02-relations.jpg'])
+    const copied = env.copied()
+    expect(copied.match(/!\[\]\(https:\/\/cdnfile\.sspai\.com\//g)).toHaveLength(3)
+    expect(copied).toContain('https://cdnfile.sspai.com/1-01-routes.jpg')
+    expect(copied).toContain('https://cdnfile.sspai.com/3-02-relations.jpg')
+    expect(copied).toContain('第一张图')
+    expect(copied).toContain('第二张图')
+    expect(copied).toContain('复用第一张图')
+    expect(copied).not.toContain('【配图，粘贴后在此处上传】')
+    await user.click(within(done).getByRole('button', { name: '完成' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '传输完成' })).toBeNull())
+  } finally {
+    env.restore()
+  }
+})
+
+test('少数派配图上传失败时可以关闭弹窗并复制占位版', async () => {
+  const user = userEvent.setup()
+  const env = installRasterEnvironment()
+  serveSspaiCopy({ connected: true, failOn: '01-routes.jpg' })
+  serveOutbox('sspai', sspaiCopyDoc())
+  try {
+    renderLine('sspai', 's1')
+    await clickCopyFull(user)
+    const confirm = await screen.findByRole('dialog', { name: '传输配图并复制全文' })
+    await user.click(within(confirm).getByRole('button', { name: '开始传输' }))
+    const errorDialog = await screen.findByRole('dialog', { name: '传输未完成' }, { timeout: 5000 })
+    await user.click(within(errorDialog).getByRole('button', { name: '复制占位版' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '传输未完成' })).toBeNull())
+    expect(env.copied().match(/【配图，粘贴后在此处上传】/g)).toHaveLength(3)
+    expect(env.copied()).not.toContain('cdnfile.sspai.com')
+  } finally {
+    env.restore()
+  }
+})
+
+test('少数派配图全部上传但复制失败时提示配图已上传，重试只重新复制全文', async () => {
+  const user = userEvent.setup()
+  const env = installRasterEnvironment()
+  const uploads = serveSspaiCopy({ connected: true })
+  serveOutbox('sspai', sspaiCopyDoc())
+  try {
+    renderLine('sspai', 's1')
+    await clickCopyFull(user)
+    const confirm = await screen.findByRole('dialog', { name: '传输配图并复制全文' })
+    env.failNextCopy()
+    await user.click(within(confirm).getByRole('button', { name: '开始传输' }))
+    const errorDialog = await screen.findByRole('dialog', { name: '传输未完成' }, { timeout: 5000 })
+    expect(errorDialog.textContent).toContain('剪贴板权限被拒绝')
+    expect(errorDialog.textContent).toContain('配图已上传，全文尚未复制到剪贴板')
+    expect(errorDialog.textContent).not.toContain('配图没有全部上传')
+    expect(uploads).toEqual(['01-routes.jpg', '02-relations.jpg'])
+
+    await user.click(within(errorDialog).getByRole('button', { name: '重试' }))
+    const done = await screen.findByRole('dialog', { name: '传输完成' }, { timeout: 5000 })
+    expect(done.textContent).toContain('已上传 2 张配图')
+    expect(uploads).toHaveLength(2)
+    expect(env.copied().match(/!\[\]\(https:\/\/cdnfile\.sspai\.com\//g)).toHaveLength(3)
+  } finally {
+    env.restore()
+  }
 })

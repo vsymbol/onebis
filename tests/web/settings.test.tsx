@@ -162,3 +162,46 @@ test('环境变量锁定时目录只读；平台栏保存失败会回滚并提�
   expect(onPatch).toHaveBeenCalledTimes(1)
   expect(current.platformRail.hidden).not.toContain('weibo')
 })
+
+test('设置里的平台登录可以验证并保存少数派令牌，也能退出登录', async () => {
+  const user = userEvent.setup()
+  let connected = false
+  let savedToken = ''
+  server.use(
+    http.get('/api/settings', () => HttpResponse.json(settingsFixture())),
+    http.get('/api/queue', () => HttpResponse.json(emptyQueue)),
+    http.get('/api/platform-logins/sspai', () => HttpResponse.json({ connected })),
+    http.put('/api/platform-logins/sspai', async ({ request }) => {
+      savedToken = ((await request.json()) as { token: string }).token
+      connected = true
+      return HttpResponse.json({ connected: true })
+    }),
+    http.delete('/api/platform-logins/sspai', () => {
+      connected = false
+      return HttpResponse.json({ connected: false })
+    }),
+  )
+  renderWithProviders(<SettingsPage />)
+
+  expect(await screen.findByRole('heading', { name: '平台登录', level: 2 })).toBeTruthy()
+  expect(screen.getByText('未登录')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '登录…' }))
+  const dialog = await screen.findByRole('dialog', { name: '登录少数派' })
+  expect(within(dialog).getByText("copy(localStorage.getItem('ssToken'))")).toBeTruthy()
+  const writePage = within(dialog).getByRole('link', { name: '打开少数派写稿页' })
+  expect(writePage.getAttribute('href')).toBe('https://sspai.com/write')
+  expect(writePage.getAttribute('target')).toBe('_blank')
+  expect(writePage.getAttribute('rel')).toBe('noreferrer')
+
+  await user.click(within(dialog).getByRole('button', { name: '登录' }))
+  expect((await within(dialog).findByRole('alert')).textContent).toBe('请粘贴登录令牌')
+  await user.type(within(dialog).getByLabelText('登录令牌'), '  ss-token-123  ')
+  await user.click(within(dialog).getByRole('button', { name: '登录' }))
+  await waitFor(() => expect(savedToken).toBe('ss-token-123'))
+  await waitFor(() => expect(screen.getByText('已登录')).toBeTruthy())
+  expect(screen.queryByRole('dialog', { name: '登录少数派' })).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: '退出登录' }))
+  await waitFor(() => expect(screen.getByText('未登录')).toBeTruthy())
+  expect(screen.getByRole('button', { name: '登录…' })).toBeTruthy()
+})

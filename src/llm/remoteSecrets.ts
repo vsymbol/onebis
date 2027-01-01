@@ -1,13 +1,11 @@
-import { Entry } from '@napi-rs/keyring'
+import type { Entry } from '@napi-rs/keyring'
+import { keyringCall } from '../core/keyring.ts'
+import { apiText } from '../locale/apiCopy.ts'
 
-const KEYRING_SERVICE = 'onebis'
+const KEYRING_UNAVAILABLE = apiText('zh', 'keyringUnavailable')
 
-function keyringCall<T>(remoteId: string, run: (entry: Entry) => T): T {
-  try {
-    return run(new Entry(KEYRING_SERVICE, `llm-remote:${remoteId}`))
-  } catch (error) {
-    throw new Error('系统钥匙串不可用，无法安全保存或读取 API 密钥，请检查系统钥匙串服务是否已解锁后重试', { cause: error })
-  }
+function call<T>(remoteId: string, run: (entry: Entry) => T): T {
+  return keyringCall(`llm-remote:${remoteId}`, run, KEYRING_UNAVAILABLE)
 }
 
 export type RemoteSecretStore = {
@@ -18,11 +16,11 @@ export type RemoteSecretStore = {
 
 /** 远程模型 API 密钥属于高价值第三方凭据，继续保存在当前用户的系统钥匙串中。 */
 export const systemRemoteSecrets: RemoteSecretStore = {
-  get: (remoteId) => keyringCall(remoteId, (entry) => entry.getPassword() ?? ''),
+  get: (remoteId) => call(remoteId, (entry) => entry.getPassword() ?? ''),
   set: (remoteId, apiKey) => {
-    keyringCall(remoteId, (entry) => entry.setPassword(apiKey))
+    call(remoteId, (entry) => entry.setPassword(apiKey))
   },
-  delete: (remoteId) => keyringCall(remoteId, (entry) => entry.deletePassword()),
+  delete: (remoteId) => call(remoteId, (entry) => entry.deletePassword()),
 }
 
 export function memoryRemoteSecrets(initial: Record<string, string> = {}): RemoteSecretStore & {

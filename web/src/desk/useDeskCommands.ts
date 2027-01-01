@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent } from 'react'
 import { isDeskCommand } from '../lib/deskCommand.ts'
-import { runCopyTask } from '../lib/copyFeedback.ts'
+import { runCopyTask, type CopyResult } from '../lib/copyFeedback.ts'
 
 export type DeskCommandHandlers = {
   /** 复制当前稿：公众号全文、小红书/知乎正文、抖音脚本。 */
-  copy?: () => void | Promise<void>
+  copy?: () => CopyResult | Promise<CopyResult>
   /** 把当前稿标为审校。 */
   approve?: () => void | Promise<void>
   /** 开合第三栏预览。 */

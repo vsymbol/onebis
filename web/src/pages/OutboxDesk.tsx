@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import type { Block } from '../../../src/core/blocks.ts'
-import { blocksText, esc, renderMarkdownBlocks, renderZhihuBlocks, renderZhihuStudioBlocks } from '../../../src/core/blocks.ts'
+import { blocksText, esc, renderMarkdownBlocks, renderZhihuBlocks, renderZhihuStudioBlocks, type MarkdownFigureUrl } from '../../../src/core/blocks.ts'
 import { editGroup } from '../../../src/core/editHistory.ts'
 import { labeledText } from '../../../src/core/revisions.ts'
 import { HEAD_TITLE, PREVIEW_ROLE, previewRolesFor } from '../../../src/core/preview.ts'
@@ -42,10 +42,13 @@ import { useManuscriptSave, type SaveRequest } from '../editor/useManuscriptSave
 import { advanceFieldBaseline, mergeFields } from '../editor/manuscriptMerge.ts'
 import { ManuscriptStatus, postStatus, textStatus } from '../components/ManuscriptStatus.tsx'
 import { copyHtml, copyText, plainFromHtml } from '../lib/shipPng.ts'
+import { notifyCopied, type CopyResult } from '../lib/copyFeedback.ts'
+import { sspaiFigureFiles, uploadSspaiFigure } from '../lib/sspaiCopy.ts'
+import { SspaiCopyDialog, type SspaiCopyState } from '../components/SspaiCopyDialog.tsx'
 import { Button } from '../ui/Button'
 import { studioScrollKey, useStudioScrollRestoration } from '../lib/scrollRestoration.ts'
 import { noteCopied } from '../lib/events.tsx'
-import { deskClientId, getJson, mediaAssetUrl, postJson, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
+import { deskClientId, getJson, loadSspaiLogin, mediaAssetUrl, postJson, type ArtifactInfo, type Readiness, type ShipMeta, type ShipMetaPatch } from '../lib/http.ts'
 import { outboxCheckQuery, outboxDocQuery, outboxListQuery, queryClient } from '../lib/query.ts'
 import { registerDeskRoute } from '../lib/deskRouteTarget.ts'
 import { ShipPanel, shipRevisionRows } from '../components/ShipPanel.tsx'
@@ -64,7 +67,7 @@ import { useCreateManuscript } from '../desk/useCreateManuscript.ts'
 import { useDocOutlineSpy } from '../desk/useDocOutline.ts'
 import { changedMeta, composeWebPublishText, metaOf, sameList, sameMeta, type PublishMetaShot } from '../lib/publishMeta.ts'
 import { titleLabel } from '../lib/platformFields.ts'
-import { PublishMetaFields, publishMetaRevisionRows, metaLabel } from '../components/PublishMetaFields.tsx'
+import { PublishCoverField, PublishMetaFields, publishMetaRevisionRows, metaLabel } from '../components/PublishMetaFields.tsx'
 import { PublishInfoGroup, PublishInfoRow } from '../components/PublishInfo.tsx'
 import { IMAGE_ACCEPT, ImageActions, ImageNoteField, ImageThumb, ImageUploadButton } from '../components/ImageField.tsx'
 import { ChipInput } from '../components/ChipInput.tsx'
@@ -834,9 +837,9 @@ function ItemDoc({
       line={line}
       id={id}
       meta={meta}
-      onChange={(next) => {
+      onChange={(next, anchor) => {
         const resolved = typeof next === 'function' ? next(metaRef.current) : next
-        editPlain({ meta: resolved }, editGroup(FIELD_ANCHOR.meta))
+        editPlain({ meta: resolved }, editGroup(anchor ?? FIELD_ANCHOR.meta))
         scheduleAutosave()
       }}
       onSave={save}
@@ -1158,6 +1161,9 @@ function BlockItemDoc({
   const exportReady = !doc.dirty && !doc.saving && readiness.exportReady
   const file = outboxFile(line, id)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const sspaiFilesRef = useRef<string[]>([])
+  const sspaiUploadedRef = useRef<Record<string, string>>({})
+  const [sspaiCopy, setSspaiCopy] = useState<SspaiCopyState | null>(null)
   const [currentSection, setCurrentSection] = useState('')
   const aiRunning = useAiDraftSession(line, id)?.phase === 'running'
   const titlePulse = useValuePulse(doc.title, aiRunning)
@@ -1165,22 +1171,89 @@ function BlockItemDoc({
   useDocOutlineSpy({ sections: outline, scrollRef, focus: doc.focus, onChange: setCurrentSection })
 
   const markdown = blockCopiesMarkdown(line)
-  const copyRich = async () => {
-    if (!exportReady) throw new Error(copy.check.blocked)
-    if (markdown) {
-      const text = composeWebPublishText({
-        line,
-        title: doc.title,
-        body: renderMarkdownBlocks(doc.draft),
-        meta: doc.meta,
-        declaration: copy.platformField.declaration.find((option) => option.value === doc.meta.declaration)?.label,
+  const copyMarkdownText = async (urls?: Record<string, string>) => {
+    const figureUrl: MarkdownFigureUrl | undefined = urls ? (file) => urls[file] : undefined
+    const text = composeWebPublishText({
+      line,
+      title: doc.title,
+      body: renderMarkdownBlocks(doc.draft, figureUrl),
+      meta: doc.meta,
+      declaration: copy.platformField.declaration.find((option) => option.value === doc.meta.declaration)?.label,
+    })
+    await copyText(text)
+    noteCopied(line, detail.id)
+  }
+  const closeSspaiCopy = () => {
+    setSspaiCopy(null)
+    sspaiFilesRef.current = []
+    sspaiUploadedRef.current = {}
+  }
+  async function runSspaiTransfer() {
+    const files = sspaiFilesRef.current
+    const total = files.length
+    const uploaded = sspaiUploadedRef.current
+    const uploadedCount = () => files.reduce((count, file) => count + (uploaded[file] ? 1 : 0), 0)
+    setSspaiCopy({ phase: 'transferring', total, done: uploadedCount() })
+    try {
+      for (const file of files) {
+        if (uploaded[file]) continue
+        uploaded[file] = await uploadSspaiFigure(detail.id, file)
+        setSspaiCopy({ phase: 'transferring', total, done: uploadedCount() })
+      }
+      await copyMarkdownText(uploaded)
+      setSspaiCopy({ phase: 'done', total, done: total })
+    } catch (error) {
+      setSspaiCopy({
+        phase: 'error',
+        total,
+        done: uploadedCount(),
+        error: error instanceof Error ? error.message : copy.outbox.sspaiTransfer.errorNote,
       })
-      await copyText(text)
+    }
+  }
+  async function copySspaiPlaceholder() {
+    try {
+      await copyMarkdownText()
+      closeSspaiCopy()
+      notifyCopied()
+    } catch (error) {
+      setSspaiCopy((current) =>
+        current
+          ? { ...current, phase: 'error', error: error instanceof Error ? error.message : copy.outbox.sspaiTransfer.errorNote }
+          : current,
+      )
+    }
+  }
+  const copyRich = async (): Promise<CopyResult> => {
+    if (!exportReady) throw new Error(copy.check.blocked)
+    if (line === 'sspai') {
+      const files = sspaiFigureFiles(doc.draft)
+      if (files.length === 0) {
+        await copyMarkdownText()
+        return
+      }
+      let connected = false
+      try {
+        connected = (await loadSspaiLogin()).connected
+      } catch {
+        connected = false
+      }
+      if (!connected) {
+        await copyMarkdownText()
+        return
+      }
+      sspaiFilesRef.current = files
+      sspaiUploadedRef.current = {}
+      setSspaiCopy({ phase: 'confirm', total: files.length, done: 0 })
+      return 'handled'
+    }
+    if (markdown) {
+      await copyMarkdownText()
     } else {
       const html = `<h2>${esc(doc.title)}</h2>\n${renderZhihuBlocks(doc.draft)}`
       await copyHtml(html, plainFromHtml(html))
+      noteCopied(line, detail.id)
     }
-    noteCopied(line, detail.id)
   }
 
   async function applyStage(stage: Stage) {
@@ -1312,6 +1385,13 @@ function BlockItemDoc({
                   />
                 </FieldCard>
               </BodyCard>
+              <PublishCoverField
+                line={line}
+                id={id}
+                meta={doc.meta}
+                onChange={(next, anchor) => doc.applyMeta(next, anchor)}
+                onSave={() => void doc.saveNow()}
+              />
               <ArticleBodyFields
                 line={line}
                 articleId={id}
@@ -1325,7 +1405,13 @@ function BlockItemDoc({
                 generated={doc.generated}
                 onGenerated={doc.noteGenerated}
               />
-              <PublishMetaFields line={line} id={id} meta={doc.meta} onChange={doc.applyMeta} onSave={() => void doc.saveNow()} />
+              <PublishMetaFields
+                line={line}
+                id={id}
+                meta={doc.meta}
+                onChange={(next, anchor) => doc.applyMeta(next, anchor)}
+                onSave={() => void doc.saveNow()}
+              />
               <div data-edit={FIELD_ANCHOR.ship}>
                 <ShipPanel
                   line={line}
@@ -1344,6 +1430,13 @@ function BlockItemDoc({
           </DocHeader>
         </div>
       </DeskPanes>
+      <SspaiCopyDialog
+        state={sspaiCopy}
+        onConfirm={() => void runSspaiTransfer()}
+        onRetry={() => void runSspaiTransfer()}
+        onCopyPlaceholder={() => void copySspaiPlaceholder()}
+        onClose={closeSspaiCopy}
+      />
     </>
   )
 }

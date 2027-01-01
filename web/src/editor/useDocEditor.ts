@@ -661,8 +661,8 @@ export function useDocEditor({
     draft,
     meta,
     ship,
-    applyMeta: (next: PublishMetaShot | ((current: PublishMetaShot) => PublishMetaShot)) =>
-      applyDoc({ meta: typeof next === 'function' ? next(metaRef.current) : next, focus: `${FIELD_ANCHOR.meta}` }),
+    applyMeta: (next: PublishMetaShot | ((current: PublishMetaShot) => PublishMetaShot), focus: string = FIELD_ANCHOR.meta) =>
+      applyDoc({ meta: typeof next === 'function' ? next(metaRef.current) : next, focus }),
     flash,
     focus,
     previewRef,

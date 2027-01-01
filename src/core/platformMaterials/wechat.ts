@@ -12,7 +12,8 @@ export const wechat: PlatformMaterial = {
 [^1]: [微信公众平台](https://mp.weixin.qq.com/)`,
   rules: `## 发布规格
 
-- 公众号编辑器：标题不超过 64 字（通过草稿接口提交时上限为 32 字），摘要不超过 120 字，正文最多 5 万字；封面大图建议 900×500，单张图片不超过 10MB（以发布页为准）。[^1][^6]
+- 公众号编辑器：标题不超过 64 字（通过草稿接口提交时上限为 32 字），摘要不超过 120 字，正文最多 5 万字；单张图片不超过 10MB（以发布页为准）。[^1][^6]
+- 图文消息封面按 2.35:1（头条图）和 1:1（次条图、分享图）裁剪，微信开放社区答复给出的最佳尺寸分别为 900×383 和 383×383。[^12]
 - 群发权限：公众号每天可群发 1 次，服务号每个自然月可群发 4 次；认证服务号用户每月最多接收 4 条群发消息。[^8]
 - 原文链接和正文外链需符合《微信外部链接内容管理规范》。[^2]
 - 原创声明需在编辑时主动选择，经群发原创校验后显示原创标识；公开内容、营销宣传、未授权翻译加工等不属原创范围；转载已声明原创的文章需获授权并通过官方转载入口或白名单。[^9]
@@ -42,13 +43,14 @@ export const wechat: PlatformMaterial = {
 [^8]: [微信开放文档：群发消息](https://developers.weixin.qq.com/doc/subscription/guide/product/message/Batch_Sends.html)
 [^9]: [微信公众平台文章原创保护指引](https://mp.weixin.qq.com/cgi-bin/announce?action=getannouncement&key=11565151480ZCKVy&version=1&lang=zh_CN&platform=2)
 [^10]: [微信平台关于规范“自媒体”账号信息管理的公告（环球网，2026-12-05）](https://m.huanqiu.com/article/4UIrrHmiqM5)
-[^11]: [微信团队回应打击公众号“非真人自动化创作”（新浪财经，2026-04-09）](https://finance.sina.com.cn/wm/2026-04-09/doc-inhtxkat5709174.shtml)`,
+[^11]: [微信团队回应打击公众号“非真人自动化创作”（新浪财经，2026-04-09）](https://finance.sina.com.cn/wm/2026-04-09/doc-inhtxkat5709174.shtml)
+[^12]: [公众号推文封面比例与最佳尺寸（微信开放社区，2023-08-09）](https://developers.weixin.qq.com/community/minihome/doc/000ca6640208a083702030c9e61000)`,
   templates: [
     {
       id: 'method-longform',
       name: '深度方法长文',
       when: '把一个方法、经验或判断讲透，适合作为公众号的头条或次条长文',
-      format: '1500–3000 字；标题不超过 64 字，摘要不超过 120 字，封面大图建议 900×500',
+      format: '1500–3000 字；标题不超过 64 字，摘要不超过 120 字，封面按 2.35:1 裁剪（建议 900×383）',
       beats: [
         { label: '场景', text: '一个读者经历过的具体场景或问题' },
         { label: '方法', text: '3–5 步的方法框架，每步一句话说清' },

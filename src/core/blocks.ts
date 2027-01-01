@@ -885,8 +885,11 @@ function markdownQuote(text: string): string {
     .join('\n>\n')
 }
 
-/** V2EX、掘金、小众软件的粘贴稿：结构块现渲染成 Markdown，不另存一份正文。 */
-function renderMarkdownBlock(b: Block): string {
+/** 少数派预上传配图后，按文件查站内 CDN 地址；其余 Markdown 平台仍保留手工占位。 */
+export type MarkdownFigureUrl = (file: string) => string | undefined
+
+/** V2EX、掘金、小众软件与少数派的粘贴稿：结构块现渲染成 Markdown，不另存一份正文。 */
+function renderMarkdownBlock(b: Block, figureUrl?: MarkdownFigureUrl): string {
   switch (b.type) {
     case 'section': {
       const title = `${b.no.trim()} ${b.title.trim()}`.trim()
@@ -911,15 +914,19 @@ function renderMarkdownBlock(b: Block): string {
       return `\`\`\`${b.language ?? ''}\n${b.text.replace(/\n$/, '')}\n\`\`\``
     case 'quote':
       return markdownQuote(b.text)
-    case 'figure':
-      return `【配图，粘贴后在此处上传】${b.caption.trim()}`.trim()
+    case 'figure': {
+      const caption = b.caption.trim()
+      const url = b.file ? figureUrl?.(b.file) : undefined
+      if (url) return `![](${url})${caption ? `\n\n${caption}` : ''}`
+      return `【配图，粘贴后在此处上传】${caption}`.trim()
+    }
     case 'divider':
       return '---'
   }
 }
 
-export function renderMarkdownBlocks(blocks: Block[]): string {
-  return blocks.map((b) => renderMarkdownBlock(b)).filter((part) => part.trim() !== '').join('\n\n')
+export function renderMarkdownBlocks(blocks: Block[], figureUrl?: MarkdownFigureUrl): string {
+  return blocks.map((b) => renderMarkdownBlock(b, figureUrl)).filter((part) => part.trim() !== '').join('\n\n')
 }
 
 export type StudioPreviewRoles = {

@@ -1,5 +1,3 @@
-export const COVER_ART_FILE = /^[\w.-]+\.(?:png|jpe?g|webp)$/i
-
 export function isSafeAssetFileName(file: string): boolean {
   if (
     file.length === 0 ||

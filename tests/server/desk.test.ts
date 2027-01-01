@@ -367,7 +367,7 @@ test('改稿栏：文字行与配图行可区分', () => {
   const coverField = readFileSync(join(root, '../../web/src/components/ImageField.tsx'), 'utf8')
   expect(coverField).toMatch(/aria-label=\{copy\.imageEdit\.copy\}/)
   expect(page).toMatch(/onCopy=\{\(\) => copyImageUrl\(coverSrc, coverArt\)\}/)
-  expect(copy).toMatch(/notifyCopied\(\)/)
+  expect(copy).toMatch(/runCopyTask\(onCopy\)/)
   expect(copyZh.copied).toBe('已复制')
   expect(copyZh.copyFull).toBe('复制全文')
   expect(copyZh.imageEdit.copy).toBe('复制图')

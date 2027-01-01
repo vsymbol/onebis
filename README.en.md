@@ -21,9 +21,7 @@
   <img src="./docs/media/今日.png" width="900" alt="onebis Today, with four key tiles for Total manuscripts, In progress, Awaiting publish and Published above a white panel showing format, update and publishing metrics with the platform list.">
 </p>
 
-onebis is a source-available (Fair Source), self-hosted multi-platform manuscript management and marketing workspace.
-
-It is built for creators, operations teams and marketers: manage manuscripts for multiple platforms in one workspace, check content against each platform's fields and preview, then record the publishing link and one-week stats back into the same manuscript.
+onebis is source-available (Fair Source) and self-hostable: manage manuscripts for multiple platforms in one workspace, check content against each platform's fields and preview, then record the publishing link and one-week stats back into the same manuscript.
 
 <div align="center">
 
@@ -36,9 +34,9 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 ## Core capabilities
 
 1. **Unified manuscript management**<br>Store manuscripts for multiple platforms in one place, track versions, and organize content per platform.
-2. **Multi-platform adaptation**<br>Covers 16 platforms including WeChat Official Accounts, RedNote, Zhihu, X and Douyin, checking each manuscript against that platform's fields and format.
-3. **Publishing workflow**<br>Prepare body text and assets per platform, record publishing links and fill in one-week stats; direct publishing / scheduling and platform account sign-in are on the roadmap.
-4. **Source-available and self-hosted**<br>FSL-1.1-ALv2 (Fair Source): you can deploy and modify the full source on your own; redistribution as a competing product or service is not permitted; each release converts to Apache-2.0 two years after publication. Manuscripts are stored as plain files with no database server.
+2. **Multi-platform adaptation**<br>Covers 16 platforms, checking each manuscript against that platform's fields and format.
+3. **Publishing workflow**<br>Prepare body text and assets per platform, record publishing links and fill in one-week stats.
+4. **Source-available and self-hosted**<br>FSL-1.1-ALv2 (Fair Source): you can deploy and modify the full source on your own; redistribution as a competing product or service is not permitted.
 5. **AI content collaboration**<br>Connect Cursor, Claude Code, Codex and more through MCP, or use DeepSeek, Zhipu GLM, OpenRouter or a local model inside the app.
 6. **Marketing workflow support**<br>Planning, manuscripts, publishing records and stats live in one directory, so individuals and teams share the same workflow.
 
@@ -48,8 +46,6 @@ https://github.com/user-attachments/assets/a1207b9a-3f4f-4a6c-9b6a-ab9ac5460c69
 - **Social media operators**: coordinate multi-platform manuscripts and publishing records.
 - **Marketing and growth teams**: keep planning, manuscripts and publishing data together.
 - **Developers**: build on the source code to connect your own models, internal systems or automation.
-
-> **First public release status:** The latest version is 0.2.0, published on npm and GitHub Releases. macOS builds are Developer ID signed and notarized; Windows and Linux builds are unsigned. The installer links below and `npx onebis` are available; you can also [run from source](#run-from-source).
 
 ## Quick start
 
@@ -80,7 +76,7 @@ npx onebis --port 8800 --content-root "$HOME/Documents/onebis"
 
 In Windows PowerShell, replace `$HOME/Documents/onebis` with your own absolute path. An explicitly provided content directory must already exist. Without `--content-root` and a saved directory, onebis uses `~/onebis`: it creates the directory if missing, copies the example manuscripts only when the directory is empty, and then saves that content directory.
 
-After startup, the terminal prints the complete local URL with an `#access_token=…` fragment and opens the unlocked workspace in your default browser. The page exchanges the fragment for a one-year HttpOnly, `SameSite=Strict` cookie and then clears the fragment from the address bar.
+After startup, the terminal prints the complete local URL with an `#access_token=…` fragment and opens the unlocked workspace in your default browser.
 
 The access token is generated on first launch and kept in a local token file in the current user's config directory (readable and writable only by the current system user). Later launches reuse it, so bookmarks, refreshes and restarts stay unlocked. To use a separate token for scripts or automation, set `ONEBIS_DESK_TOKEN` before launch. The Desk API uses `Authorization: Bearer <token>` and is independent from MCP's `ONEBIS_MCP_TOKEN`.
 
@@ -119,7 +115,7 @@ In Review, "Copy full text" copies only the manuscript content — no management
 
 ## Supported platforms
 
-"Supported" means a platform-specific manuscript form, field validation, preview and export; platform publishing APIs are on the roadmap.
+"Supported" means a platform-specific manuscript form, field validation, preview and export.
 
 | Platform | Manuscript | Export |
 | --- | --- | --- |
@@ -144,12 +140,11 @@ The editor and the specification returned by `get_pipeline` are authoritative fo
 - Platform forms, field validation and preview for 16 platforms
 - Draft, Review and Published stages with version history
 - Publishing records and one-week stats
+- Platform sign-in (currently sspai, for pre-uploading article images when copying)
 - MCP integration and in-app models
-- Run from source; desktop installers and `npx onebis` are published
 
 ### In progress
 
-- Platform account sign-in
 - Direct publishing to platforms
 - Publishing schedule
 
@@ -161,13 +156,13 @@ The editor and the specification returned by `get_pipeline` are authoritative fo
 
 ## Write with your AI
 
-Keep onebis running and connect MCP to Cursor, Claude Code, Codex, Trae, VS Code or any client that supports Streamable HTTP. The default address in development mode is:
+Keep onebis running and connect MCP to Cursor, Claude Code, Codex, Trae, VS Code or any client that supports Streamable HTTP. The default address is:
 
 ```text
 http://127.0.0.1:8790/mcp
 ```
 
-The desktop app, `npx onebis` and development mode share the same default MCP address. If you changed the MCP port, use the address shown in the terminal or on the "MCP" page. Generic configuration:
+If you changed the MCP port, use the address shown in the terminal or on the "MCP" page. Generic configuration:
 
 ```json
 {
@@ -201,9 +196,10 @@ your content directory
 └── platforms/<platform>/                per-platform account profiles
 ```
 
-- **You choose where data lives.** One directory is the whole workspace; manuscripts are stored as plain files, and caches such as the search index rebuild automatically when removed. Copy the directory to back it up, or sync it with Git, cloud storage or Syncthing.
+- **You choose where data lives.** One directory is the whole workspace; manuscripts are stored as plain files, and caches such as the search index rebuild automatically when removed. Copy the directory to back it up.
 - **No telemetry.** onebis has no usage analytics, crash reporting or ad tracking.
 - **Cloud models are separate.** When you use DeepSeek, Zhipu GLM, OpenRouter or similar services, the material needed for the current task is sent to that provider; API keys are kept in the system keychain.
+- **sspai sign-in and image uploads are separate.** When you connect sspai in Settings, the sign-in token is kept in the system keychain; copying an article uploads its images to sspai's CDN only after you confirm. Without a connection, copy still uses placeholders.
 - **External MCP clients are authorized separately.** Which manuscripts a connected AI can read or change depends on the tools, connection configuration and permissions you grant.
 - **The local service only listens on loopback.** The full workspace URL contains a local access token — do not share it. Web writes also verify the request origin. Do not expose the service to the public internet.
 
@@ -233,4 +229,4 @@ Please file questions and suggestions under [Issues](https://github.com/vsymbol/
 
 ## License
 
-Code is released under [FSL-1.1-ALv2](./LICENSE) (Fair Source, source-available; each release converts to Apache-2.0 two years after publication) and example content under [CC0](./examples/LICENSE). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for third-party components and icons and [NOTICE](./NOTICE) for copyright attribution. Platform marks belong to their respective owners.
+Code is released under [FSL-1.1-ALv2](./LICENSE) (Fair Source, source-available; each release converts to Apache-2.0 two years after publication) and example content under [CC0](./examples/LICENSE). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for third-party components and icons and [NOTICE](./NOTICE) for copyright attribution.

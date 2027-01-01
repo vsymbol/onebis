@@ -1,5 +1,5 @@
 import { articleSections, type Block } from '../../../src/core/blocks.ts'
-import { HEAD_COVER, HEAD_DIGEST, HEAD_TITLE } from '../../../src/core/preview.ts'
+import { HEAD_COVER, HEAD_TITLE } from '../../../src/core/preview.ts'
 import type { StudioCopy } from '../lib/copy/index.ts'
 
 /**
@@ -30,16 +30,23 @@ function withShip(rows: OutlineSection[], copy: StudioCopy, ship: boolean): Outl
   return ship ? [...rows, { anchor: FIELD_ANCHOR.ship, title: copy.ship.record }] : rows
 }
 
-/** 公众号与知乎：标题、正文分节、可选摘要和封面、发布记录。 */
+/** 长文稿：目录按编辑区的字段顺序——标题、封面、正文分节、摘要、发布信息、发布记录。 */
 export function blockOutline(
   blocks: Block[],
   copy: StudioCopy,
-  { digest = false, cover = false, ship = false }: { digest?: boolean; cover?: boolean; ship?: boolean } = {},
+  {
+    cover = false,
+    summary = false,
+    summaryAnchor = `${FIELD_ANCHOR.meta}.summary`,
+    info = false,
+    ship = false,
+  }: { cover?: boolean; summary?: boolean; summaryAnchor?: string; info?: boolean; ship?: boolean } = {},
 ): OutlineSection[] {
   const rows: OutlineSection[] = [{ anchor: HEAD_TITLE, title: copy.field.title }]
-  rows.push(...articleSections(blocks).map((section) => ({ anchor: section.anchor, title: section.title, no: section.no })))
-  if (digest) rows.push({ anchor: HEAD_DIGEST, title: copy.field.digest })
   if (cover) rows.push({ anchor: HEAD_COVER, title: copy.field.cover })
+  rows.push(...articleSections(blocks).map((section) => ({ anchor: section.anchor, title: section.title, no: section.no })))
+  if (summary) rows.push({ anchor: summaryAnchor, title: copy.field.digest })
+  if (info) rows.push({ anchor: FIELD_ANCHOR.meta, title: copy.platformField.infoGroup })
   return withShip(rows, copy, ship)
 }
 

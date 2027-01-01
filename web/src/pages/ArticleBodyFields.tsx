@@ -842,7 +842,7 @@ export function BodyCard({
   arriving?: boolean
   /** 流式写回改写已有字段时递增的令牌，重放一次更新提示。 */
   updated?: number
-  /** 跟在卡片类型名下面的计数，例如 185 / 1000。 */
+  /** 跟在卡片类型名下面的计数或规格提示（可含换行），例如 185 / 1000、4:3\n1600×1200。 */
   count?: string
   /** 计数超出上限时标红加粗。 */
   countOver?: boolean

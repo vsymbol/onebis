@@ -45,6 +45,18 @@ test('平台资料里没有占位域名，定位和规则都带来源，抖音�
   }
 })
 
+test('少数派平台规则写明题图比例与建议尺寸', () => {
+  expect(PLATFORM_MATERIALS.sspai.rules).toContain('4:3')
+  expect(PLATFORM_MATERIALS.sspai.rules).toContain('1600×1200')
+})
+
+test('公众号、掘金和小红书的平台规则写明封面比例与建议尺寸', () => {
+  expect(PLATFORM_MATERIALS.wechat.rules).toContain('2.35:1')
+  expect(PLATFORM_MATERIALS.wechat.rules).toContain('900×383')
+  expect(PLATFORM_MATERIALS.juejin.rules).toContain('1303×734')
+  expect(PLATFORM_MATERIALS.xiaohongshu.rules).toContain('3:4')
+})
+
 test('定位与规则中的脚注定义和引用一一对应，不残留旧来源链接', () => {
   const dead = ['agree.xiaohongshu.com/h5/terms/ZXXY20221213003', 'xiaohongshu.com/crown/community/convention']
   for (const line of LINES) {

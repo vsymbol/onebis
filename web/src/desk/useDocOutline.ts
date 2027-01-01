@@ -5,6 +5,9 @@ import type { OutlineSection } from './outline.ts'
 function sectionForFocus(sections: readonly OutlineSection[], focus: string): string {
   if (!focus) return ''
   if (sections.some((section) => section.anchor === focus)) return focus
+  // 字段组内的行（如 field.meta.tags）归到所在分组的高亮项。
+  const group = sections.find((section) => focus.startsWith(`${section.anchor}.`))
+  if (group) return group.anchor
   const index = Number.parseInt(focus, 10)
   if (!Number.isInteger(index)) return ''
   const numeric = sections.filter((section) => /^\d+$/.test(section.anchor))

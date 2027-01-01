@@ -1,24 +1,30 @@
 import { expect, test } from 'vitest'
 import { copyZh } from '../../web/src/lib/copy/zh.ts'
-import { groupedPlatformFields, platformFields } from '../../web/src/lib/platformFields.ts'
+import { groupedPlatformMetaFields } from '../../web/src/lib/platformFields.ts'
 
 function groups(line: string) {
-  const fields = platformFields(line, copyZh).filter((field) => field.key !== 'title')
-  return groupedPlatformFields(fields)
+  return groupedPlatformMetaFields(line, copyZh)
 }
 
-test('摘要与封面固定排在正文之后，不跟随平台字段原始顺序', () => {
+test('封面单独成组排在标题后，摘要留在正文后，设置字段保持平台定义顺序', () => {
   const sspai = groups('sspai')
-  expect(sspai.presentation.map((field) => field.key)).toEqual(['summary', 'coverFile'])
+  expect(sspai.cover.map((field) => field.key)).toEqual(['coverFile'])
+  expect(sspai.summary.map((field) => field.key)).toEqual(['summary'])
   expect(sspai.settings.map((field) => field.key)).toEqual(['tags', 'declaration'])
 })
 
 test('各平台设置字段保持平台内容定义里的相对顺序', () => {
-  expect(groups('juejin').settings.map((field) => field.key)).toEqual(['category', 'tags'])
-  expect(groups('juejin').presentation.map((field) => field.key)).toEqual(['summary', 'coverFile'])
-  expect(groups('appinn').settings.map((field) => field.key)).toEqual(['category', 'tags', 'websiteUrl', 'price'])
-  expect(groups('appinn').presentation.map((field) => field.key)).toEqual(['summary'])
-  expect(groups('v2ex').settings.map((field) => field.key)).toEqual(['node'])
-  expect(groups('v2ex').presentation).toEqual([])
-  expect(groups('zhihu')).toEqual({ presentation: [], settings: [] })
+  const juejin = groups('juejin')
+  expect(juejin.cover.map((field) => field.key)).toEqual(['coverFile'])
+  expect(juejin.summary.map((field) => field.key)).toEqual(['summary'])
+  expect(juejin.settings.map((field) => field.key)).toEqual(['category', 'tags'])
+  const appinn = groups('appinn')
+  expect(appinn.cover).toEqual([])
+  expect(appinn.summary.map((field) => field.key)).toEqual(['summary'])
+  expect(appinn.settings.map((field) => field.key)).toEqual(['category', 'tags', 'websiteUrl', 'price'])
+  const v2ex = groups('v2ex')
+  expect(v2ex.cover).toEqual([])
+  expect(v2ex.summary).toEqual([])
+  expect(v2ex.settings.map((field) => field.key)).toEqual(['node'])
+  expect(groups('zhihu')).toEqual({ cover: [], summary: [], settings: [] })
 })

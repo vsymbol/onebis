@@ -5,7 +5,7 @@ import { blocksText, parseBlock } from './blocks.ts'
 import { readItemMetaFile, revisionOfContent, type ItemMeta } from './itemStore.ts'
 import { sortStudioList, type Stage } from './status.ts'
 import { DIGEST_MAX } from './digestLimit.ts'
-import { COVER_ART_FILE } from './assetNames.ts'
+import { isCoverAssetFileName } from './assetNames.ts'
 import { LINE_OUTLETS, parseShip, type Ship } from './ship.ts'
 
 /** 发稿封面就是该篇已经落盘的 PNG。 */
@@ -55,7 +55,7 @@ function parseCover(raw: unknown, sourcePath: string): ArticleCover {
   const o = asRecord(raw, `${sourcePath} cover`)
   const art = requireString(o.art, 'art', `${sourcePath} cover`)
   if (!art) throw new Error(`${sourcePath} cover.art 必填`)
-  if (!COVER_ART_FILE.test(art)) throw new Error(`${sourcePath} cover.art 须是 png`)
+  if (!isCoverAssetFileName(art)) throw new Error(`${sourcePath} cover.art 须是 png、jpg 或 webp 文件名`)
   return { art }
 }
 

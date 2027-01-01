@@ -157,6 +157,15 @@ test('发布信息卡整卡悬浮描外框，行悬浮不描外框；行聚焦�
   expect(labelType).toContain('font-size: var(--text-xs)')
   expect(labelType).toContain('font-weight: var(--font-weight-semibold)')
   expect(labelType).toContain('line-height: var(--field-label-line)')
+  // 规格与字数提示比块名再低一档：11 像素常规、次级浅墨，不与 12 像素半粗字段名混成两级标题。
+  const hintType = components.match(/\.body-card-name > span\.body-stats\.muted \{([^}]*)\}/)?.[1] ?? ''
+  expect(hintType).toContain('color: var(--color-muted)')
+  expect(hintType).toContain('font-weight: var(--font-weight-normal)')
+  const hintBase = components.match(/\.body-stats \{([^}]*)\}/)?.[1] ?? ''
+  expect(hintBase).toContain('font-size: var(--text-2xs)')
+  expect(hintBase).toContain('line-height: var(--text-2xs--line-height)')
+  const rowCount = components.match(/\.publish-info-row-count \{([^}]*)\}/)?.[1] ?? ''
+  expect(rowCount).toContain('font-size: var(--text-2xs)')
   expect(components).toMatch(/\.body-col,\s*\.publish-info-row-label,\s*\.video-cover-label \{\s*min-width: 0;\s*margin: 0;\s*\}/)
   expect(components).not.toMatch(/^\.publish-info-row-label \{/m)
   expect(components).not.toMatch(/^\.body-col \{/m)
