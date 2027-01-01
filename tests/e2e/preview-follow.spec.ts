@@ -719,6 +719,19 @@ test('聚焦下方段落时，滚动不会把右栏外框换给上方的块', as
   }
 })
 
+/** 把包含指定首项的步骤卡顶边对齐到编辑区上沿，聚焦时才应围住整张步骤卡。 */
+async function scrollStepsCardToTop(page: Page) {
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.ship-scroll')
+    const field = scroller?.querySelector('[data-edit$=".i0"]')
+    const card = field?.closest('.body-card')
+    if (!(scroller instanceof HTMLElement) || !(card instanceof HTMLElement)) return
+    const delta = card.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    if (delta < 0) scroller.scrollTop += delta
+  })
+  await settleScroll(page.locator('.ship-scroll'))
+}
+
 test('浏览器预览里排在第四块的步骤卡，聚焦后右栏外框完整可见', async ({ page }) => {
   await page.setViewportSize(THREE_PANE_VIEWPORT)
   const id = '_studio-sspai-list-frame-e2e'
@@ -748,8 +761,10 @@ test('浏览器预览里排在第四块的步骤卡，聚焦后右栏外框完�
   try {
     await page.goto(`/sspai/articles/${id}`)
     await expect(page.locator('.ship-title')).toHaveValue('少数派列表外框')
+    await settleLaunch(page)
     const field = page.locator('.ship-scroll [data-edit$=".i0"]').first()
     await field.scrollIntoViewIfNeeded()
+    await scrollStepsCardToTop(page)
     await expect(field).toBeVisible()
     await field.click({ position: { x: 20, y: 14 } })
     const brick = page.locator('.pane-preview [data-focused-brick]')
@@ -801,8 +816,10 @@ test('手机预览里排在第四块的步骤卡，聚焦后右栏外框完整�
   try {
     await page.goto(`/wechat/articles/${fixture.id}`)
     await expect(page.locator('.ship-title')).toHaveValue('公众号列表外框')
+    await settleLaunch(page)
     const field = page.locator('.ship-scroll [data-edit$=".i0"]').first()
     await field.scrollIntoViewIfNeeded()
+    await scrollStepsCardToTop(page)
     await expect(field).toBeVisible()
     await field.click({ position: { x: 20, y: 14 } })
     const brick = page.locator('.pane-preview [data-focused-brick]')

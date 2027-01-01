@@ -144,6 +144,8 @@ test('1440px 标准笔记本：四栏并排，稿单和预览按比例压缩，�
   const preview = page.locator('.pane-preview')
   await expect(list).toBeVisible()
   await expect(preview).toBeVisible()
+  await settleLaunch(page)
+  await settleBox(page.locator('.panes'))
   const panes = await boxOf(page, '.panes')
   const doc = await boxOf(page, '.ship-column')
   const sheet = await boxOf(page, '.ship-column .body-edit')

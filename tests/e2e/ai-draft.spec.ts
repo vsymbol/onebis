@@ -131,7 +131,8 @@ test('AI 成稿：复制指令、SSE 进度、锁定中栏、收起流光与完�
     expect(popupBox!.y + popupBox!.height / 2).toBeCloseTo(shipBox!.y + shipBox!.height / 2, 0)
     expect(popupBox!.x + popupBox!.width).toBeLessThanOrEqual(previewBox!.x)
 
-    // 遮罩只盖中栏和右栏，平台栏和稿单仍可点击。
+    // 遮罩只盖中栏和右栏，平台栏和稿单仍可点击。系统要求减少透明时，模糊按设计退回 none。
+    const reduceTransparency = await page.evaluate(() => window.matchMedia('(prefers-reduced-transparency: reduce)').matches)
     const scrimCoverage = await page.evaluate(() => {
       const list = document.querySelector('.pane-list')!.getBoundingClientRect()
       const doc = document.querySelector('.pane-doc')!.getBoundingClientRect()
@@ -152,7 +153,7 @@ test('AI 成稿：复制指令、SSE 进度、锁定中栏、收起流光与完�
     expect(scrimCoverage.scrim).toBe('1')
     // 轻遮罩：低透明度表面色薄纱（24%）加轻微背景模糊（2px），均匀铺满、无左缘渐变；底层内容保持可见。
     expect(scrimCoverage.scrimBackground).toContain('0.24)')
-    expect(scrimCoverage.scrimBlur).toContain('blur(2px)')
+    expect(scrimCoverage.scrimBlur).toBe(reduceTransparency ? 'none' : 'blur(2px)')
     expect(scrimCoverage.scrimMask).toBe('none')
 
     // 弹窗内部排布：20px 统一内边距、168 + 40 + 208 两列、右侧上下 8px 间距与 36px 胶囊按钮。

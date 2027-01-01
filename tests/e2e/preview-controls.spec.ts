@@ -359,11 +359,13 @@ test('手机场景条：首尾胶囊留在屏幕圆角内，投影不被分段�
   await expect(bar.locator('.seg__item')).toHaveCount(4)
 
   // 等宽分段不滚动，不应带滚动渐隐遮罩和滚动裁剪，否则滑块投影会被裁在分段框内。
-  const seg = await bar.evaluate((node) => {
-    const style = getComputedStyle(node.querySelector('.seg')!)
+  await settleLaunch(page)
+  await expect.poll(() => bar.evaluate((node) => {
+    const seg = node.querySelector('.seg')
+    if (!(seg instanceof HTMLElement)) return null
+    const style = getComputedStyle(seg)
     return { mask: style.maskImage, overflowX: style.overflowX, overflowY: style.overflowY, animation: style.animationName }
-  })
-  expect(seg).toEqual({ mask: 'none', overflowX: 'visible', overflowY: 'visible', animation: 'none' })
+  })).toEqual({ mask: 'none', overflowX: 'visible', overflowY: 'visible', animation: 'none' })
 
   const readGeometry = () => bar.evaluate((node) => {
     const phone = node.closest('.device-phone') as HTMLElement

@@ -2682,7 +2682,7 @@ html[data-shell='desktop'] .desk-titlebar-drag {
 .home-platform-icon .channel-mark { width: --spacing(5); height: --spacing(5); }
 .home-platform-copy { display: flex; flex: 1; flex-direction: column; gap: --spacing(0.5); min-width: 0; }
 .home-platform-name { overflow: hidden; color: var(--color-ink); font-size: var(--text-xs); line-height: var(--leading-compact); font-weight: var(--font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
-.home-platform-split { overflow: hidden; color: var(--color-faint); font-size: var(--text-2xs); line-height: var(--leading-compact); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.home-platform-split { overflow: hidden; color: var(--color-muted); font-size: var(--text-2xs); line-height: var(--leading-compact); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .home-platform-total { flex: none; color: var(--color-ink); font-size: var(--text-base); line-height: var(--leading-none); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; }
 
 .home-platform-card[data-empty] { background: var(--color-home-empty); }

@@ -30,6 +30,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(item.path, { waitUntil: 'domcontentloaded' })
       await settleLaunch(page)
+      if (item.path === '/') await expect(page.locator('.home-platform-split').first()).toBeVisible()
       if (
         ['/wechat', '/xiaohongshu', '/wechat-pic', '/x', '/zhihu', '/sspai', '/v2ex', '/juejin', '/appinn', '/jike', '/douyin', '/wechat-channels'].includes(
           item.path,
