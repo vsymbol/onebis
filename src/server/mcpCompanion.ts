@@ -166,7 +166,8 @@ export function startMcpCompanion(): Promise<void> {
 
 async function waitUntilReady(child: ChildProcess): Promise<void> {
   const url = `${mcpBaseUrl(mcpPort())}/health`
-  const deadline = Date.now() + 5000
+  // 冷启动和较慢的 x64 机器加载构建产物可能超过 5 秒；首次健康检查留足余量，启动失败仍会限时报错。
+  const deadline = Date.now() + 20_000
   while (Date.now() < deadline && store.child === child && child.exitCode === null) {
     try {
       const probeStart = performance.now()

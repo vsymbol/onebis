@@ -57,7 +57,8 @@ function waitForUrl(childProcess) {
       if (output.length > 20_000) output = output.slice(-20_000)
     }
     const onExit = (code) => finish(new Error(`onebis 本地服务提前退出（${code}）\n${output}`))
-    const timer = setTimeout(() => finish(new Error(`onebis 本地服务启动超时\n${output}`)), 30_000)
+    // 首次启动在较慢的机器上加载本地服务可能需要更久，超时仍能兜住真正的启动失败。
+    const timer = setTimeout(() => finish(new Error(`onebis 本地服务启动超时\n${output}`)), 45_000)
     childProcess.stdout.on('data', onData)
     childProcess.stderr.on('data', onErrorData)
     childProcess.once('exit', onExit)
