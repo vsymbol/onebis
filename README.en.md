@@ -228,9 +228,9 @@ your content directory
 | [DeepWiki](https://deepwiki.com/vsymbol/onebis) | Let AI search the repository's code and docs |
 | [Contributing](./CONTRIBUTING.md) | PRs welcome; dependencies, tests, verification commands, desktop builds and contribution rules |
 
-## Commercial support
+## Commercial support & sponsorship
 
-onebis is developed and maintained by 赤峰松山区帷幄信息技术工作室. Custom development, MCP and internal system integration, deployment and migration, and technical support are quoted per project. Email [vweiwo@163.com](mailto:vweiwo@163.com) with your use case, requirements and timeline.
+onebis is developed and maintained by 赤峰松山区帷幄信息技术工作室. Custom development, MCP and internal system integration, deployment and migration, and technical support are quoted per project. Email [vweiwo@163.com](mailto:vweiwo@163.com) with your use case, requirements and timeline. If onebis is helpful to you, you can also support its ongoing maintenance through the Sponsor button at the top of the repository.
 
 Please file questions and suggestions under [Issues](https://github.com/vsymbol/onebis/issues). For security reports and private reports about the [Code of Conduct](./CODE_OF_CONDUCT.md), use [GitHub private vulnerability reporting](https://github.com/vsymbol/onebis/security/advisories/new).
 
