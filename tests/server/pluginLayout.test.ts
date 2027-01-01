@@ -8,29 +8,6 @@ import { pythonCommand } from '../python.ts'
 
 const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
-test('插件清单只声明 Agent Plugins 1.0.0 允许的字段', () => {
-  const manifest = JSON.parse(readFileSync(path.join(studioRoot, 'plugin.json'), 'utf8')) as Record<string, unknown>
-  expect(manifest.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
-  expect(manifest.name).toBe('onebis')
-  const allowed = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions'])
-  expect(Object.keys(manifest).every((key) => allowed.has(key))).toBe(true)
-  expect(manifest.license).toBe('FSL-1.1-ALv2')
-})
-
-test('mcp.json 用 stdio 启动包内服务器，命令不逃出插件根', () => {
-  const config = JSON.parse(readFileSync(path.join(studioRoot, 'mcp.json'), 'utf8')) as {
-    $schema: string
-    mcpServers: Record<string, { type: string; command: string; args?: string[]; cwd?: string }>
-  }
-  expect(config.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/mcp.schema.json')
-  const server = config.mcpServers['onebis']
-  expect(server.type).toBe('stdio')
-  expect(server.command).toBe('node')
-  expect(server.args).toEqual(['${PLUGIN_ROOT}/bin/onebis-mcp-stdio.mjs'])
-  expect(server.cwd).toBeUndefined()
-  expect(existsSync(path.join(studioRoot, 'bin/onebis-mcp-stdio.mjs'))).toBe(true)
-})
-
 test('引擎不带技能，示例技能位于 examples/skills 的直接子目录', () => {
   expect(existsSync(path.join(studioRoot, 'skills'))).toBe(false)
   const skillsDir = path.join(studioRoot, 'examples/skills')
@@ -317,9 +294,9 @@ test('发布工作流复用 CI 时授予可复用工作流声明的同等权限'
 })
 
 test('发布标签必须与所有清单版本一致', () => {
-  const versions = { 'package.json': '0.1.0', 'plugin.json': '0.1.0' }
+  const versions = { 'package.json': '0.1.0' }
   expect(releaseVersion('v0.1.0', versions)).toBe('0.1.0')
   expect(() => releaseVersion('0.1.0', versions)).toThrow('vX.Y.Z')
   expect(() => releaseVersion('v0.2.0', versions)).toThrow('不一致')
-  expect(() => releaseVersion('v0.1.0', { ...versions, 'plugin.json': '0.2.0' })).toThrow('plugin.json')
+  expect(() => releaseVersion('v0.1.0', { ...versions, 'package-lock.json': '0.2.0' })).toThrow('package-lock.json')
 })

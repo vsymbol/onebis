@@ -69,9 +69,7 @@
     "examples",
     "!examples/.onebis",
     "local-llm/model.json",
-    "local-llm/paths.mjs",
-    "plugin.json",
-    "mcp.json"
+    "local-llm/paths.mjs"
   ],
   "scripts": {
     "pretest": "npm run build && npm run setup:python",

@@ -187,7 +187,6 @@ test('代码许可证统一为 FSL-1.1-ALv2，LICENSE、清单与公开文档一
   expect(license).toContain('## Grant of Future License')
   expect(license).toContain('Copyright 2026 赤峰松山区帷幄信息技术工作室')
   expect((JSON.parse(read('package.json')) as { license?: string }).license).toBe('FSL-1.1-ALv2')
-  expect((JSON.parse(read('plugin.json')) as { license?: string }).license).toBe('FSL-1.1-ALv2')
   expect((JSON.parse(read('package-lock.json')) as { packages: Record<string, { license?: string }> }).packages['']?.license).toBe('FSL-1.1-ALv2')
   for (const readme of ['README.md', 'README.en.md']) {
     expect(read(readme)).toContain('license-FSL--1.1--ALv2')

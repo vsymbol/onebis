@@ -24,11 +24,9 @@ function readJson(file) {
 export function checkReleaseVersion(tag) {
   const pkg = readJson('package.json')
   const lock = readJson('package-lock.json')
-  const plugin = readJson('plugin.json')
   return releaseVersion(tag, {
     'package.json': pkg.version,
     'package-lock.json': lock.packages?.['']?.version,
-    'plugin.json': plugin.version,
   })
 }
 

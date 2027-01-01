@@ -129,8 +129,6 @@ try {
     'package/bin/onebis-studio.mjs',
     'package/bin/onebis-mcp-server.mjs',
     'package/bin/onebis-mcp-stdio.mjs',
-    'package/plugin.json',
-    'package/mcp.json',
     'package/CODE_OF_CONDUCT.md',
     'package/THIRD_PARTY_NOTICES.md',
     'package/examples/LICENSE',
@@ -152,9 +150,8 @@ try {
   assert(localModelDoc.includes('只适用于完整源码仓库'), 'local-llm/README.md 必须说明准备和启动命令仅限源码仓库')
 
   const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
-  assert(packageJson.version === JSON.parse(readFileSync(path.join(root, 'plugin.json'), 'utf8')).version, 'package.json 与 plugin.json 版本不一致')
   const version = checkReleaseVersion(`v${packageJson.version}`)
-  assert(version === packageJson.version, '四个版本清单没有通过发布版本核对')
+  assert(version === packageJson.version, '版本清单没有通过发布版本核对')
 
   writeFileSync(path.join(prefix, 'package.json'), JSON.stringify({ private: true, type: 'module' }, null, 2))
   run('npm', ['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix, packageFile], {
