@@ -7,17 +7,13 @@
     </picture>
   </h1>
   <p><strong>Multi-platform manuscript management and marketing workspace</strong><br><sub>WeChat Official Accounts · RedNote · Zhihu · X · Douyin and 16 platforms</sub></p>
-  <p>
-    <a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <p><a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="FSL-1.1-ALv2 license"></a>
     <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
-    <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="Unit and integration test coverage"></a>
-  </p>
-  <p>
-    <a href="#download-and-install"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="Supported platforms: macOS, Windows, Linux"></a>
+    <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="Unit and integration test coverage"></a></p>
+  <p><a href="#download-and-install"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="Supported platforms: macOS, Windows, Linux"></a>
     <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
-    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: submit an Issue or PR"></a>
-  </p>
+    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome: submit an Issue or PR"></a></p>
   <p><sub><a href="#core-capabilities">Core capabilities</a> · <a href="#quick-start">Quick start</a> · <a href="#status-and-roadmap">Status</a> · <a href="#supported-platforms">Platforms</a> · <a href="#write-with-your-ai">MCP</a> · <a href="#manuscripts-and-privacy">Data &amp; privacy</a> · <a href="./README.md">中文</a></sub></p>
 </div>
 
@@ -230,8 +226,10 @@ your content directory
 
 ## Commercial support & sponsorship
 
-Custom development, MCP and internal system integration, deployment and migration, and technical support are quoted per project. Email [vweiwo@163.com](mailto:vweiwo@163.com) with your use case, requirements and timeline. If onebis is helpful to you, you can also support its ongoing maintenance through the Sponsor button at the top of the repository, or scan the Alipay code below.
+If onebis is helpful to you, you can also support its ongoing maintenance through the Sponsor button at the top of the repository, or scan the Alipay code below.
 <p align="center"><img src="./docs/media/sponsor-alipay.png" width="220" alt="Alipay payment code"></p>
+
+For custom development, MCP and internal system integration, deployment and migration, and technical support, email [vweiwo@163.com](mailto:vweiwo@163.com).
 
 Please file questions and suggestions under [Issues](https://github.com/vsymbol/onebis/issues). For security reports and private reports about the [Code of Conduct](./CODE_OF_CONDUCT.md), use [GitHub private vulnerability reporting](https://github.com/vsymbol/onebis/security/advisories/new).
 

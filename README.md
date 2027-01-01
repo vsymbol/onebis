@@ -10,13 +10,10 @@
   <p><a href="https://github.com/vsymbol/onebis/actions/workflows/ci.yml"><img src="https://github.com/vsymbol/onebis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="FSL-1.1-ALv2 许可证"></a>
     <a href="https://github.com/vsymbol/onebis/releases"><img src="https://img.shields.io/github/v/release/vsymbol/onebis" alt="GitHub Release"></a>
-    <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a>
-  </p>
-  <p>
-    <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
+    <a href="https://codecov.io/gh/vsymbol/onebis"><img src="https://img.shields.io/codecov/c/github/vsymbol/onebis" alt="单测与集成测试覆盖率"></a></p>
+  <p><a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4B5563" alt="支持平台：macOS、Windows、Linux"></a>
     <a href="./docs/MCP接入.md"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6D28D9" alt="MCP Streamable HTTP"></a>
-    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome：欢迎提交 Issue 或 PR"></a>
-  </p>
+    <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome：欢迎提交 Issue 或 PR"></a></p>
   <p><sub><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#功能现状与路线图">功能现状</a> · <a href="#支持的平台">平台能力</a> · <a href="#让自己的-ai-写稿">MCP</a> · <a href="#稿件与隐私">数据边界</a> · <a href="./README.en.md">English</a></sub></p>
 </div>
 
@@ -229,8 +226,10 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 ## 商业合作与赞助
 
-定制开发、MCP 与内部系统集成、部署迁移、技术支持按项目报价。请邮件至 [vweiwo@163.com](mailto:vweiwo@163.com) 说明场景、需求和时间要求；如果 onebis 对你有帮助，也欢迎通过仓库顶部的 Sponsor 按钮赞助项目持续维护，或直接扫描下方支付宝收款码。
+如果 onebis 对你有帮助，欢迎通过仓库顶部的 Sponsor 按钮赞助项目持续维护，或直接扫描下方支付宝收款码。
 <p align="center"><img src="./docs/media/sponsor-alipay.png" width="220" alt="支付宝收款码"></p>
+
+定制开发、MCP 与内部系统集成、部署迁移、技术支持请邮件至 [vweiwo@163.com](mailto:vweiwo@163.com)。
 
 问题与建议请提交 [Issues](https://github.com/vsymbol/onebis/issues)，安全问题或[行为准则](./CODE_OF_CONDUCT.md)相关的私密报告请使用 [GitHub 私密漏洞报告](https://github.com/vsymbol/onebis/security/advisories/new)。
 
