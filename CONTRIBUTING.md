@@ -12,7 +12,7 @@ npm run studio
 
 `npm test` 会先执行完整构建，再运行单元测试与网页功能/集成测试。生产服务和 MCP 伴随进程的测试会启动真实入口，因此干净检出后也能直接运行，不依赖上一次留下的 `dist/`。
 
-`npm run verify` 是本地唯一质量入口，与 CI 的 `Verify and package` 执行同一组检查：类型、ESLint、内容路径、中文标点、单元与功能/集成测试、模块边界、未使用代码、依赖漏洞、新手 MCP 全流程、打包安装检查与密钥扫描。密钥扫描调用 betterleaks 1.9.0（macOS 可 `brew install betterleaks`，其他系统从 GitHub Releases 安装 1.9.0 并确保 `betterleaks` 在 PATH 中），配置在 `.betterleaks.toml`。`npm run check:package` 会重新构建、生成 tarball，把它安装到临时目录，并通过真实 MCP HTTP 与 stdio 连接检查工具列表。上述命令都不读取你的正式稿件或模型密钥。
+`npm run verify` 是本地唯一质量入口，与 CI 的 `Verify and package` 执行同一组检查：类型、ESLint、内容路径、中文标点、单元与功能/集成测试、模块边界与入口可达性、未使用代码、依赖漏洞、新手 MCP 全流程、打包安装检查与密钥扫描。密钥扫描调用 betterleaks 1.9.0（macOS 可 `brew install betterleaks`，其他系统从 GitHub Releases 安装 1.9.0 并确保 `betterleaks` 在 PATH 中），配置在 `.betterleaks.toml`。`npm run check:package` 会重新构建、生成 tarball，把它安装到临时目录，并通过真实 MCP HTTP 与 stdio 连接检查工具列表。上述命令都不读取你的正式稿件或模型密钥。
 
 图像接缝检查（`tests/core/figureSeams.test.ts`）与桌面图标脚本共用仓库根目录的 `.venv`，依赖版本固定在 `requirements-dev.txt`（Pillow 11.3）。`npm run setup:python` 会创建虚拟环境并安装依赖，已就绪时直接跳过；`npm test` 的 `pretest` 和 `ci` 工作流执行的是同一条命令。测试与 `icons:desktop`、`check:icons:desktop` 优先使用 `.venv` 里的解释器，也可以用环境变量 `ONEBIS_PYTHON` 指定已有的 Python 3.9+。
 
@@ -22,7 +22,7 @@ npm run studio
 
 ## 测试分层
 
-- 核心规则、服务端接口和真实进程测试放在 `tests/`（`tests/web` 之外），由 Vitest 的 Node 项目运行。
+- 核心规则、仓库边界（根目录清单与公开文档）、服务端接口和真实进程测试放在 `tests/`（`tests/web` 之外），由 Vitest 的 Node 项目运行。
 - `tests/web/**/*.test.{ts,tsx}` 是网页功能与集成测试：使用 Vitest + happy-dom + React Testing Library + MSW + user-event，渲染真实组件和 provider，只通过 MSW 模拟 HTTP 边界，不替换业务模块。稳定且排查成本高的页面流程优先下沉到这里，不要继续堆到 Playwright e2e。
 - `tests/e2e` 只保留跨浏览器/视觉、真实服务进程联动和输入性能这类必须走真实浏览器的链路。Codecov 只汇总 Vitest 覆盖率，不合并 Playwright e2e 覆盖率。
 - 共享测试设施在 `tests/web/setup.ts` 与 `tests/web/helpers/`：setup 统一 cleanup、重置 MSW handlers、恢复中文 locale 并清理 localStorage，测试文件不要再重复注册 `cleanup()` 或重置 locale。页面统一用 `renderWithProviders` 渲染，接口用 `server.use(...)` 补充 handler，SSE 用 `helpers/sse.ts`。

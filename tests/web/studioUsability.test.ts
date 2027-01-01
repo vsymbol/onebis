@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, expect } from 'vitest';
 import { fileURLToPath } from 'node:url'
@@ -689,28 +689,29 @@ test('onebis 封面直接加载落盘图，不在浏览器里裁切盖印或转�
 
 test('onebis 页不把 Node 路径模块打进浏览器', () => {
   const webRoot = join(root, '../../web/src')
-  const files: string[] = []
+  const queue: string[] = []
   function walk(dir: string) {
     for (const name of readdirSync(dir, { withFileTypes: true })) {
       const next = join(dir, name.name)
       if (name.isDirectory()) walk(next)
-      else if (/\.(ts|tsx)$/.test(name.name)) files.push(next)
+      else if (/\.(ts|tsx)$/.test(name.name)) queue.push(next)
     }
   }
   walk(webRoot)
-  const valueFrom = /(?:^|\n)import\s+(?!type\s)[\s\S]*?from\s+['"]([^'"]+)['"]/g
-  for (const file of files) {
+  const checked = new Set<string>()
+  const valueImport = /(?:^|\n)(?:import|export)\s+(?!type\s)[\s\S]*?from\s+['"]([^'"]+)['"]/g
+  while (queue.length > 0) {
+    const file = queue.pop()!
+    if (checked.has(file)) continue
+    checked.add(file)
     const src = readFileSync(file, 'utf8')
     expect(/(?:from|import)\s+['"]node:/.test(src), file).toBe(false)
-    let m: RegExpExecArray | null
-    const re = new RegExp(valueFrom.source, 'g')
-    while ((m = re.exec(src))) {
-      const spec = m[1] ?? ''
-      if (!spec.includes('/src/') && !spec.endsWith('paths.ts')) continue
-      const abs = spec.startsWith('.') ? join(dirname(file), spec) : spec
-      const imported = readFileSync(abs.endsWith('.ts') || abs.endsWith('.tsx') ? abs : `${abs}.ts`, 'utf8')
-      expect(imported.includes("from 'node:"), `${file} -> ${spec}`).toBe(false)
-      expect(imported.includes('./paths.ts'), `${file} -> ${spec}`).toBe(false)
+    for (const match of src.matchAll(valueImport)) {
+      const spec = match[1] ?? ''
+      if (!spec.startsWith('.')) continue
+      const imported = join(dirname(file), spec)
+      if (!/\.(ts|tsx|mjs|js)$/.test(imported) || !existsSync(imported)) continue
+      queue.push(imported)
     }
   }
   const ship = readFileSync(join(root, '../../src/core/ship.ts'), 'utf8')
