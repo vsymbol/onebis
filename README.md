@@ -230,7 +230,7 @@ Codex 可以直接执行 `codex mcp add onebis --url http://127.0.0.1:8790/mcp`�
 
 ## 商业合作与赞助
 
-onebis 由赤峰松山区帷幄信息技术工作室开发和维护。定制开发、MCP 与内部系统集成、部署迁移、技术支持按项目报价，请邮件至 [vweiwo@163.com](mailto:vweiwo@163.com) 说明场景、需求和时间要求。如果 onebis 对你有帮助，也欢迎通过仓库顶部的 Sponsor 按钮赞助项目持续维护。
+onebis 由赤峰松山区帷幄信息技术工作室开发和维护。定制开发、MCP 与内部系统集成、部署迁移、技术支持按项目报价，请邮件至 [vweiwo@163.com](mailto:vweiwo@163.com) 说明场景、需求和时间要求。如果 onebis 对你有帮助，也欢迎通过仓库顶部的 Sponsor 按钮赞助项目持续维护，或直接扫描下方支付宝收款码。<br><img src="./docs/media/sponsor-alipay.png" width="220" alt="支付宝收款码">
 
 问题与建议请提交 [Issues](https://github.com/vsymbol/onebis/issues)，安全问题或[行为准则](./CODE_OF_CONDUCT.md)相关的私密报告请使用 [GitHub 私密漏洞报告](https://github.com/vsymbol/onebis/security/advisories/new)。
 
